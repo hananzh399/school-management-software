@@ -196,8 +196,33 @@
   window.addEventListener('scroll', closeMenu, { passive: true, capture: true });
   window.addEventListener('resize', closeMenu);
 
-  // ───────────── back button: only the top-most visible one is shown ─────────────
-  function isShown(el) { return el.getClientRects().length > 0; }
+  // ───────────── back button: only the one that is REALLY on top is shown ─────────────
+  // Every back button is pinned to the same spot (upper-left), so they sit on top of each other.
+  // The old rule "the last one in the page wins" picked the wrong one whenever a pop-up / sub-page was
+  // earlier in the HTML than a page that was still open behind it: the right button was hidden, the wrong
+  // one (that goes back on the page behind) was shown and tapped.
+  // Now we ask the browser which button is actually on top at that spot (what a finger would hit).
+  var bodyMO = null;
+
+  function isShown(el) {
+    if (!el.getClientRects().length) return false;
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var cs = window.getComputedStyle(n);
+      if (cs.display === 'none' || cs.opacity === '0') return false;
+      if (n === el && cs.visibility === 'hidden') return false;
+      if (n.hasAttribute('hidden')) return false;
+    }
+    var r = el.getBoundingClientRect();
+    return r.width > 3 && r.height > 3 && r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
+  }
+
+  function isOnTop(el) {
+    var r = el.getBoundingClientRect();
+    var x = Math.min(Math.max(r.left + r.width / 2, 1), window.innerWidth - 1);
+    var y = Math.min(Math.max(r.top + r.height / 2, 1), window.innerHeight - 1);
+    var h = document.elementFromPoint(x, y);
+    return !!h && (h === el || el.contains(h));
+  }
 
   function updateBack() {
     var body = document.body;
@@ -206,15 +231,22 @@
     if (!mq.matches) {
       body.classList.remove('mu-has-back');
       all.forEach(function (b) { b.classList.remove('mu-back-hidden'); });
+      if (bodyMO) bodyMO.takeRecords();
       return;
     }
-    var shown = all.filter(isShown);
-    var top = shown.length ? shown[shown.length - 1] : null;   // later in the page = opened on top
+    // show them all first so the browser can tell us which one is really on top
+    all.forEach(function (b) { b.classList.remove('mu-back-hidden'); });
+    var top = null;
+    for (var i = all.length - 1; i >= 0 && !top; i--) {
+      if (isShown(all[i]) && isOnTop(all[i])) top = all[i];
+    }
     all.forEach(function (b) {
-      b.classList.toggle('mu-back-hidden', !!top && b !== top);
+      b.classList.toggle('mu-back-hidden', b !== top);
       if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', (b.textContent || 'Back').replace(/\s+/g, ' ').trim() || 'Back');
     });
     body.classList.toggle('mu-has-back', !!top);
+    // our own class changes must not wake the observer again (that would loop forever)
+    if (bodyMO) bodyMO.takeRecords();
   }
 
   // ───────────── keep everything in sync ─────────────
@@ -230,12 +262,13 @@
 
     if (window.MutationObserver) {
       // page changes (stages shown / hidden, rows drawn): refresh back button, pick up new buttons
-      new MutationObserver(function () {
+      bodyMO = new MutationObserver(function () {
         schedule();
         if (!mq.matches) return;
         clearTimeout(rebuildTimer);
         rebuildTimer = setTimeout(build, 60);
-      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+      });
+      bodyMO.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     }
   }
 

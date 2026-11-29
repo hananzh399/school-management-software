@@ -36,7 +36,7 @@
     top: var(--mu-top) !important;
     left: 10px !important;
     right: auto !important;
-    z-index: 1200 !important;
+    z-index: 98 !important;      /* above page content, BELOW the sidebar (99/100) and every pop-up (200+), so pop-ups cover it instead of it floating over them */
     width: 36px !important;
     height: 36px !important;
     min-width: 0 !important;
