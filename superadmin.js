@@ -315,7 +315,9 @@ function allPlans() {
   return map;
 }
 function planList() {
-  return cachedPlans;
+  // Always lowest price first, in every list/dropdown of the super admin page.
+  return cachedPlans.slice().sort((a, b) =>
+    (Number(a.price) || 0) - (Number(b.price) || 0) || String(a.label).localeCompare(String(b.label)));
 }
 function hasPlans() {
   return cachedPlans.length > 0;
@@ -648,7 +650,7 @@ function deploymentBoxHtml(pfx, s) {
   s = s || {};
   const type = s.schoolType || (s.offlineApp ? "offline" : "online");
   const off = type !== "online", onl = type !== "offline";
-  const db = !!s.databaseSupported, wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
+  const wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
   const n = v => (Number(v) > 0 ? SSX.esc(Number(v)) : "");
   const row = (id, icon, label, checked) => `
     <div class="sa-lock-row">
@@ -675,13 +677,11 @@ function deploymentBoxHtml(pfx, s) {
       </div>
 
       <div id="${pfx}OfflineSection" ${off ? "" : "hidden"}>
-        <div class="sa-lock-list">
-          ${row("Database", "fas fa-database", "Database supported", db)}
-        </div>
         <div class="sa-form-row">
           ${price("OfflinePrice", "Offline app price (Rs)", s.offlinePrice)}
-          <div id="${pfx}DatabasePriceWrap" ${db ? "" : "hidden"}>${price("DatabasePrice", "Database price (Rs)", s.databasePrice)}</div>
+          <div id="${pfx}DatabasePriceWrap" ${type === "hybrid" ? "" : "hidden"}>${price("DatabasePrice", "Database price (Rs)", s.databasePrice)}</div>
         </div>
+        <p class="sa-hint" id="${pfx}HybridNote" ${type === "hybrid" ? "" : "hidden"}><i class="fas fa-database"></i> Database support is always included in hybrid schools.</p>
       </div>
 
       <div id="${pfx}OnlineSection" ${onl ? "" : "hidden"}>
@@ -713,7 +713,8 @@ function wireDeploymentBox(pfx) {
     const off = type !== "online", onl = type !== "offline";
     $("OfflineSection").hidden = !off;
     $("OnlineSection").hidden = !onl;
-    $("DatabasePriceWrap").hidden = !(off && $("Database").checked);
+    $("DatabasePriceWrap").hidden = type !== "hybrid";
+    $("HybridNote").hidden = type !== "hybrid";
     $("WhatsappPriceWrap").hidden = !(onl && $("Whatsapp").checked);
     $("DualWrap").hidden = !(onl && $("Whatsapp").checked);
     ["Fy", "Pm"].forEach(k => {
@@ -721,7 +722,7 @@ function wireDeploymentBox(pfx) {
       $(k + "DiscValue").placeholder = pct ? "e.g. 10 (%)" : "e.g. 5000 (Rs)";
     });
   };
-  ["Type", "Database", "Whatsapp", "FyDiscType", "PmDiscType"].forEach(id => $(id).addEventListener("change", sync));
+  ["Type", "Whatsapp", "FyDiscType", "PmDiscType"].forEach(id => $(id).addEventListener("change", sync));
   sync();
 }
 
@@ -738,7 +739,7 @@ function readDeploymentBox(pfx) {
   const schoolType = $("Type").value;
   const offlineApp = schoolType !== "online";
   const onlineSide = schoolType !== "offline";
-  const databaseSupported = offlineApp && $("Database").checked;
+  const databaseSupported = schoolType === "hybrid";   // only hybrid schools, always on
   const whatsappAutomation = onlineSide && $("Whatsapp").checked;
   const whatsappDual = whatsappAutomation && $("Dual").checked;
   const disc = key => {
