@@ -2682,38 +2682,92 @@ html.app-routing body > :not(#splash):not(#autoLoginOverlay):not(script):not(sty
 }
 html.app-mode #autoLoginOverlay { background: #0B2B28 !important; color: #fff !important; }
 
-/* ── DOWNLOAD ANDROID APP BUTTON ── */
-.btn-download-app {
+/* ── GET APPS HERO BUTTON (scrolls to "Our Apps") ── */
+.btn-get-apps {
   display: inline-flex;
   align-items: center;
   gap: 10px;
   padding: 14px 24px;
-  background: var(--white);
-  border: none;
+  background: linear-gradient(135deg, #6EE7B7 0%, #22D3EE 100%);
   color: var(--teal-900);
   border-radius: var(--radius-sm);
   font-weight: 700;
   font-size: 0.95rem;
-  font-family: inherit;
   text-decoration: none;
-  cursor: pointer;
-  transition: all 0.28s cubic-bezier(0.34,1.56,0.64,1);
+  box-shadow: 0 10px 28px -10px rgba(34,211,238,0.65);
+  transition: transform 0.28s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.28s ease;
 }
-.btn-download-app i { font-size: 1.15rem; color: #3DDC84; }
-.btn-download-app:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 28px -8px rgba(0,0,0,0.3);
+.btn-get-apps:hover { transform: translateY(-3px) scale(1.03); box-shadow: 0 18px 34px -10px rgba(34,211,238,0.75); }
+.btn-get-apps:active { transform: translateY(0) scale(0.98); }
+.btn-get-apps:focus-visible { outline: 3px solid var(--white); outline-offset: 3px; }
+.btn-get-apps-arrow { animation: appsArrow 1.6s ease-in-out infinite; }
+@keyframes appsArrow { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(3px); } }
+
+/* ── OUR APPS SECTION ── */
+.apps-section { background: var(--paper); padding: 90px 2rem 100px; text-align: center; }
+#our-apps { scroll-margin-top: 88px; }
+.apps-inner { max-width: 820px; margin: 0 auto; }
+.apps-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; }
+.app-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--white);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--app-color);
+  border-radius: var(--radius-lg);
+  padding: 2.2rem 1.6rem 1.8rem;
+  box-shadow: 0 20px 44px -28px rgba(11,43,40,0.35);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
-.btn-download-app:active { transform: translateY(0); box-shadow: none; }
-@media (max-width: 480px) {
-  .btn-download-app { width: 100%; justify-content: center; }
+.app-card:hover { transform: translateY(-6px); box-shadow: 0 30px 52px -26px rgba(11,43,40,0.4); }
+.app-card-android { --app-color: #16A05A; --app-tint: #E3F7EC; --app-from: #0F7A45; --app-to: #0E7C6B; }
+.app-card-desktop { --app-color: #0A84D0; --app-tint: #E4F2FC; --app-from: #0A6FB5; --app-to: #3B55C9; }
+.app-icon {
+  width: 76px; height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  background: var(--app-tint);
+  color: var(--app-color);
+  font-size: 2.3rem;
+  margin-bottom: 1.1rem;
 }
-/* ── DOWNLOAD WINDOWS APP BUTTON (same look, Windows blue icon) ── */
-.btn-download-win i { color: #00A4EF; }
-.btn-download-win.is-busy { opacity: .75; pointer-events: none; }
-/* the two download buttons sit together on their own row (on phones every button is already one per row) */
-.hero-break { flex-basis: 100%; height: 0; }
-@media (max-width: 640px) { .hero-break { display: none; } }
+.app-card h3 { font-size: 1.3rem; color: var(--teal-900); }
+.app-card p { color: var(--ink-soft); font-size: 0.95rem; margin: 0.3rem 0 1.5rem; }
+.app-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: auto;
+  padding: 14px 18px;
+  background: linear-gradient(135deg, var(--app-from), var(--app-to));
+  color: var(--white);
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  box-shadow: 0 12px 24px -12px var(--app-color);
+  transition: transform 0.25s ease, filter 0.25s ease;
+}
+.app-download:hover { transform: translateY(-2px); filter: brightness(1.1); }
+.app-download:focus-visible { outline: 3px solid var(--app-color); outline-offset: 3px; }
+.app-download.is-busy { opacity: .75; pointer-events: none; }
+@media (max-width: 640px) {
+  .apps-section { padding: 64px 1.4rem; }
+  #our-apps { scroll-margin-top: 70px; }
+  .apps-grid { grid-template-columns: 1fr; }
+}
+
+/* ── HERO: lift the dashboard preview to the top so no gap is left above it (desktop) ── */
+@media (min-width: 981px) {
+  .hero { padding-top: 124px; }
+  .hero-right { align-self: start; padding-top: 1.5rem; padding-right: 2rem; }
+  .dash-preview { max-width: 560px; }
+}
+@media (prefers-reduced-motion: reduce) { .btn-get-apps-arrow { animation: none; } }
 
 
 /* ══════════════════════════════════════════════════════════
@@ -2745,16 +2799,10 @@ html.app-mode #autoLoginOverlay { background: #0B2B28 !important; color: #fff !i
 
   /* hero: smaller buttons */
   .hero-actions { gap: 8px !important; }
-  .btn-get-started, .btn-login-hero {
+  .btn-get-started, .btn-login-hero, .btn-get-apps {
     padding: 10px 16px !important;
     font-size: 0.88rem !important;
     border-radius: 10px !important;
   }
-  .btn-download-app {
-    padding: 9px 14px !important;
-    font-size: 0.82rem !important;
-    gap: 8px !important;
-    border-radius: 10px !important;
-  }
-  .btn-download-app i { font-size: 1rem; }
+  .btn-get-apps { width: 100%; justify-content: center; }
 }

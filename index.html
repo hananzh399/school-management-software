@@ -333,12 +333,10 @@ html.splash-on body > :not(#splash) * { animation-play-state: paused !important;
       <button class="btn-login-hero btn-ripple" onclick="openLogin()">
         <i class="fas fa-lock"></i> Login
       </button>
-      <span class="hero-break" aria-hidden="true"></span>
-      <a href="https://softschoolmanagement.github.io/Android-Download/" class="btn-download-app btn-ripple" id="downloadAppBtn">
-        <i class="fab fa-android"></i> Download Android App
-      </a>
-      <a href="https://github.com/softschoolmanagement/Windows-Download/releases/download/v1.0.6/SoftSchool-Setup-1.0.6.exe" class="btn-download-app btn-download-win btn-ripple" id="downloadWinBtn" download>
-        <i class="fab fa-windows"></i> Download Windows App
+      <a href="#our-apps" class="btn-get-apps btn-ripple" id="getAppsBtn">
+        <i class="fas fa-mobile-screen-button" aria-hidden="true"></i>
+        <span>Get Apps</span>
+        <i class="fas fa-arrow-down btn-get-apps-arrow" aria-hidden="true"></i>
       </a>
     </div>
     <div class="hero-stats">
@@ -719,6 +717,35 @@ html.splash-on body > :not(#splash) * { animation-play-state: paused !important;
       </button>
 
       <p class="contact-note"><i class="fas fa-lock" style="margin-right:4px;opacity:0.6;"></i>We respect your privacy.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── OUR APPS (downloads) ── -->
+<section class="apps-section" id="our-apps">
+  <div class="apps-inner">
+    <span class="section-label">Downloads</span>
+    <h2 class="section-title">Our Apps</h2>
+    <p class="section-sub">Take Soft School with you. Choose your device and download.</p>
+
+    <div class="apps-grid reveal">
+      <article class="app-card app-card-android">
+        <div class="app-icon"><i class="fab fa-android" aria-hidden="true"></i></div>
+        <h3>Android App</h3>
+        <p>For Android phones and tablets.</p>
+        <a href="https://softschoolmanagement.github.io/Android-Download/" class="app-download btn-ripple" id="downloadAppBtn">
+          <i class="fas fa-download" aria-hidden="true"></i> Download Android App
+        </a>
+      </article>
+
+      <article class="app-card app-card-desktop">
+        <div class="app-icon"><i class="fab fa-windows" aria-hidden="true"></i></div>
+        <h3>Desktop App</h3>
+        <p>For Windows computers and laptops.</p>
+        <a href="https://github.com/softschoolmanagement/Windows-Download/releases/download/v1.0.6/SoftSchool-Setup-1.0.6.exe" class="app-download btn-ripple" id="downloadWinBtn" download>
+          <i class="fas fa-download" aria-hidden="true"></i> Download Desktop App
+        </a>
+      </article>
     </div>
   </div>
 </section>
