@@ -554,6 +554,48 @@
         </div>
       </div>
 
+      <!-- Second WhatsApp number: only for schools with more than 500 students, or switched on by the super admin -->
+      <div class="section-card" id="wa2-card" style="display:none">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fab fa-whatsapp"></i> <span>Second WhatsApp Number</span></h2>
+            <p>Link a second number. Messages go out from the first number until its daily limit is reached, then the second number carries on. If both reach their limit, the rest waits in the queue and is sent automatically after the daily reset.</p>
+          </div>
+        </div>
+        <div class="latefee-toggle-bar">
+          <div>
+            <div class="toggle-label">Connection</div>
+            <div class="toggle-sub"><span id="wa2-state" class="wa-pill wa-off">Checking…</span> <span id="wa2-number" class="wa-number"></span></div>
+            <div class="var-hint" id="wa2-queue-info"></div>
+          </div>
+          <button class="btn-danger" id="wa2-disconnect-btn" style="display:none" onclick="wa2Logout()"><i class="fas fa-unlink"></i> <span>Disconnect</span></button>
+        </div>
+        <div id="wa2-link-box" style="display:none">
+          <div class="timing-grid">
+            <div class="timing-card">
+              <div class="timing-card-head"><span class="timing-badge">1</span><h3>Scan QR Code <span class="timing-subtitle">— recommended</span></h3></div>
+              <ol class="wa-steps">
+                <li>Use a <b>different dedicated number</b> with WhatsApp installed.</li>
+                <li>Click <b>Show QR Code</b> below, then on that phone open WhatsApp → <b>Linked devices</b> → <b>Link a device</b> and scan.</li>
+              </ol>
+              <div id="wa2-qr-wrap" class="wa-qr-box" style="display:none">
+                <img id="wa2-qr-img" class="wa-qr-img" alt="WhatsApp QR code" width="240" height="240">
+                <div class="var-hint">The code refreshes by itself. Keep this page open.</div>
+              </div>
+              <div class="wa-card-actions"><button class="btn-primary" id="wa2-qr-btn" onclick="wa2Connect(false)"><i class="fas fa-qrcode"></i> <span>Show QR Code</span></button></div>
+            </div>
+            <div class="timing-card">
+              <div class="timing-card-head"><span class="timing-badge">2</span><h3>Link With Phone Number <span class="timing-subtitle">— no camera needed</span></h3></div>
+              <label for="wa2-phone">Second WhatsApp number</label>
+              <input id="wa2-phone" type="tel" class="var-input" placeholder="e.g. 03001234567">
+              <div id="wa2-code-wrap" class="wa-qr-box" style="display:none"><div id="wa2-code" class="wa-code"></div></div>
+              <div class="wa-card-actions"><button class="btn-outline" onclick="wa2Connect(true)"><i class="fas fa-key"></i> <span>Get Link Code</span></button></div>
+            </div>
+          </div>
+          <div class="timing-actions" style="padding-top:0"><span id="wa2-conn-msg" class="timing-status"></span></div>
+        </div>
+      </div>
+
       <!-- Shown only when connected -->
       <div id="wa-conn-box" style="display:none">
 
@@ -614,8 +656,8 @@
           <div class="variables-panel">
             <div class="var-item wa-wide">
               <label for="wa-limit" data-i18n="set.dailyLimit">Daily sending limit (messages per day)</label>
-              <input type="number" id="wa-limit" class="var-input" min="10" max="1000" step="10" placeholder="No limit" data-i18n-placeholder="set.noLimitPh">
-              <div class="var-hint" data-i18n="set.dailyLimitHint">Leave empty for no daily limit. A single message is sent immediately. Bulk messages (or several in a row) wait in a queue and go out slowly, with short rests between batches, at any time of day. Messages over your daily limit are not lost: they stay in the queue and go out the next day. Each parent number receives at most 4 messages a day.</div>
+              <input type="number" id="wa-limit" class="var-input" min="10" max="400" step="10" placeholder="Max 400" data-i18n-placeholder="set.noLimitPh">
+              <div class="var-hint" data-i18n="set.dailyLimitHint">Up to 400 messages a day for each WhatsApp number (leave empty to use 400). A single message is sent immediately. Bulk messages (or several in a row) wait in a queue and go out slowly, with short rests between batches, at any time of day. Messages over the limit are never refused: they wait in the queue and go out automatically after the daily reset. With two WhatsApp numbers, the first number sends until its limit is reached and then the second one carries on. Each parent number receives at most 4 messages a day.</div>
               <div class="var-hint" id="wa-queue-info"></div>
             </div>
             <div class="var-item wa-wide">
@@ -632,6 +674,26 @@
               <label for="wa-reminder-tpl" data-i18n="set.reminderMessage">Fee reminder message</label>
               <textarea id="wa-reminder-tpl" class="var-input" rows="3" maxlength="1000"></textarea>
               <div class="var-hint" data-i18n="set.useReminderVars">Use: {student} {class} {balance} {month} {duedate} {school}</div>
+            </div>
+          </div>
+
+          <div class="wa-rem-title" style="margin:6px 0 4px">Parents with more than one child</div>
+          <div class="var-hint" style="margin-bottom:10px">When a parent has several children at the school (same guardian / sibling group and the same WhatsApp number), they get <b>one</b> message instead of one per child. Absent alerts and fee vouchers wait a little for the brothers and sisters first. Children whose fee is 0 get no voucher or reminder. Leave a box empty to use the standard wording.</div>
+          <div class="variables-panel">
+            <div class="var-item wa-wide">
+              <label for="wa-absent-fam-tpl">Absent message — several children</label>
+              <textarea id="wa-absent-fam-tpl" class="var-input" rows="4" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {children} (one line per child) {count} {student} {date} {school}</div>
+            </div>
+            <div class="var-item wa-wide">
+              <label for="wa-voucher-fam-tpl">Fee voucher message — several children</label>
+              <textarea id="wa-voucher-fam-tpl" class="var-input" rows="4" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {children} {count} {student} {amount} (family total) {balance} (family payable) {month} {duedate} {school}</div>
+            </div>
+            <div class="var-item wa-wide">
+              <label for="wa-reminder-fam-tpl">Fee reminder message — several children</label>
+              <textarea id="wa-reminder-fam-tpl" class="var-input" rows="4" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {children} (only children who still owe) {count} {student} {balance} (family total pending) {month} {duedate} {school}</div>
             </div>
           </div>
           <div class="timing-actions">

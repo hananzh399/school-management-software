@@ -127,6 +127,7 @@
 
   function render(st) {
     if (st && st.banned) { rememberBan(true); applyBan(true); return; }   // banned since this page loaded
+    render2(st.dual);                                                     // second WhatsApp number (500+ students / switched on by the super admin)
     const rawState = st.state || 'disconnected';
     if (rawState === 'connected') lastConnectedAt = Date.now();
     const blip = rawState === 'connecting' && lastConnectedAt && (Date.now() - lastConnectedAt) < RECONNECT_GRACE_MS;
@@ -171,12 +172,15 @@
       $('wa-absent-tpl').value = st.config.absentTemplate || '';
       $('wa-voucher-tpl').value = st.config.voucherTemplate || '';
       $('wa-reminder-tpl').value = st.config.reminderTemplate || '';
+      $('wa-absent-fam-tpl').value = st.config.absentFamilyTemplate || '';
+      $('wa-voucher-fam-tpl').value = st.config.voucherFamilyTemplate || '';
+      $('wa-reminder-fam-tpl').value = st.config.reminderFamilyTemplate || '';
     }
     if (!connected) cfgLoaded = false;
   }
 
   const WAIT_WHY = {
-    cooldown: 'resting between batches', busy: 'sending', daily_limit: "today's limit reached",
+    cooldown: 'resting between batches', busy: 'sending', daily_limit: "today's limit reached", standby: 'waiting for the first number',
     errors: 'paused after errors',
   };
 
@@ -184,7 +188,9 @@
   function renderQueue(st) {
     const el = $('wa-queue-info'); if (!el) return;
     if (typeof st.sentToday !== 'number') { el.textContent = ''; return; }
+    const sec = st.dual && st.dual.allowed && st.dual.second && st.dual.second.connected && typeof st.dual.second.sentToday === 'number' ? st.dual.second : null;
     let t = st.dailyLimit ? 'Today: ' + st.sentToday + ' of ' + st.dailyLimit + ' sent' : 'Today: ' + st.sentToday + ' sent (no daily limit set)';
+    if (sec) t = 'Number 1 today: ' + st.sentToday + ' of ' + st.dailyLimit + ' sent · Number 2 today: ' + sec.sentToday + ' of ' + sec.dailyLimit + ' sent';
     if (st.queued) {
       t += ' · ' + st.queued + ' waiting in queue (about ' + (st.etaMinutes >= 90 ? Math.round(st.etaMinutes / 60) + ' hours' : st.etaMinutes + ' min') + ')';
       const w = st.waiting;
@@ -227,13 +233,17 @@
         if (useAfter && !after) return say('wa-msg', 'Pick how many days after the due date.', true);
         if (!before && !after && !$('wa-rem-on').checked) return say('wa-msg', 'Choose when to send fee reminders (before, on or after the due date).', true);
       }
+      let limit = parseInt($('wa-limit').value, 10) || 0;
+      if (limit > 400) { limit = 400; $('wa-limit').value = 400; }   // the server never allows more than 400 a day per WhatsApp number
       await call('/config', { method: 'PUT', body: JSON.stringify({
         enabled: $('wa-enabled').checked, notifyAbsent: $('wa-absent').checked,
-        dailyLimit: parseInt($('wa-limit').value, 10) || 0,
+        dailyLimit: limit,
         notifyVoucher: $('wa-voucher').checked, notifyReminder: remOn,
         reminderBeforeDays: before, reminderAfterDays: after, reminderOnDue: remOn && $('wa-rem-on').checked,
         absentTemplate: $('wa-absent-tpl').value,
         voucherTemplate: $('wa-voucher-tpl').value, reminderTemplate: $('wa-reminder-tpl').value,
+        absentFamilyTemplate: $('wa-absent-fam-tpl').value, voucherFamilyTemplate: $('wa-voucher-fam-tpl').value,
+        reminderFamilyTemplate: $('wa-reminder-fam-tpl').value,
       }) });
       say('wa-msg', 'Saved ✓');
     } catch (e) { say('wa-msg', e.message, true); }
@@ -244,6 +254,57 @@
     if (!phone) return say('wa-test-msg', 'Enter a number to send the test to.', true);
     try { const r = await call('/test', { method: 'POST', body: JSON.stringify({ phone }) }); say('wa-test-msg', r.sent ? 'Test sent ✓ — check WhatsApp' : 'Test accepted ✓ — waiting in queue, it will arrive shortly'); }
     catch (e) { say('wa-test-msg', e.message, true); }
+  };
+
+  // ---- Second WhatsApp number ---------------------------------------------------------
+  let lastConnected2At = 0;
+  function render2(dual) {
+    const card = $('wa2-card'); if (!card) return;
+    const on = !!(dual && dual.allowed);
+    card.style.display = on ? '' : 'none';
+    if (!on) return;
+    const st = dual.second || {};
+    const rawState = st.state || 'disconnected';
+    if (rawState === 'connected') lastConnected2At = Date.now();
+    const blip = rawState === 'connecting' && lastConnected2At && (Date.now() - lastConnected2At) < RECONNECT_GRACE_MS;
+    const state = blip ? 'reconnecting' : rawState;
+    if (rawState === 'disconnected' || rawState === 'qr' || rawState === 'pairing') lastConnected2At = 0;
+
+    const pill = $('wa2-state');
+    pill.textContent = LABEL[state] || state;
+    pill.className = 'wa-pill ' + (TONE[state] || 'wa-off');
+    $('wa2-number').textContent = st.number ? '+' + st.number : '';
+    const connected = state === 'connected' || state === 'reconnecting';
+    $('wa2-link-box').style.display = connected ? 'none' : '';
+    $('wa2-disconnect-btn').style.display = connected ? '' : 'none';
+    $('wa2-qr-btn').disabled = state === 'service_down' || state === 'not_configured';
+    const qr = state === 'qr' && st.qr;
+    $('wa2-qr-wrap').style.display = qr ? '' : 'none';
+    if (qr) $('wa2-qr-img').src = st.qr;
+    const code = state === 'pairing' && st.pairingCode;
+    $('wa2-code-wrap').style.display = code ? '' : 'none';
+    if (code) $('wa2-code').textContent = String(st.pairingCode).replace(/(.{4})(.{4})/, '$1-$2');
+    const info = $('wa2-queue-info');
+    if (info) info.textContent = connected && typeof st.sentToday === 'number' ? 'Today: ' + st.sentToday + ' of ' + (st.dailyLimit || 400) + ' sent from this number' : '';
+  }
+
+  window.wa2Connect = async function (usePhone) {
+    try {
+      const body = {};
+      if (usePhone) {
+        const p = $('wa2-phone').value.trim();
+        if (p.replace(/\D/g, '').length < 10) return say('wa2-conn-msg', 'Enter the full WhatsApp number first.', true);
+        body.phone = p;
+      }
+      const st = await call('/slot2/connect', { method: 'POST', body: JSON.stringify(body) });
+      render2({ allowed: true, second: st });
+    } catch (e) { say('wa2-conn-msg', e.message, true); }
+  };
+
+  window.wa2Logout = async function () {
+    if (!confirm('Disconnect the second WhatsApp number? Messages will go out from the first number only.')) return;
+    try { await call('/slot2/logout', { method: 'POST', body: '{}' }); poll(); }
+    catch (e) { say('wa2-conn-msg', e.message, true); }
   };
 
   window.waLogout = async function () {

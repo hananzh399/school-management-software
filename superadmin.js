@@ -580,7 +580,7 @@ document.getElementById("btnPrintAllPlans").addEventListener("click", () => prin
    `pfx` keeps element ids unique per modal ("new" or "mg"). */
 function deploymentBoxHtml(pfx, s) {
   s = s || {};
-  const off = !!s.offlineApp, db = !!s.databaseSupported, wa = !!s.whatsappAutomation;
+  const off = !!s.offlineApp, db = !!s.databaseSupported, wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
   const n = v => (Number(v) > 0 ? SSX.esc(Number(v)) : "");
   const row = (id, icon, label, checked) => `
     <div class="sa-lock-row">
@@ -612,7 +612,9 @@ function deploymentBoxHtml(pfx, s) {
       <div id="${pfx}OnlineSection" ${off ? "hidden" : ""}>
         <div class="sa-lock-list">
           ${row("Whatsapp", "fab fa-whatsapp", "WhatsApp automation", wa)}
+          ${row("Dual", "fas fa-clone", "Two WhatsApp numbers (dual sending)", dual)}
         </div>
+        <p class="sa-hint">Tick to show this school a <b>second WhatsApp number</b> in Settings. Schools with more than 500 active students get it automatically. Each number sends up to 400 messages a day; extra messages wait in the queue.</p>
         <div class="sa-form-row">
           <div id="${pfx}WhatsappPriceWrap" ${wa ? "" : "hidden"}>${price("WhatsappPrice", "WhatsApp automation price (Rs)", s.whatsappPrice)}</div>
         </div>
@@ -651,8 +653,9 @@ function readDeploymentBox(pfx) {
   const offlineApp = $("Offline").checked;
   const databaseSupported = offlineApp && $("Database").checked;
   const whatsappAutomation = !offlineApp && $("Whatsapp").checked;
+  const whatsappDual = !offlineApp && $("Dual").checked;
   const out = {
-    offlineApp, databaseSupported, whatsappAutomation,
+    offlineApp, databaseSupported, whatsappAutomation, whatsappDual,
     price: money("Price"),
     offlinePrice: offlineApp ? money("OfflinePrice") : 0,
     databasePrice: databaseSupported ? money("DatabasePrice") : 0,
@@ -950,7 +953,7 @@ function renderSchoolsTable(filterText) {
               <div class="sa-school-cell">
                 ${schoolLogoCell(s)}
                 <div class="sa-school-text">
-                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="Offline app' + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> Offline</span>' : ""}</div>
+                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="Offline app' + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> Offline</span>' : ""}${s.whatsappDualAllowed && !s.offlineApp ? ' <span class="sa-badge" title="Can link two WhatsApp numbers' + (s.whatsappDual ? ' (switched on)' : ' (more than 500 students)') + '"><i class="fab fa-whatsapp"></i> x2</span>' : ""}</div>
                   ${s.city ? `<div class="sa-school-city"><i class="fas fa-location-dot"></i> ${SSValidate.escapeHtml(s.city)}</div>` : ""}
                 </div>
               </div>
