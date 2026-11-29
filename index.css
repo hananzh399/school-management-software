@@ -2682,56 +2682,35 @@ html.app-routing body > :not(#splash):not(#autoLoginOverlay):not(script):not(sty
 }
 html.app-mode #autoLoginOverlay { background: #0B2B28 !important; color: #fff !important; }
 
-/* ── GET APPS HERO BUTTON (own row under Get Started / Login, scrolls to the footer) ── */
-.hero-break { flex-basis: 100%; height: 0; }
+/* ── GET APPS HERO BUTTON (same style as the header Login / Sign Up buttons) ── */
+/* two equal-to-content columns; Get Apps spans both, so it is exactly as wide as Get Started + Login */
+.hero-actions { display: grid; grid-template-columns: max-content max-content; }
 .btn-get-apps {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  grid-column: 1 / -1;
+  justify-content: center;
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  min-width: 286px;
-  padding: 7px 18px 7px 7px;
-  background: var(--teal-800);
+  gap: 8px;
+  padding: 14px 24px;
+  background: rgba(30,143,134,0.18);
   border: 1.5px solid var(--teal-500);
-  border-radius: var(--radius-sm);
   color: var(--white);
+  border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.01em;
   text-decoration: none;
-  transition: color 0.3s ease, border-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+  cursor: pointer;
+  transition: all 0.28s cubic-bezier(0.34,1.56,0.64,1);
 }
-.btn-get-apps-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px; height: 40px;
-  border-radius: 7px;
-  color: var(--teal-900);
+.btn-get-apps:hover {
+  background: var(--teal-500);
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 10px 24px -6px rgba(30,143,134,0.6);
 }
-/* amber tile behind the icon: it spreads across the whole button on mouse enter */
-.btn-get-apps::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  top: 7px; bottom: 7px; left: 7px;
-  width: 40px;
-  border-radius: 7px;
-  background: var(--amber-500);
-  transition: all 0.45s cubic-bezier(0.65,0,0.35,1);
-}
-.btn-get-apps-arrow { margin-left: auto; transition: color 0.3s ease; color: var(--amber-500); }
-.btn-get-apps:hover, .btn-get-apps:focus-visible {
-  color: var(--teal-900);
-  border-color: var(--amber-500);
-  transform: translateY(-3px);
-  box-shadow: 0 16px 32px -10px rgba(201,122,27,0.55);
-}
-.btn-get-apps:hover::before, .btn-get-apps:focus-visible::before { top: 0; bottom: 0; left: 0; width: 100%; border-radius: 0; }
-.btn-get-apps:hover .btn-get-apps-arrow, .btn-get-apps:focus-visible .btn-get-apps-arrow { color: var(--teal-900); animation: appsArrow 0.8s ease-in-out infinite; }
+.btn-get-apps:active { transform: translateY(0) scale(0.98); box-shadow: none; }
 .btn-get-apps:focus-visible { outline: 3px solid var(--white); outline-offset: 3px; }
-@keyframes appsArrow { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(4px); } }
+@media (max-width: 640px) { .hero-actions { grid-template-columns: 1fr; } }
 
 /* ── OUR APPS (footer column) ── */
 .footer-inner { grid-template-columns: 1.3fr 0.8fr 0.8fr 1.35fr 1.1fr; gap: 2rem; }
@@ -2775,7 +2754,6 @@ html.app-mode #autoLoginOverlay { background: #0B2B28 !important; color: #fff !i
   .hero-right { align-self: start; padding-top: 1.5rem; padding-right: 2rem; }
   .dash-preview { max-width: 560px; }
 }
-@media (prefers-reduced-motion: reduce) { .btn-get-apps:hover .btn-get-apps-arrow { animation: none; } }
 
 
 /* ══════════════════════════════════════════════════════════
@@ -2813,5 +2791,5 @@ html.app-mode #autoLoginOverlay { background: #0B2B28 !important; color: #fff !i
     border-radius: 10px !important;
   }
   .hero-break { display: none; }
-  .btn-get-apps { width: 100%; min-width: 0; font-size: 0.88rem; }
+  .btn-get-apps { width: 100%; padding: 10px 16px; font-size: 0.88rem; line-height: normal; }
 }
