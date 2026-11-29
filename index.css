@@ -181,27 +181,15 @@ a { color: inherit; }
   animation: blinkCaret 0.75s step-end infinite;
 }
 
-/* ── SCROLL REVEAL ── */
-.reveal {
-  opacity: 0;
-  transform: translateY(22px);
-  transition: opacity 0.6s ease, transform 0.6s ease;
+/* ── SCROLL REVEAL ──
+   index.js adds .sr (hidden, waiting) to each line / card, then swaps it for .sr-in (plays once).
+   Both classes are removed afterwards, so hover effects work as normal. */
+.sr { opacity: 0; }
+.sr-in { animation: srUp 0.7s cubic-bezier(0.22,1,0.36,1) backwards; }
+@keyframes srUp {
+  from { opacity: 0; translate: 0 24px; }
+  to   { opacity: 1; translate: 0 0; }
 }
-.reveal.in-view {
-  opacity: 1;
-  transform: translateY(0);
-}
-.reveal-stagger.in-view > * {
-  animation: fadeUp 0.6s ease both;
-}
-.reveal-stagger.in-view > *:nth-child(1) { animation-delay: 0.02s; }
-.reveal-stagger.in-view > *:nth-child(2) { animation-delay: 0.08s; }
-.reveal-stagger.in-view > *:nth-child(3) { animation-delay: 0.14s; }
-.reveal-stagger.in-view > *:nth-child(4) { animation-delay: 0.2s; }
-.reveal-stagger.in-view > *:nth-child(5) { animation-delay: 0.26s; }
-.reveal-stagger.in-view > *:nth-child(6) { animation-delay: 0.32s; }
-.reveal-stagger.in-view > *:nth-child(7) { animation-delay: 0.38s; }
-.reveal-stagger.in-view > *:nth-child(8) { animation-delay: 0.44s; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -210,7 +198,6 @@ a { color: inherit; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .reveal { opacity: 1; transform: none; }
   body { opacity: 1; animation: none; }
 }
 
@@ -219,7 +206,7 @@ header {
   position: fixed;
   top: 0; left: 0; right: 0;
   z-index: 100;
-  background: rgba(250, 248, 243, 0.92);
+  background: var(--paper);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
@@ -227,7 +214,7 @@ header {
 }
 header.scrolled {
   box-shadow: 0 8px 24px -16px rgba(11,43,40,0.25);
-  background: rgba(250, 248, 243, 0.97);
+  background: var(--paper);
 }
 
 .nav-inner {
@@ -2335,20 +2322,6 @@ footer {
 /* ── SCROLL MARGIN (account for fixed header) ── */
 section[id], div[id] { scroll-margin-top: 96px; }
 
-/* ── DIRECTIONAL REVEAL ── */
-.reveal-left {
-  opacity: 0;
-  transform: translateX(-28px);
-  transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.25,1,0.5,1);
-}
-.reveal-right {
-  opacity: 0;
-  transform: translateX(28px);
-  transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.25,1,0.5,1);
-}
-.reveal-left.in-view  { opacity: 1; transform: translateX(0); }
-.reveal-right.in-view { opacity: 1; transform: translateX(0); }
-
 /* ════════════════════════════════════════
    RESPONSIVE
    ════════════════════════════════════════ */
@@ -2375,8 +2348,6 @@ section[id], div[id] { scroll-margin-top: 96px; }
   .about-cards { grid-template-columns: repeat(4, 1fr); }
   .about-card { padding: 1.2rem; }
   .about-card-num { font-size: 1.6rem; }
-  .reveal-left, .reveal-right { transform: translateY(22px); }
-  .reveal-left.in-view, .reveal-right.in-view { transform: translateY(0); }
   .family-inner { grid-template-columns: 1fr; gap: 3rem; }
   nav { display: none; }
   .nav-toggle { display: flex; }

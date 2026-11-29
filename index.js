@@ -1656,14 +1656,6 @@ if (navToggle && mainNav) {
         a.getAttribute("href") === hash ? "page" : "false",
       );
     });
-
-    if (!isLegal) {
-      document.querySelectorAll(".reveal, .reveal-stagger").forEach((el) => {
-        if (el.getBoundingClientRect().top < window.innerHeight) {
-          el.classList.add("in-view");
-        }
-      });
-    }
   }
 
   window.addEventListener("hashchange", route);
@@ -1750,24 +1742,46 @@ if (countEls.length) {
   countEls.forEach((el) => countObserver.observe(el));
 }
 
-/* ── SCROLL-REVEAL (all directions) ── */
-const revealEls = document.querySelectorAll(
-  ".reveal, .reveal-stagger, .reveal-left, .reveal-right",
-);
-if (revealEls.length) {
-  const revealObserver = new IntersectionObserver(
+/* ── SCROLL-REVEAL: every line / card appears once, as you scroll to it ── */
+(function () {
+  if (!("IntersectionObserver" in window)) return;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const items = document.querySelectorAll(
+    [
+      ".trust-inner > *",
+      "#page-main .section-label", "#page-main .section-title", "#page-main .section-sub",
+      ".features-grid > *", ".steps-row > *", ".stats-inner > *",
+      ".about-desc", ".about-value", ".about-card",
+      ".cta-band-inner > *", ".faq-item", ".news-card",
+      ".family-left > h2", ".family-left > p", ".feat-item", ".family-right",
+      ".footer-inner > *", ".footer-bottom",
+    ].join(","),
+  );
+  const observer = new IntersectionObserver(
     (entries) => {
+      let order = 0; // items arriving together follow one another
       entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("in-view");
-          revealObserver.unobserve(entry.target);
-        }
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        observer.unobserve(el);
+        el.style.animationDelay = Math.min(order++ * 90, 450) + "ms";
+        el.classList.add("sr-in");
+        el.classList.remove("sr");
+        el.addEventListener("animationend", function done(e) {
+          if (e.target !== el || e.animationName !== "srUp") return;
+          el.classList.remove("sr-in");
+          el.style.animationDelay = "";
+          el.removeEventListener("animationend", done);
+        });
       });
     },
-    { threshold: 0.12, rootMargin: "0px 0px -50px 0px" },
+    { threshold: 0.1 },
   );
-  revealEls.forEach((el) => revealObserver.observe(el));
-}
+  items.forEach((el) => {
+    el.classList.add("sr");
+    observer.observe(el);
+  });
+})();
 
 /* ── HEADER SCROLL SHADOW ── */
 const siteHeader = document.getElementById("siteHeader");
