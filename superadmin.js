@@ -410,39 +410,80 @@ function renderPlanCards() {
 
   if (!plans.length) {
     wrap.innerHTML = `
-      <div class="sa-plans-empty" style="grid-column:1/-1;">
+      <div class="sa-plans-empty">
         <i class="fas fa-layer-group"></i>
-        No plans yet. Close this and click <strong>Create Plan</strong> to make your first one.
+        No plans yet. Close this and click <strong>Plan Management → Create Plan</strong> to make your first one.
       </div>`;
     currentPlanId = "";
     return;
   }
   if (!allPlans()[currentPlanId]) currentPlanId = plans[0].id;
 
-  wrap.innerHTML = plans.map(plan => `
-    <div class="sa-plan-card ${plan.id === currentPlanId ? "selected" : ""}" data-plan="${SSX.esc(plan.id)}">
-      <div class="plan-check"></div>
-      <div class="plan-name">${plan.label}</div>
-      <div class="plan-price">Rs ${Number(plan.price).toLocaleString()}<span>/year</span></div>
-      <div class="sa-hint" style="margin-bottom:2px;">${SSX.esc(plan.studentLimit)} students or less</div>
-      <div class="sa-hint" style="margin-bottom:2px;">${SSX.esc(plan.staffLimit || 0)} staff members or less</div>
-      ${planFeatureList(plan.id)}
-    </div>
-  `).join("");
-  wrap.querySelectorAll(".sa-plan-card").forEach(card => {
-    card.addEventListener("click", () => {
-      currentPlanId = card.getAttribute("data-plan");
-      renderPlanCards();
-    });
+  const summary = () => {
+    const p = getPlan(currentPlanId);
+    return `<b>Rs ${Number(p.price).toLocaleString()}</b> / year · up to ${SSX.esc(p.studentLimit)} students · up to ${SSX.esc(p.staffLimit || 0)} staff`;
+  };
+  wrap.innerHTML = `
+    <select id="newSchoolPlanSelect">
+      ${plans.map(plan => `<option value="${SSX.esc(plan.id)}" ${plan.id === currentPlanId ? "selected" : ""}>${plan.label} — Rs ${Number(plan.price).toLocaleString()}/year</option>`).join("")}
+    </select>
+    <p class="sa-hint" id="newSchoolPlanSummary" style="margin-top:8px;">${summary()}</p>`;
+  document.getElementById("newSchoolPlanSelect").addEventListener("change", e => {
+    currentPlanId = e.target.value;
+    document.getElementById("newSchoolPlanSummary").innerHTML = summary();
   });
 }
 
-/* Extra-lock dropdown in Add School modal */
+/* Extra locks in Add School: a button opens a centered window with checkboxes.
+   newSchoolExtraLocks holds the confirmed selection (feature keys). */
+let newSchoolExtraLocks = [];
+
 function renderExtraLockOptions() {
-  const sel = document.getElementById("newSchoolExtraLock");
-  sel.innerHTML = '<option value="">None</option>' +
-    SSA.FEATURES.map(f => `<option value="${SSX.esc(f.key)}">${f.label}</option>`).join("");
+  newSchoolExtraLocks = [];
+  refreshExtraLockSummary();
 }
+
+function refreshExtraLockSummary() {
+  const count = document.getElementById("extraLockCount");
+  const chips = document.getElementById("extraLockChips");
+  count.hidden = !newSchoolExtraLocks.length;
+  count.textContent = newSchoolExtraLocks.length;
+  chips.innerHTML = newSchoolExtraLocks.map(k => {
+    const f = SSA.FEATURES.find(x => x.key === k);
+    return `<span class="sa-chip"><i class="fas fa-lock"></i> ${SSX.esc(f ? f.label : k)}</span>`;
+  }).join("");
+}
+
+(function setupExtraLockPicker() {
+  const overlay = document.getElementById("extraLockOverlay");
+  const list = document.getElementById("extraLockList");
+  const boxes = () => Array.from(list.querySelectorAll("input[type=checkbox]:not(:disabled)"));
+  const close = () => overlay.classList.remove("open");
+
+  document.getElementById("btnPickExtraLocks").addEventListener("click", () => {
+    const planLocked = planLocks(getPlan(currentPlanId));
+    list.innerHTML = SSA.FEATURES.map(f => {
+      const byPlan = planLocked.indexOf(f.key) !== -1;
+      const on = byPlan || newSchoolExtraLocks.indexOf(f.key) !== -1;
+      return `
+        <div class="sa-lock-row">
+          <span class="name"><i class="fas fa-lock"></i>${f.label}${byPlan ? ' <small class="sa-hint" style="margin-left:6px;">locked by plan</small>' : ""}</span>
+          <label class="sa-switch"><input type="checkbox" data-key="${SSX.esc(f.key)}" ${on ? "checked" : ""} ${byPlan ? "disabled" : ""}><span class="slider"></span></label>
+        </div>`;
+    }).join("");
+    overlay.classList.add("open");
+  });
+  document.getElementById("extraLockAll").addEventListener("click", () => boxes().forEach(b => { b.checked = true; }));
+  document.getElementById("extraLockNone").addEventListener("click", () => boxes().forEach(b => { b.checked = false; }));
+  document.getElementById("extraLockDone").addEventListener("click", () => {
+    newSchoolExtraLocks = boxes().filter(b => b.checked).map(b => b.getAttribute("data-key"));
+    refreshExtraLockSummary();
+    close();
+  });
+  ["extraLockClose", "extraLockCancel"].forEach(id => document.getElementById(id).addEventListener("click", close));
+  overlay.addEventListener("click", e => { if (e.target === overlay) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+})();
 
 /* ══════════════ SHARE & PRINT PLANS ══════════════ */
 function planFeatureNames(plan) {
@@ -576,11 +617,38 @@ document.getElementById("btnPrintAllPlans").addEventListener("click", () => prin
    • "Offline app" ON  → shows "Database supported" + Offline app price
                          (+ Database price once Database is ticked).
    • "Offline app" OFF → shows "WhatsApp automation" (+ its price once ticked).
-   • "Price charged to this school" is always shown.
+   • Category dropdown: Online / Offline / Hybrid (hybrid shows both sections).
+   • Two optional discounts (first-year + permanent), each as % or Rs, can be combined.
    `pfx` keeps element ids unique per modal ("new" or "mg"). */
+/** One discount form: a Percentage / Amount selector plus the value. */
+function discountBlock(pfx, key, icon, title, hint, type, value) {
+  const t = type === "amount" ? "amount" : "percent";
+  const v = Number(value) > 0 ? SSX.esc(Number(value)) : "";
+  return `
+      <div class="sa-discount-card">
+        <div class="sa-discount-title"><i class="${icon}"></i> ${title}</div>
+        <p class="sa-hint" style="margin:0 0 10px;">${hint}</p>
+        <div class="sa-form-row">
+          <div class="sa-field-group">
+            <label>Discount type</label>
+            <select id="${pfx}${key}DiscType">
+              <option value="percent" ${t === "percent" ? "selected" : ""}>Percentage (%)</option>
+              <option value="amount" ${t === "amount" ? "selected" : ""}>Amount (Rs)</option>
+            </select>
+          </div>
+          <div class="sa-field-group">
+            <label>Discount value</label>
+            <input type="number" id="${pfx}${key}DiscValue" min="0" step="any" placeholder="0" value="${v}">
+          </div>
+        </div>
+      </div>`;
+}
+
 function deploymentBoxHtml(pfx, s) {
   s = s || {};
-  const off = !!s.offlineApp, db = !!s.databaseSupported, wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
+  const type = s.schoolType || (s.offlineApp ? "offline" : "online");
+  const off = type !== "online", onl = type !== "offline";
+  const db = !!s.databaseSupported, wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
   const n = v => (Number(v) > 0 ? SSX.esc(Number(v)) : "");
   const row = (id, icon, label, checked) => `
     <div class="sa-lock-row">
@@ -594,9 +662,16 @@ function deploymentBoxHtml(pfx, s) {
     </div>`;
   return `
     <div class="sa-limits-box sa-deploy-box">
-      <h4><i class="fas fa-tags"></i> App type &amp; pricing</h4>
-      <div class="sa-lock-list">
-        ${row("Offline", "fas fa-plug-circle-xmark", "Offline app", off)}
+      <h4><i class="fas fa-tags"></i> School category &amp; pricing</h4>
+      <div class="sa-form-row full">
+        <div class="sa-field-group">
+          <label>School category</label>
+          <select id="${pfx}Type">
+            <option value="online" ${type === "online" ? "selected" : ""}>Online</option>
+            <option value="offline" ${type === "offline" ? "selected" : ""}>Offline</option>
+            <option value="hybrid" ${type === "hybrid" ? "selected" : ""}>Hybrid (online + offline)</option>
+          </select>
+        </div>
       </div>
 
       <div id="${pfx}OfflineSection" ${off ? "" : "hidden"}>
@@ -609,34 +684,44 @@ function deploymentBoxHtml(pfx, s) {
         </div>
       </div>
 
-      <div id="${pfx}OnlineSection" ${off ? "hidden" : ""}>
+      <div id="${pfx}OnlineSection" ${onl ? "" : "hidden"}>
         <div class="sa-lock-list">
           ${row("Whatsapp", "fab fa-whatsapp", "WhatsApp automation", wa)}
-          ${row("Dual", "fas fa-clone", "Two WhatsApp numbers (dual sending)", dual)}
         </div>
-        <p class="sa-hint">Tick to show this school a <b>second WhatsApp number</b> in Settings. Schools with more than 500 active students get it automatically. Each number sends up to 400 messages a day; extra messages wait in the queue.</p>
+        <div id="${pfx}DualWrap" ${wa ? "" : "hidden"}>
+          <div class="sa-lock-list">
+            ${row("Dual", "fas fa-clone", "Two WhatsApp numbers (dual sending)", dual)}
+          </div>
+          <p class="sa-hint">Tick to show this school a <b>second WhatsApp number</b> in Settings. Schools with more than 500 active students get it automatically. Each number sends up to 400 messages a day; extra messages wait in the queue.</p>
+        </div>
         <div class="sa-form-row">
           <div id="${pfx}WhatsappPriceWrap" ${wa ? "" : "hidden"}>${price("WhatsappPrice", "WhatsApp automation price (Rs)", s.whatsappPrice)}</div>
         </div>
       </div>
 
-      <div class="sa-form-row">
-        ${price("Price", "Price charged to this school (Rs)", s.price)}
-      </div>
-      <p class="sa-hint">Offline schools are marked with an <b>Offline</b> tag in the schools list.</p>
+      ${discountBlock(pfx, "Fy", "fas fa-gift", "First-year discount", "Applies to the first year only, then the school pays the normal price.", s.firstYearDiscountType, s.firstYearDiscountValue)}
+      ${discountBlock(pfx, "Pm", "fas fa-percent", "Permanent discount", "Applies every year, for as long as the school stays with us.", s.permanentDiscountType, s.permanentDiscountValue)}
+      <p class="sa-hint">Both discounts are optional and can be used together — in the first year they add up. Leave a value empty for no discount.</p>
+      <p class="sa-hint">Offline and hybrid schools are marked with a tag in the schools list.</p>
     </div>`;
 }
 
 function wireDeploymentBox(pfx) {
   const $ = id => document.getElementById(pfx + id);
   const sync = () => {
-    const off = $("Offline").checked;
+    const type = $("Type").value;
+    const off = type !== "online", onl = type !== "offline";
     $("OfflineSection").hidden = !off;
-    $("OnlineSection").hidden = off;
+    $("OnlineSection").hidden = !onl;
     $("DatabasePriceWrap").hidden = !(off && $("Database").checked);
-    $("WhatsappPriceWrap").hidden = off || !$("Whatsapp").checked;
+    $("WhatsappPriceWrap").hidden = !(onl && $("Whatsapp").checked);
+    $("DualWrap").hidden = !(onl && $("Whatsapp").checked);
+    ["Fy", "Pm"].forEach(k => {
+      const pct = $(k + "DiscType").value === "percent";
+      $(k + "DiscValue").placeholder = pct ? "e.g. 10 (%)" : "e.g. 5000 (Rs)";
+    });
   };
-  ["Offline", "Database", "Whatsapp"].forEach(id => $(id).addEventListener("change", sync));
+  ["Type", "Database", "Whatsapp", "FyDiscType", "PmDiscType"].forEach(id => $(id).addEventListener("change", sync));
   sync();
 }
 
@@ -650,13 +735,30 @@ function readDeploymentBox(pfx) {
     if (!Number.isFinite(v) || v < 0 || v > 100000000) return NaN;
     return Math.round(v);
   };
-  const offlineApp = $("Offline").checked;
+  const schoolType = $("Type").value;
+  const offlineApp = schoolType !== "online";
+  const onlineSide = schoolType !== "offline";
   const databaseSupported = offlineApp && $("Database").checked;
-  const whatsappAutomation = !offlineApp && $("Whatsapp").checked;
-  const whatsappDual = !offlineApp && $("Dual").checked;
+  const whatsappAutomation = onlineSide && $("Whatsapp").checked;
+  const whatsappDual = whatsappAutomation && $("Dual").checked;
+  const disc = key => {
+    const type = $(key + "DiscType").value === "amount" ? "amount" : "percent";
+    const raw = ($(key + "DiscValue").value || "").trim();
+    const value = raw === "" ? 0 : Number(raw);
+    return { type, value };
+  };
+  const fy = disc("Fy"), pm = disc("Pm");
+  for (const [d, label] of [[fy, "First-year discount"], [pm, "Permanent discount"]]) {
+    if (!Number.isFinite(d.value) || d.value < 0) return { error: label + " must be a valid positive number." };
+    if (d.type === "percent" && d.value > 100) return { error: label + " cannot be more than 100%." };
+    if (d.type === "amount" && d.value > 100000000) return { error: label + " amount is too large." };
+  }
   const out = {
-    offlineApp, databaseSupported, whatsappAutomation, whatsappDual,
-    price: money("Price"),
+    schoolType, offlineApp, databaseSupported, whatsappAutomation, whatsappDual,
+    // "price" 0 = no custom price: the school pays its plan price minus the discounts below.
+    price: 0,
+    firstYearDiscountType: fy.type, firstYearDiscountValue: fy.value,
+    permanentDiscountType: pm.type, permanentDiscountValue: pm.value,
     offlinePrice: offlineApp ? money("OfflinePrice") : 0,
     databasePrice: databaseSupported ? money("DatabasePrice") : 0,
     whatsappPrice: whatsappAutomation ? money("WhatsappPrice") : 0,
@@ -669,8 +771,22 @@ function readDeploymentBox(pfx) {
 
 /** What this school is charged: its own price if set, else its plan price. */
 function schoolPriceValue(s) {
-  const own = Number(s.price) || 0;
-  return own > 0 ? own : (Number(getPlan(s.planId).price) || 0);
+  const base = Number(getPlan(s.planId).price) || 0;
+  const cut = (type, value) => {
+    const v = Number(value) || 0;
+    return type === "amount" ? v : base * Math.min(v, 100) / 100;
+  };
+  const hasDiscount = Number(s.firstYearDiscountValue) > 0 || Number(s.permanentDiscountValue) > 0;
+  if (!hasDiscount) {
+    const own = Number(s.price) || 0;           // older schools that still have a fixed custom price
+    return own > 0 ? own : base;
+  }
+  // First-year discount only counts while the school is within its first year.
+  const reg = s.registeredAt ? new Date(s.registeredAt).getTime() : NaN;
+  const inFirstYear = !Number.isFinite(reg) || Date.now() < reg + 365 * 24 * 3600 * 1000;
+  let total = cut(s.permanentDiscountType, s.permanentDiscountValue);
+  if (inFirstYear) total += cut(s.firstYearDiscountType, s.firstYearDiscountValue);
+  return Math.max(0, Math.round(base - total));
 }
 
 /* ── ADD SCHOOL MODAL ─────────────────────────────────────── */
@@ -748,7 +864,6 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
   const prefix = document.getElementById("newSchoolPrefix").value.trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
   const customLimitField = document.getElementById("newSchoolStudentLimit");
   const customStaffLimitField = document.getElementById("newSchoolStaffLimit");
-  const extraLock = document.getElementById("newSchoolExtraLock").value;
 
   const addSchoolSchema = {
     name: SSValidate.rules.name({ required: true, maxLength: 120, label: "School name" }),
@@ -782,7 +897,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
 
   const plan = getPlan(currentPlanId);
   const locks = planLocks(plan).slice();
-  if (extraLock && locks.indexOf(extraLock) === -1) locks.push(extraLock);
+  newSchoolExtraLocks.forEach(k => { if (locks.indexOf(k) === -1) locks.push(k); });
 
   btn.disabled = true;
   try {
@@ -953,7 +1068,7 @@ function renderSchoolsTable(filterText) {
               <div class="sa-school-cell">
                 ${schoolLogoCell(s)}
                 <div class="sa-school-text">
-                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="Offline app' + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> Offline</span>' : ""}${s.whatsappDualAllowed && !s.offlineApp ? ' <span class="sa-badge" title="Can link two WhatsApp numbers' + (s.whatsappDual ? ' (switched on)' : ' (more than 500 students)') + '"><i class="fab fa-whatsapp"></i> x2</span>' : ""}</div>
+                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="' + (s.schoolType === "hybrid" ? "Hybrid school" : "Offline app") + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> ' + (s.schoolType === "hybrid" ? "Hybrid" : "Offline") + '</span>' : ""}${s.whatsappDualAllowed && s.schoolType !== "offline" && (s.schoolType === "hybrid" || !s.offlineApp) ? ' <span class="sa-badge" title="Can link two WhatsApp numbers' + (s.whatsappDual ? ' (switched on)' : ' (more than 500 students)') + '"><i class="fab fa-whatsapp"></i> x2</span>' : ""}</div>
                   ${s.city ? `<div class="sa-school-city"><i class="fas fa-location-dot"></i> ${SSValidate.escapeHtml(s.city)}</div>` : ""}
                 </div>
               </div>
@@ -1955,7 +2070,7 @@ window.addEventListener("hashchange", routeSuperAdminView);
 /* ══════════════ ANDROID APP VERSION (forced update) ══════════════
    Saved on the server (AppVersionController). The Android app reads it when it opens. */
 (function () {
-  const panel = document.getElementById("appVersionPanel");
+  const panel = document.getElementById("appVersionOverlay");
   const input = document.getElementById("appVersionInput");
   const toggle = document.getElementById("appForceToggle");
   const info = document.getElementById("appVersionCurrent");
@@ -1972,7 +2087,7 @@ window.addEventListener("hashchange", routeSuperAdminView);
     try { saved = await apiRequest("/app-version"); paint(); }
     catch (err) { if (!/session expired/i.test(err.message)) info.textContent = "Could not load: " + err.message; }
   }
-  document.getElementById("btnOpenAppVersion").addEventListener("click", () => { panel.hidden = false; load(); panel.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  document.getElementById("btnOpenAppVersion").addEventListener("click", () => { panel.hidden = false; load(); });
   document.getElementById("appVersionClose").addEventListener("click", () => { panel.hidden = true; });
   document.getElementById("appVersionSave").addEventListener("click", async function () {
     const version = input.value.trim();
@@ -1993,7 +2108,7 @@ window.addEventListener("hashchange", routeSuperAdminView);
 /* ══════════════ WINDOWS APP VERSION (forced update) ══════════════
    Saved on the server at /api/admin/app-version/windows. The Windows app reads /api/app/version/windows when it opens. */
 (function () {
-  const panel = document.getElementById("winVersionPanel");
+  const panel = document.getElementById("winVersionOverlay");
   if (!panel) return;
   const input = document.getElementById("winVersionInput");
   const urlIn = document.getElementById("winUrlInput");
@@ -2013,7 +2128,7 @@ window.addEventListener("hashchange", routeSuperAdminView);
     try { saved = (await apiRequest("/app-version/windows")) || saved; paint(); }
     catch (err) { if (!/session expired/i.test(err.message)) info.textContent = "Could not load: " + err.message; }
   }
-  document.getElementById("btnOpenWinVersion").addEventListener("click", () => { panel.hidden = false; load(); panel.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  document.getElementById("btnOpenWinVersion").addEventListener("click", () => { panel.hidden = false; load(); });
   document.getElementById("winVersionClose").addEventListener("click", () => { panel.hidden = true; });
   document.getElementById("winVersionSave").addEventListener("click", async function () {
     const version = input.value.trim();
@@ -2038,7 +2153,7 @@ window.addEventListener("hashchange", routeSuperAdminView);
    One picture shown to everyone after the splash screen (EventImageController). Kept at good quality:
    files up to 3 MB are sent exactly as chosen; bigger ones are only scaled down to 2400 px with JPEG quality 0.95. */
 (function () {
-  const panel = document.getElementById("eventImagePanel");
+  const panel = document.getElementById("eventImageOverlay");
   const input = document.getElementById("eventImageInput");
   const cur = document.getElementById("eventImageCurrent");
   const fileLbl = document.getElementById("eventImageFile");
@@ -2064,7 +2179,7 @@ window.addEventListener("hashchange", routeSuperAdminView);
         : '<span class="sa-hint">No event image is set — nothing is shown.</span>';
     } catch (err) { if (!/session expired/i.test(err.message)) cur.innerHTML = '<span class="sa-hint">Could not load: ' + SSX.esc(err.message) + '</span>'; }
   }
-  document.getElementById("btnOpenEventImage").addEventListener("click", () => { panel.hidden = false; load(); panel.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  document.getElementById("btnOpenEventImage").addEventListener("click", () => { panel.hidden = false; load(); });
   document.getElementById("eventImageClose").addEventListener("click", () => { panel.hidden = true; });
   input.addEventListener("change", () => { chosen = input.files[0] || null; fileLbl.textContent = chosen ? chosen.name : "JPG, PNG or WebP, up to 6 MB"; });
   document.getElementById("eventImageSave").addEventListener("click", async function () {
@@ -2125,6 +2240,14 @@ async function initSuperAdminApp() {
   }
   wire("btnPlanManagement", "planHubOverlay");
   wire("btnAppVersionHub", "appHubOverlay");
+})();
+
+/* Close the centered settings windows by clicking outside them or pressing Esc */
+(function setupPanelOverlays() {
+  const overlays = ["appVersionOverlay", "winVersionOverlay", "eventImageOverlay"]
+    .map((id) => document.getElementById(id)).filter(Boolean);
+  overlays.forEach((o) => o.addEventListener("click", (e) => { if (e.target === o) o.hidden = true; }));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") overlays.forEach((o) => { o.hidden = true; }); });
 })();
 
 if (getAdminToken()) {

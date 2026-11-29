@@ -586,3 +586,29 @@ table.sa-table { width: 100%; border-collapse: collapse; }
 .sa-hub-txt small { font-size: 0.8rem; color: var(--ink-soft); }
 .sa-hub-arrow { color: var(--ink-faint); font-size: 0.8rem; transition: transform .15s, color .15s; }
 .sa-hub-item:hover .sa-hub-arrow { transform: translateX(3px); color: var(--teal-600); }
+
+/* ── CENTERED SETTINGS MODALS (event image / app versions) ── */
+.sa-panel-overlay[hidden] { display: none; }
+.sa-panel-overlay:not([hidden]) { display: flex; }
+.sa-panel-modal { max-width: 560px; }
+.sa-panel-modal .sa-modal-head h2 { display: flex; align-items: center; gap: 10px; }
+.sa-panel-modal .sa-modal-head h2 i { color: var(--teal-600); }
+.sa-panel-modal .sa-lock-list { max-width: none !important; }
+.sa-panel-modal .sa-form-row { grid-template-columns: 1fr; }
+
+/* ── SCHOOL CATEGORY / DISCOUNT CARDS ── */
+.sa-discount-card { border: 1.5px solid var(--border); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: var(--white); }
+.sa-discount-title { font-weight: 700; font-size: 0.93rem; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.sa-discount-title i { color: var(--teal-600); }
+.sa-discount-card .sa-form-row { margin-bottom: 0; }
+
+/* ── EXTRA FEATURE LOCK PICKER ── */
+.sa-lock-overlay { z-index: 250; }
+.sa-extra-lock-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sa-extra-count { background: var(--teal-600); color: #fff; border-radius: 999px; min-width: 22px; height: 22px; padding: 0 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; }
+.sa-extra-count[hidden] { display: none; }
+.sa-extra-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sa-chip { background: var(--amber-100); color: var(--amber-600); border-radius: 999px; padding: 3px 10px; font-size: 0.76rem; font-weight: 600; }
+.sa-chip i { font-size: 0.65rem; margin-right: 3px; }
+.sa-extra-tools { display: flex; gap: 8px; margin-bottom: 12px; }
+.sa-extra-list { max-height: 50vh; overflow-y: auto; }

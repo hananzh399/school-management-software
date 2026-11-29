@@ -45,10 +45,11 @@
       </div>
     </div>
 
-    <div class="sa-panel" id="appVersionPanel" hidden style="margin-bottom:24px;">
-      <div class="sa-panel-head">
+    <div class="sa-modal-overlay sa-panel-overlay" id="appVersionOverlay" hidden>
+<div class="sa-modal sa-panel-modal" id="appVersionPanel" role="dialog" aria-modal="true">
+      <div class="sa-modal-head">
         <h2><i class="fab fa-android"></i> Android app version</h2>
-        <button type="button" class="sa-mini-btn" id="appVersionClose"><i class="fas fa-times"></i> Close</button>
+        <button type="button" class="sa-modal-close" id="appVersionClose" aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div style="padding:20px 22px;">
         <div class="sa-form-row">
@@ -68,11 +69,13 @@
         <button type="button" class="sa-btn-add" id="appVersionSave"><i class="fas fa-check"></i> Save</button>
       </div>
     </div>
+    </div>
 
-    <div class="sa-panel" id="winVersionPanel" hidden style="margin-bottom:24px;">
-      <div class="sa-panel-head">
+    <div class="sa-modal-overlay sa-panel-overlay" id="winVersionOverlay" hidden>
+<div class="sa-modal sa-panel-modal" id="winVersionPanel" role="dialog" aria-modal="true">
+      <div class="sa-modal-head">
         <h2><i class="fab fa-windows"></i> Windows app version</h2>
-        <button type="button" class="sa-mini-btn" id="winVersionClose"><i class="fas fa-times"></i> Close</button>
+        <button type="button" class="sa-modal-close" id="winVersionClose" aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div style="padding:20px 22px;">
         <div class="sa-form-row">
@@ -98,11 +101,13 @@
         <button type="button" class="sa-btn-add" id="winVersionSave"><i class="fas fa-check"></i> Save</button>
       </div>
     </div>
+    </div>
 
-    <div class="sa-panel" id="eventImagePanel" hidden style="margin-bottom:24px;">
-      <div class="sa-panel-head">
+    <div class="sa-modal-overlay sa-panel-overlay" id="eventImageOverlay" hidden>
+<div class="sa-modal sa-panel-modal" id="eventImagePanel" role="dialog" aria-modal="true">
+      <div class="sa-modal-head">
         <h2><i class="fas fa-image"></i> Event image</h2>
-        <button type="button" class="sa-mini-btn" id="eventImageClose"><i class="fas fa-times"></i> Close</button>
+        <button type="button" class="sa-modal-close" id="eventImageClose" aria-label="Close"><i class="fas fa-times"></i></button>
       </div>
       <div style="padding:20px 22px;">
         <p class="sa-hint" style="margin-bottom:14px;">This picture is shown to every user (website and Android app) right after the splash screen, with a Skip button. Delete it to stop showing it everywhere. The picture is kept in its original quality.</p>
@@ -117,6 +122,7 @@
           <button type="button" class="sa-btn-danger" id="eventImageDelete"><i class="fas fa-trash"></i> Delete image</button>
         </div>
       </div>
+    </div>
     </div>
 
     <div class="sa-stats">
@@ -258,7 +264,7 @@
       <div class="sa-form-row full">
         <div class="sa-field-group"><label>Choose a plan</label></div>
       </div>
-      <div class="sa-plans" id="planCards"></div>
+      <div class="sa-form-row full sa-field-group" id="planCards"></div>
 
       <div id="newSchoolDeployment"></div>
 
@@ -287,9 +293,11 @@
         <div class="sa-form-row">
           <div class="sa-field-group">
             <label>Extra features to lock</label>
-            <select id="newSchoolExtraLock">
-              <option value="">None</option>
-            </select>
+            <button type="button" class="sa-btn-secondary sa-extra-lock-btn" id="btnPickExtraLocks">
+              <span><i class="fas fa-lock"></i> Select features to lock</span>
+              <span class="sa-extra-count" id="extraLockCount" hidden>0</span>
+            </button>
+            <div class="sa-extra-chips" id="extraLockChips"></div>
           </div>
         </div>
         <p class="sa-hint">You can fine-tune exactly which features this school can access after it's created, from its management page.</p>
@@ -510,6 +518,29 @@
           <i class="fas fa-chevron-right sa-hub-arrow"></i>
         </button>
       </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════ EXTRA FEATURES TO LOCK (Add School) ══════════════ -->
+<div class="sa-modal-overlay sa-lock-overlay" id="extraLockOverlay">
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="extraLockTitle">
+    <div class="sa-modal-head">
+      <h2 id="extraLockTitle"><i class="fas fa-lock"></i> Lock extra features</h2>
+      <button type="button" class="sa-modal-close" id="extraLockClose" aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body">
+      <p class="sa-hub-sub">Tick every feature this school should <b>not</b> be able to use, on top of what its plan already locks.</p>
+      <div class="sa-extra-tools">
+        <button type="button" class="sa-mini-btn" id="extraLockAll">Select all</button>
+        <button type="button" class="sa-mini-btn" id="extraLockNone">Clear</button>
+      </div>
+      <div class="sa-lock-list sa-extra-list" id="extraLockList"></div>
+    </div>
+    <div class="sa-modal-foot">
+      <button type="button" class="sa-btn-secondary" id="extraLockCancel">Cancel</button>
+      <button type="button" class="sa-btn-add" id="extraLockDone"><i class="fas fa-check"></i> Done</button>
     </div>
   </div>
 </div>
