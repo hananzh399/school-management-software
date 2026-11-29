@@ -60,7 +60,7 @@
 .ex-alert.warn > i { color: #f59e0b; }
 
 /* ── hub cards (same look as the "Fees" class cards on the Finance page) ── */
-.ex-ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: clamp(12px, 2vw, 20px); margin: 20px 0; }
+.ex-ccards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: clamp(12px, 2vw, 20px); margin: 20px 0; }
 .ex-ccard { --cc: #3b82f6; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 26px 24px; cursor: pointer; min-height: 130px; justify-content: center; width: 100%;
     transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease; color: var(--text-primary); font-family: inherit; text-align: left;
     display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
@@ -231,7 +231,28 @@
     .ex-split, .ex-two { grid-template-columns: 1fr; }
     .ex-sticky { position: static; }
     .ex-paper-wrap { max-height: none; }
-    .ex-root .quick-stats-strip { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* The stat tiles deliberately set NO column count here. main.css already gives
+   every page four across, two under 768px and one under 480px, and this page
+   used to override that to two-across all the way up to 1020px - which is why
+   the examination page showed two tiles in the same window where the dashboard
+   showed four, and why it felt cramped and half-empty when zoomed out on a
+   phone. Matching the rest of the app is the whole fix.
+
+   All that is set is how a tile may shrink: a grid item will not go narrower
+   than its own content unless it is allowed to, so a long label would widen
+   the row rather than wrap inside it. */
+.ex-root .quick-stats-strip > * { min-width: 0; }
+
+/* Nothing in the module may force the page wider than the screen. A long
+   unbroken string - a paper title, a student name, a URL - is the usual
+   culprit, so long words wrap instead of pushing the layout out. */
+.ex-root { min-width: 0; }
+.ex-root * { min-width: 0; }
+.ex-root h1, .ex-root h2, .ex-root h3, .ex-root h4,
+.ex-root p, .ex-root span, .ex-root td, .ex-root th, .ex-root li {
+    overflow-wrap: break-word;
 }
 @media (max-width: 560px) {
     .ex-hero { padding: 20px; }
@@ -245,7 +266,11 @@
 }
 
 @media (max-width: 640px) {
-    .ex-ccards { grid-template-columns: 1fr; gap: 10px; }
+    /* No column count here either. The base rule is auto-fill with a
+       min(100%, …) floor, which already drops to a single column when the
+       screen is too narrow for two - and fits two as soon as there is room.
+       Forcing 1fr meant a 600px window showed one card per row with half the
+       width empty. Only the padding is tightened for small screens. */
     .ex-ccard { padding: 18px 14px; min-height: 104px; }
     .ex-ccard:hover { transform: none; }
     .ex-cc-name { font-size: 14px; }

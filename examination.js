@@ -13,6 +13,336 @@
      chrome (sidebar, buttons) can never leak into a print.
    ============================================================ */
 (function () {
+
+    /* ═══════════════════════════════════════════════════════════════════════
+     * TEXT
+     * ═══════════════════════════════════════════════════════════════════════
+     * Every screen in this module is built in JavaScript, so none of it can
+     * carry a data-i18n attribute. T() looks an English string up and returns
+     * the Urdu for it.
+     *
+     * Keyed on the English text, so a string can be wrapped wherever it is
+     * written without inventing a key at each site. Anything not in the map
+     * comes back unchanged - which is why wrapping is safe even where a value
+     * is later compared: subject names, exam terms, HTTP verbs and stored
+     * statuses are deliberately NOT in the map, so they stay English and every
+     * comparison in this file keeps working.
+     * ═══════════════════════════════════════════════════════════════════════ */
+    const EX_KEYS = {
+        'Class Average': 'ex.ClassAverage',
+        'Need Attention': 'ex.NeedAttention',
+        'Students': 'ex.StudentsHeading',
+        'Choose {pass} or {fail} for each grade below. A student whose mark falls in a Fail grade is marked {fail} on marks sheets, report cards and analysis.': 'ex.ChoosePassFail',
+        'Parent can see': 'ex.ParentCanSee',
+        'Select all': 'ex.SelectAll',
+        'Total marks': 'ex.TotalMarks',
+        'Reg No': 'ex.RegNo',
+        'question': 'ex.Question',
+        'Live Preview': 'ex.LivePreview',
+        'Held back': 'ex.HeldBack',
+        'Examination': 'ex.ExaminationWord',
+        'Subject': 'ex.Subject',
+        'Class': 'ex.ClassLbl',
+        'Time': 'ex.TimeLbl',
+        'mins': 'ex.Mins',
+        'Max Marks': 'ex.MaxMarks',
+        'Name': 'ex.NameLbl',
+        'Date': 'ex.DateLbl',
+        'Start typing questions on the left — they appear here.': 'ex.StartTyping',
+        'and above': 'ex.AndAbove',
+        'to under': 'ex.ToUnder',
+        'questions': 'ex.QuestionsWord',
+        'marks': 'ex.MarksWord',
+        'Nothing is shared automatically.': 'ex.NothingShared',
+        'Marks stay private until you press Send. You can hold back a student or withdraw a result later.': 'ex.MarksStayPrivate',
+        'Type the sentence — use ______ for the blank': 'ex.TypeSentenceBlank',
+        'Type the statement': 'ex.TypeStatement',
+        'Paper title': 'ex.PaperTitle',
+        'Attempt': 'ex.Attempt',
+        'Grade scale': 'ex.GradeScale',
+        'Roll No': 'ex.RollNoCol',
+        'Father / Guardian': 'ex.FatherGuardian',
+        'Marks': 'ex.Marks',
+        'Monthly Test': 'ex.MonthlyTest',
+        'First Term': 'ex.FirstTerm',
+        'Mid Term': 'ex.MidTerm',
+        'Final Term': 'ex.FinalTerm',
+        'All terms': 'ex.AllTerms',
+        'e.g. Mathematics': 'ex.EGMathematics',
+        '(optional)': 'ex.Optional',
+        'Auto: Subject — Term (Class)': 'ex.AutoSubjectTermClass',
+        'Instructions': 'ex.Instructions',
+        'Type': 'ex.Type',
+        'MCQs': 'ex.Mcqs',
+        'True / False': 'ex.TrueFalse',
+        'Fill in the Blanks': 'ex.FillInTheBlanks',
+        'Short Questions': 'ex.ShortQuestions',
+        'Long Questions': 'ex.LongQuestions',
+        'Picture / Activity': 'ex.PictureActivity',
+        '(0 = all)': 'ex.0All',
+        'Marks each': 'ex.MarksEach',
+        'Type the question…': 'ex.TypeTheQuestion',
+        'Option A': 'ex.OptionA',
+        'Option B': 'ex.OptionB',
+        'Option C': 'ex.OptionC',
+        'Option D': 'ex.OptionD',
+        'No pictures or shapes on this paper yet.': 'ex.NoPicturesOrShapesOnThisPaperYet',
+        'Subject:': 'ex.Subject',
+        'Time:': 'ex.Time',
+        'Max Marks:': 'ex.MaxMarks',
+        'Name:': 'ex.Name',
+        'Roll No:': 'ex.RollNo',
+        'Date:': 'ex.Date',
+        '— End of Paper —': 'ex.EndOfPaper',
+        'No saved papers yet': 'ex.NoSavedPapersYet',
+        'Student': 'ex.Student',
+        'Nothing is shared automatically.': 'ex.NothingIsSharedAutomatically',
+        'Pass': 'ex.Pass',
+        'Fail': 'ex.Fail',
+        'Enter a percentage to preview': 'ex.EnterAPercentageToPreview',
+        'highest grade first': 'ex.HighestGradeFirst',
+        'Grade': 'ex.Grade',
+        'From': 'ex.From',
+        'Range': 'ex.Range',
+        'Result': 'ex.Result',
+        'Remark on report card': 'ex.RemarkOnReportCard',
+        '90% and above': 'ex.90AndAbove',
+        '80% to under 90%': 'ex.80ToUnder90',
+        '70% to under 80%': 'ex.70ToUnder80',
+        '60% to under 70%': 'ex.60ToUnder70',
+        '50% to under 60%': 'ex.50ToUnder60',
+        '40% to under 50%': 'ex.40ToUnder50',
+        '0% to under 40%': 'ex.0ToUnder40',
+        'Examination': 'ex.examination',
+        'Papers, results &amp; report cards': 'ex.heroTitle',
+        'Connect classes and students to get started.': 'ex.connectFirst',
+        'New Paper': 'ex.newPaper',
+        'Refresh data': 'ex.refreshData',
+        'Papers Generated': 'ex.papersGenerated',
+        'Results Awaiting': 'ex.resultsAwaiting',
+        'Upcoming Papers': 'ex.upcomingPapers',
+        'Active Students': 'ex.activeStudents',
+        'Paper Generation': 'ex.paperGeneration',
+        'Write questions straight into sections, set marks and time, then print a clean A4 paper.': 'ex.paperGenerationSub',
+        'Result Upload': 'ex.resultUpload',
+        'Pick a generated paper and enter or import marks for the real students of its class.': 'ex.resultUploadSub',
+        'Date Sheet': 'ex.dateSheet',
+        'Plan the exam timetable for every class — dates, timings and rooms — and print it.': 'ex.dateSheetSub',
+        'Report Cards': 'ex.reportCards',
+        'Result cards with grades, percentage, position and remarks, ready to print.': 'ex.reportCardsSub',
+        'Send to Parents': 'ex.sendToParents',
+        'Open a recently marked paper — its class, term and students fill in automatically — then send the result to parents.': 'ex.sendToParentsSub',
+        'Result Analysis': 'ex.resultAnalysis',
+        'Subject averages, grade spread, toppers and students who need attention.': 'ex.resultAnalysisSub',
+        'Charts &amp; insights': 'ex.chartsInsights',
+        'Grading Scheme': 'ex.gradingScheme',
+        'Set the grade scale (A+, A, B …) and choose which grades are Pass or Fail on marks sheets, report cards and analysis.': 'ex.gradingSchemeSub',
+        'Recent Papers': 'ex.recentPapers',
+        'All results': 'ex.allResults',
+        'No papers yet': 'ex.noPapersYet',
+        'Create one in': 'ex.createOneIn',
+        'Date sheet': 'ex.dateSheetLink',
+        'No upcoming papers': 'ex.noUpcoming',
+        'Add entries in': 'ex.addEntriesIn',
+        'Not uploaded': 'ex.notUploaded',
+        'Published': 'ex.published',
+        'Draft': 'ex.draft',
+        'Loading…': 'ex.loading',
+        'Exam / Term': 'ex.examTerm',
+        'Class': 'ex.class',
+        'Subject': 'ex.subject',
+        'Duration (mins)': 'ex.durationMins',
+        'Question': 'ex.question',
+        'Paper': 'ex.paper',
+        'Term': 'ex.term',
+        'Date': 'ex.date',
+        'Start': 'ex.start',
+        'End': 'ex.end',
+        'Room / Hall': 'ex.roomHall',
+        'Section': 'ex.section',
+        'All sections': 'ex.allSections',
+        'All classes': 'ex.allClasses',
+        'All': 'ex.all',
+        'Edit': 'ex.edit',
+        'Add': 'ex.add',
+        'Remove': 'ex.remove',
+        'Delete': 'ex.delete',
+        'Replace': 'ex.replace',
+        'Reset': 'ex.reset',
+        'Open': 'ex.open',
+        'View': 'ex.view',
+        'Continue': 'ex.continue',
+        'Enter': 'ex.enter',
+        'Done': 'ex.done',
+        'Working…': 'ex.workingDots',
+        'Percentage': 'ex.percentage',
+        'Average': 'ex.average',
+        'Highest': 'ex.highest',
+        'Errors': 'ex.errors',
+        'Invalid': 'ex.invalid',
+        'Entered': 'ex.entered',
+        'Maximum marks': 'ex.maximumMarks',
+        'Upload marks': 'ex.uploadMarks',
+        'Show papers of': 'ex.showPapersOf',
+        'Abs': 'ex.abs',
+        'FAIL': 'ex.fail',
+        'PASS': 'ex.pass',
+        'Session': 'ex.session',
+        'To send': 'ex.toSend',
+        'مسودے': 'ex.drafts',
+        'Subjects Uploaded': 'ex.subjectsUploaded',
+        'Students Marked': 'ex.studentsMarked',
+        'From %': 'ex.fromPct',
+        'Oral': 'ex.oral',
+        'Picture': 'ex.picture',
+        'Colour': 'ex.colour',
+        'Border': 'ex.border',
+        'Bring forward': 'ex.bringForward',
+        'Send back': 'ex.sendBack',
+        'Duplicate': 'ex.duplicate',
+        'Could not load students from the server.': 'ex.msgNoStudents',
+        'No school session found — please log in again.': 'ex.msgNoSession',
+        'Could not load the class list from Settings.': 'ex.msgNoClasses',
+        'This device\'s storage is full — large pictures may not be kept offline.': 'ex.msgStorageFull',
+        'Offline - your changes are kept on this device and will sync automatically.': 'ex.msgOffline',
+        'Your session expired - log in again to sync your changes.': 'ex.msgExpired',
+        'The server is busy - will retry shortly.': 'ex.msgBusy',
+        'Printing is blocked by the browser.': 'ex.msgPrintBlocked',
+        'Please choose an image file (JPG, PNG, WebP, GIF or SVG).': 'ex.msgChooseImage',
+        'That image is larger than 15 MB.': 'ex.msgImageTooBig',
+        'Could not process that image.': 'ex.msgImageFailed',
+        'That image could not be opened.': 'ex.msgImageOpen',
+        'Picture replaced.': 'ex.msgPictureReplaced',
+        'Picture added to the question.': 'ex.msgPictureAdded',
+        'Picture added. Type the question to see it on the paper.': 'ex.msgPictureAddedType',
+        'Select three or more objects to spread them evenly.': 'ex.msgSpread',
+        'Set up the paper, write your questions inside each section, then print.': 'ex.msgSetUpPaper',
+        'Scan a printed paper (PDF) into sections, marks and pictures': 'ex.msgScanPdf',
+        'No question numbers found — page kept as a picture': 'ex.msgNoQuestionNumbers',
+        'Text not readable — please type it': 'ex.msgTextNotReadable',
+        'Check the wording': 'ex.msgCheckWording',
+        'Check the marks': 'ex.msgCheckMarks',
+        'Marks worked out from the paper total': 'ex.msgMarksWorkedOut',
+        'No questions found': 'ex.msgNoQuestionsFound',
+        'Nothing in this PDF looked like a numbered question.': 'ex.msgNothingNumbered',
+        'Replace the current paper?': 'ex.msgReplacePaper',
+        'The questions in the editor will be replaced by the imported ones. Saved papers are not affected.': 'ex.msgReplaceBody',
+        'Please choose a PDF file.': 'ex.msgChoosePdf',
+        'That PDF is larger than 25 MB.': 'ex.msgPdfTooBig',
+        'Loading the scanner (first time only)…': 'ex.msgLoadingScanner',
+        'Preparing text recognition…': 'ex.msgPreparingOcr',
+        'Could not read this PDF': 'ex.msgCouldNotReadPdf',
+        'Some pictures could not be loaded. Check your connection.': 'ex.msgPicturesFailed',
+        'Choose a generated paper to enter or import marks for its class.': 'ex.msgChoosePaper',
+        'Add students in Student Management — they show up here automatically.': 'ex.msgAddStudents',
+        'Results unpublished. Parents who already received them keep them until you withdraw them in Send to Parents.': 'ex.msgUnpublished',
+        'Please choose a .csv file.': 'ex.msgChooseCsv',
+        'The file is empty.': 'ex.msgFileEmpty',
+        'Could not find a \'marks\' column in the header row.': 'ex.msgNoMarksCol',
+        'Could not find a \'roll_no\' or \'reg_no\' column.': 'ex.msgNoRollCol',
+        'Draft saved.': 'ex.msgDraftSaved',
+        'Enter at least one mark before publishing.': 'ex.msgEnterOneMark',
+        'Results published. Parents see them only after you send them.': 'ex.msgResultsPublished',
+        'Exam timetable for each class.': 'ex.msgTimetable',
+        'No papers scheduled': 'ex.msgNoPapersScheduled',
+        'Press Add Paper to build the date sheet.': 'ex.msgPressAddPaper',
+        'Remove this paper?': 'ex.msgRemovePaper',
+        'It will be removed from the date sheet.': 'ex.msgRemovedFromSheet',
+        'Nothing to print — the date sheet is empty.': 'ex.msgNothingToPrint',
+        'Choose a class.': 'ex.msgChooseClass',
+        'Enter the subject.': 'ex.msgEnterSubject',
+        'Pick a date.': 'ex.msgPickDate',
+        'End time must be after the start time.': 'ex.msgEndAfterStart',
+        'Date sheet updated.': 'ex.msgDateSheetUpdated',
+        'Built automatically from published results.': 'ex.msgBuiltAuto',
+        'No students in this class': 'ex.msgNoStudentsClass',
+        'Add students in Student Management.': 'ex.msgAddInStudentMgmt',
+        'No published results yet': 'ex.msgNoPublished',
+        'Upload and publish marks in': 'ex.msgUploadPublishIn',
+        'How the class performed, subject by subject.': 'ex.msgHowClassPerformed',
+        'Nothing to analyse yet': 'ex.msgNothingToAnalyse',
+        'Publish results for': 'ex.msgPublishResultsFor',
+        'Add at least one grade.': 'ex.msgAddGrade',
+        'Every row needs a grade name.': 'ex.msgEveryRowGrade',
+        'One grade must start at 0% so every mark gets a grade (normally the fail grade).': 'ex.msgOneGradeZero',
+        'Mark at least one grade as Pass.': 'ex.msgMarkOnePass',
+        'Set the grades and whether each one is a Pass or a Fail.': 'ex.msgSetGrades',
+        'Keep at least one grade.': 'ex.msgKeepOneGrade',
+        'Grading scheme saved': 'ex.msgGradingSaved',
+        'Reset grading scheme?': 'ex.msgResetGrading',
+        'The grade scale goes back to the default (A+ to F, with only F as a Fail). Saved marks are not changed.': 'ex.msgResetGradingBody',
+        'Grading scheme reset to default': 'ex.msgGradingReset',
+        'The server does not have the parent-results service yet (HTTP 404).': 'ex.msgNoParentService',
+        'Your session expired — log in again.': 'ex.msgSessionExpired',
+        'Could not load the status.': 'ex.msgNoStatus',
+        'Open a recently marked paper — its class, term and students fill in automatically.': 'ex.msgOpenMarked',
+        'Nothing in this view': 'ex.msgNothingInView',
+        'Try another filter above.': 'ex.msgTryFilter',
+        'No marked papers': 'ex.msgNoMarkedPapers',
+        'Publish the results first': 'ex.msgPublishFirst',
+        'Checking parent status…': 'ex.msgCheckingParent',
+        'Open to retry': 'ex.msgOpenToRetry',
+        'Review &amp; send': 'ex.msgReviewSend',
+        'That paper has no marks yet.': 'ex.msgNoMarksYet',
+        'Check the details below, choose the students and send.': 'ex.msgCheckDetails',
+        'Release hold (back to Not sent)': 'ex.msgReleaseHold',
+        'Hold back': 'ex.msgHoldBack',
+        'Something went wrong.': 'ex.msgSomethingWrong',
+        'Choose at least one student.': 'ex.msgChooseOneStudent',
+        'Send result to parents?': 'ex.msgSendToParentsQ',
+        'These results were already sent.': 'ex.msgAlreadySent',
+        'Hold back these students?': 'ex.msgHoldBackQ',
+        'Release the hold?': 'ex.msgReleaseHoldQ',
+        'Release': 'ex.msgRelease',
+        'Hold released.': 'ex.msgHoldReleased',
+        'Withdraw from parents?': 'ex.msgWithdrawQ',
+        'Withdraw': 'ex.msgWithdraw',
+        'Loading classes and students…': 'ex.msgLoadingClasses',
+        'Fetching live data from your school account.': 'ex.msgFetchingLive',
+        'Could not reach the exam server - showing the copy saved on this device.': 'ex.msgOfflineCopy',
+        'Read each question carefully. Write neatly. Attempt all sections as instructed.': 'ex.msgReadCarefully',
+        'Attempt all': 'ex.msgAttemptAll',
+        'Papers, results & report cards': 'ex.heroTitle',
+        'Charts & insights': 'ex.chartsInsights',
+        'Review & send': 'ex.msgReviewSend'
+,
+        'saved': 'ex.saved',
+        'awaiting': 'ex.awaiting',
+        'upcoming': 'ex.upcoming',
+        'published': 'ex.publishedCount',
+        'ready to send': 'ex.readyToSend',
+        'grades': 'ex.grades',
+        'fail': 'ex.failCount',
+        'Working with {n} active students across {c} classes.': 'ex.workingWith',
+        'Retry': 'ex.retry',
+        'Showing whatever is available. Classes and students come straight from Student Management &amp; Settings.': 'ex.showingAvailable',
+        'Showing whatever is available. Classes and students come straight from Student Management & Settings.': 'ex.showingAvailable'
+,
+        'No papers for this class': 'ex.noPapersClass',
+        'No papers generated yet': 'ex.noPapersGenerated',
+        'Results are uploaded against a paper. Create one in': 'ex.resultsAgainstPaper',
+        'and save it.': 'ex.andSaveIt',
+        'No classes found': 'ex.noClassesFound',
+        'Add classes in Settings and students in Student Management — they appear here automatically.': 'ex.addClassesHint',
+        'No classes': 'ex.noClasses'
+    };
+
+    function T(en) {
+        const key = EX_KEYS[String(en == null ? '' : en)];
+        const I = window.AdminI18n;
+        return (key && I && I.has && I.has(key)) ? I.ti(key) : en;
+    }
+
+    /** Same as T(), for a sentence with {placeholders} filled in. The English
+     *  fallback carries the same placeholders, so it reads correctly too. */
+    function TV(en, vars) {
+        const key = EX_KEYS[String(en == null ? '' : en)];
+        const I = window.AdminI18n;
+        if (key && I && I.has && I.has(key)) return I.ti(key, vars);
+        return String(en).replace(/\{(\w+)\}/g, function (m, k) {
+            return Object.prototype.hasOwnProperty.call(vars || {}, k) ? vars[k] : m;
+        });
+    }
     "use strict";
 
     /* ───────── tiny helpers ───────── */
@@ -24,7 +354,14 @@
     const fmt = d => d ? new Date(d + "T00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
     const dow = d => d ? new Date(d + "T00:00").toLocaleDateString("en-US", { weekday: "long" }) : "";
     const t12 = t => { if (!t) return ""; const [h, m] = t.split(":").map(Number); return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + " " + (h < 12 ? "AM" : "PM"); };
-    const opts = (list, val, blank) => (blank != null ? '<option value="">' + esc(blank) + "</option>" : "") + list.map(x => '<option' + (x === val ? " selected" : "") + ">" + esc(x) + "</option>").join("");
+    /* Every dropdown on this page is built here, so this is where option text
+       gets translated - one change covers terms, classes, sections and the rest.
+       The option now carries an explicit value="" holding the ENGLISH string: the
+       value is what gets saved to a paper or a date sheet row and compared against
+       later, so only the visible text may change. Without the explicit value an
+       option's value is its text, and translating it would write Urdu into the
+       records. */
+    const opts = (list, val, blank) => (blank != null ? '<option value="">' + esc(T(blank)) + "</option>" : "") + list.map(x => '<option value="' + esc(x) + '"' + (x === val ? " selected" : "") + ">" + esc(T(x)) + "</option>").join("");
     const field = (label, ctl, cls) => '<div class="ex-f' + (cls ? " " + cls : "") + '"><label>' + label + "</label>" + ctl + "</div>";
     const isAbs = m => /^a(b|bs|bsent)?$/i.test(String(m).trim());
     const isNum = m => String(m).trim() !== "" && m != null && isFinite(m);
@@ -42,7 +379,7 @@
         { min: 90, grade: "A+", remark: "Outstanding", pass: true }, { min: 80, grade: "A", remark: "Excellent", pass: true },
         { min: 70, grade: "B", remark: "Very Good", pass: true }, { min: 60, grade: "C", remark: "Good", pass: true },
         { min: 50, grade: "D", remark: "Satisfactory", pass: true }, { min: 40, grade: "E", remark: "Needs Improvement", pass: true },
-        { min: 0, grade: "F", remark: "Fail", pass: false }
+        { min: 0, grade: "F", remark: T("Fail"), pass: false }
     ];
     let SCALE = DEF_SCALE.map(g => Object.assign({}, g));   // editable in "Grading Scheme" (each grade is Pass or Fail)
     const gradeOf = pct => { for (const s of SCALE) if (pct >= s.min) return s; return SCALE[SCALE.length - 1]; };
@@ -87,8 +424,8 @@
         if (!stuRaw) {   // offline / not reachable: use the copy Student Management may have cached
             try { const c = JSON.parse(localStorage.getItem("edu_students") || "null"); if (Array.isArray(c) && c.length) stuRaw = c; } catch (e) { /* ignore */ }
         }
-        if (!stuRaw) LIVE.error = sid ? "Could not load students from the server." : "No school session found — please log in again.";
-        if (!cls && sid && !LIVE.error) LIVE.error = "Could not load the class list from Settings.";
+        if (!stuRaw) LIVE.error = sid ? T("Could not load students from the server.") : T("No school session found — please log in again.");
+        if (!cls && sid && !LIVE.error) LIVE.error = T("Could not load the class list from Settings.");
 
         LIVE.students = (stuRaw || []).filter(s => s && (!s.status || s.status === "active")).map(s => ({
             reg: String(s.regNo || s.id || ""), roll: String(s.rollNo || ""), name: String(s.fullName || ""),
@@ -137,7 +474,7 @@
         SCALE = DEF_SCALE.map(x => Object.assign({}, x));
     }
     applyGrading();
-    function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { if (!save.warned) { save.warned = true; try { toast("This device's storage is full — large pictures may not be kept offline.", true); } catch (x) { /* ignore */ } } } }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { if (!save.warned) { save.warned = true; try { toast(T("This device's storage is full — large pictures may not be kept offline."), true); } catch (x) { /* ignore */ } } } }
     let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(save, 400); };
 
     /* ───────── server sync (/api/exams) ───────── */
@@ -172,9 +509,9 @@
                 const op = SYNC.queue[0];
                 let r;
                 try { r = await rawCall(op.method, op.path, op.body); }
-                catch (e) { warnOnce("Offline - your changes are kept on this device and will sync automatically."); break; }
+                catch (e) { warnOnce(T("Offline - your changes are kept on this device and will sync automatically.")); break; }
                 if (r.ok || (r.status === 404 && op.method === "DELETE")) { SYNC.queue = SYNC.queue.filter(o => o !== op); saveQ(); continue; }
-                if (r.status === 401 || r.status === 429 || r.status >= 500) { warnOnce(r.status === 401 ? "Your session expired - log in again to sync your changes." : "The server is busy - will retry shortly."); break; }
+                if (r.status === 401 || r.status === 429 || r.status >= 500) { warnOnce(r.status === 401 ? T("Your session expired - log in again to sync your changes.") : T("The server is busy - will retry shortly.")); break; }
                 let m = "The server rejected a change (HTTP " + r.status + ").";
                 try { const j = await r.json(); m = j.message || j.error || m; } catch (e) { /* keep default */ }
                 SYNC.queue = SYNC.queue.filter(o => o !== op); saveQ();
@@ -230,17 +567,25 @@
     const ROOT = () => $("#ex-root");
     function freshRoot() { const old = ROOT(), n = old.cloneNode(false); old.parentNode.replaceChild(n, old); return n; }
     function head(icon, title, sub, actions, back) {
-        return '<div class="ex-title"><div class="ex-title-main"><a class="ex-back" href="' + (back || "#hub") + '" title="Back"><i class="fas fa-arrow-left"></i></a><div><h2><i class="fas fa-' + icon + '"></i> ' + title + "</h2><p>" + sub + '</p></div></div><div class="ex-actions">' + (actions || "") + "</div></div>";
+        /* `title` arrives with a <span> around part of the phrase, which gives
+           the heading its two-tone look ("Paper" bold, "Generation" lighter).
+           Urdu word order is different, so that split cannot survive a
+           translation: look the whole phrase up with the markup stripped, and
+           when there is Urdu for it show it as one piece in a single weight. */
+        const plain = String(title).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+        const translated = T(plain);
+        const shown = (translated === plain) ? title : translated;
+        return '<div class="ex-title"><div class="ex-title-main"><a class="ex-back" href="' + (back || "#hub") + '" title="' + T("Back") + '"><i class="fas fa-arrow-left"></i></a><div><h2><i class="fas fa-' + icon + '"></i> ' + shown + "</h2><p>" + sub + '</p></div></div><div class="ex-actions">' + (actions || "") + "</div></div>";
     }
     function stat(ic, fa, val, label) {
         return '<div class="stat-pill"><div class="stat-pill-icon ' + ic + '"><i class="fas fa-' + fa + '"></i></div><div class="stat-pill-info"><span class="stat-pill-value">' + val + '</span><span class="stat-pill-label">' + label + "</span></div></div>";
     }
     function dataBanner() {
-        if (LIVE.error) return '<div class="ex-alert warn"><i class="fas fa-triangle-exclamation"></i><div><b>' + esc(LIVE.error) + '</b><span>Showing whatever is available. Classes and students come straight from Student Management &amp; Settings.</span></div><button class="ex-btn sm" data-reload>Retry</button></div>';
-        if (!LIVE.classes.length) return '<div class="ex-alert"><i class="fas fa-circle-info"></i><div><b>No classes found</b><span>Add classes in Settings and students in Student Management — they appear here automatically.</span></div></div>';
+        if (LIVE.error) return '<div class="ex-alert warn"><i class="fas fa-triangle-exclamation"></i><div><b>' + esc(LIVE.error) + '</b><span>' + T("Showing whatever is available. Classes and students come straight from Student Management &amp; Settings.") + '</span></div><button class="ex-btn sm" data-reload>' + T("Retry") + '</button></div>';
+        if (!LIVE.classes.length) return '<div class="ex-alert"><i class="fas fa-circle-info"></i><div><b>' + T("No classes found") + '</b><span>' + T("Add classes in Settings and students in Student Management — they appear here automatically.") + '</span></div></div>';
         return "";
     }
-    function bindReload() { $$("[data-reload]").forEach(b => b.addEventListener("click", () => { b.disabled = true; b.textContent = "Loading…"; loadLive().then(route); })); }
+    function bindReload() { $$("[data-reload]").forEach(b => b.addEventListener("click", () => { b.disabled = true; b.textContent = T("Loading…"); loadLive().then(route); })); }
     function ensurePrefs() {
         const names = classNames();
         if (!db.prefs.term) db.prefs.term = TERMS[2];
@@ -248,8 +593,8 @@
     }
     function termClassBar(extra) {
         ensurePrefs();
-        return '<div class="ex-grid">' + field("Exam / Term", '<select data-pref="term">' + opts(TERMS, db.prefs.term) + "</select>") +
-            field("Class", '<select data-pref="cls">' + (classNames().length ? opts(classNames(), db.prefs.cls) : "<option value=''>No classes</option>") + "</select>") + (extra || "") + "</div>";
+        return '<div class="ex-grid">' + field(T("Exam / Term"), '<select data-pref="term">' + opts(TERMS, db.prefs.term) + "</select>") +
+            field(T("Class"), '<select data-pref="cls">' + (classNames().length ? opts(classNames(), db.prefs.cls) : "<option value=''>" + T("No classes") + "</option>") + "</select>") + (extra || "") + "</div>";
     }
     function bindPrefs(root, cb) { $$("[data-pref]", root).forEach(s => s.addEventListener("change", () => { db.prefs[s.dataset.pref] = s.value; save(); cb(); })); }
     function subjectList() { return '<datalist id="ex-subjects">' + allSubjects().map(s => "<option value=\"" + esc(s) + "\">").join("") + "</datalist>"; }
@@ -320,7 +665,7 @@
         const go = () => {
             if (fired) return; fired = true;
             try { f.contentWindow.focus(); f.contentWindow.print(); }
-            catch (e) { toast("Printing is blocked by the browser.", 1); }
+            catch (e) { toast(T("Printing is blocked by the browser."), 1); }
             setTimeout(() => f.remove(), 60000);
         };
         const imgs = Array.from(d.images).filter(i => !i.complete);
@@ -334,9 +679,9 @@
        ============================================================ */
     function paperStatus(p) {
         const r = db.results[p.id], ro = studentsOf(p.cls, p.section);
-        if (!r) return { key: "none", label: "Not uploaded", cls: "", done: 0, of: ro.length };
+        if (!r) return { key: "none", label: T("Not uploaded"), cls: "", done: 0, of: ro.length };
         const done = ro.filter(s => r.marks && r.marks[s.reg] != null && r.marks[s.reg] !== "").length;
-        return { key: r.status, label: r.status === "published" ? "Published" : "Draft", cls: r.status === "published" ? "ok" : "warn", done, of: ro.length };
+        return { key: r.status, label: r.status === "published" ? T("Published") : T("Draft"), cls: r.status === "published" ? "ok" : "warn", done, of: ro.length };
     }
     const lastTouch = p => { const r = db.results[p.id]; return (r && r.at) || p.at || 0; };
     const markedFirst = list => list.slice().sort((a, b) => lastTouch(b) - lastTouch(a));
@@ -347,36 +692,36 @@
         const pubd = db.papers.filter(p => paperStatus(p).key === "published").length;
         const waiting = db.papers.length - pubd;
         const tiles = [
-            ["paper", "file-pen", "#3b82f6", "Paper Generation", "Write questions straight into sections, set marks and time, then print a clean A4 paper.", db.papers.length + " saved", ""],
-            ["results", "file-arrow-up", "#10b981", "Result Upload", "Pick a generated paper and enter or import marks for the real students of its class.", waiting + " awaiting", waiting ? "warn" : "ok"],
-            ["datesheet", "calendar-days", "#8b5cf6", "Date Sheet", "Plan the exam timetable for every class — dates, timings and rooms — and print it.", up.length + " upcoming", "info"],
-            ["cards", "award", "#17716A", "Report Cards", "Result cards with grades, percentage, position and remarks, ready to print.", pubd + " published", ""],
-            ["parents", "people-roof", "#0ea5e9", "Send to Parents", "Open a recently marked paper — its class, term and students fill in automatically — then send the result to parents.", pubd + " ready to send", pubd ? "ok" : ""],
-            ["analysis", "chart-column", "#ec4899", "Result Analysis", "Subject averages, grade spread, toppers and students who need attention.", "Charts & insights", ""],
-            ["grading", "ranking-star", "#f59e0b", "Grading Scheme", "Set the grade scale (A+, A, B …) and choose which grades are Pass or Fail on marks sheets, report cards and analysis.", SCALE.length + " grades · " + SCALE.filter(s => s.pass === false).length + " fail", ""]
+            ["paper", "file-pen", "#3b82f6", T("Paper Generation"), T("Write questions straight into sections, set marks and time, then print a clean A4 paper."), db.papers.length + " " + T("saved"), ""],
+            ["results", "file-arrow-up", "#10b981", T("Result Upload"), T("Pick a generated paper and enter or import marks for the real students of its class."), waiting + " " + T("awaiting"), waiting ? "warn" : "ok"],
+            ["datesheet", "calendar-days", "#8b5cf6", T("Date Sheet"), T("Plan the exam timetable for every class — dates, timings and rooms — and print it."), up.length + " " + T("upcoming"), "info"],
+            ["cards", "award", "#17716A", T("Report Cards"), T("Result cards with grades, percentage, position and remarks, ready to print."), pubd + " " + T("published"), ""],
+            ["parents", "people-roof", "#0ea5e9", T("Send to Parents"), T("Open a recently marked paper — its class, term and students fill in automatically — then send the result to parents."), pubd + " " + T("ready to send"), pubd ? "ok" : ""],
+            ["analysis", "chart-column", "#ec4899", T("Result Analysis"), T("Subject averages, grade spread, toppers and students who need attention."), T("Charts & insights"), ""],
+            ["grading", "ranking-star", "#f59e0b", T("Grading Scheme"), T("Set the grade scale (A+, A, B …) and choose which grades are Pass or Fail on marks sheets, report cards and analysis."), SCALE.length + " " + T("grades") + " · " + SCALE.filter(s => s.pass === false).length + " " + T("fail"), ""]
         ];
         const recent = markedFirst(db.papers).slice(0, 5);
         ROOT().innerHTML =
-            '<section class="ex-hero"><div><span class="ex-eyebrow">Examination</span><h2>Papers, results &amp; report cards</h2><p>' + (LIVE.students.length ? "Working with <b>" + LIVE.students.length + "</b> active students across <b>" + LIVE.classes.length + "</b> classes." : "Connect classes and students to get started.") + '</p></div><div class="ex-hero-actions"><button class="ex-btn light" data-go="paper"><i class="fas fa-plus"></i> New Paper</button><button class="ex-btn glass" data-reload><i class="fas fa-rotate"></i> Refresh data</button></div></section>' +
+            '<section class="ex-hero"><div><span class="ex-eyebrow">' + T("Examination") + '</span><h2>' + T("Papers, results &amp; report cards") + '</h2><p>' + (LIVE.students.length ? TV("Working with {n} active students across {c} classes.", { n: "<b>" + LIVE.students.length + "</b>", c: "<b>" + LIVE.classes.length + "</b>" }) : T("Connect classes and students to get started.")) + '</p></div><div class="ex-hero-actions"><button class="ex-btn light" data-go="paper"><i class="fas fa-plus"></i> ' + T("New Paper") + '</button><button class="ex-btn glass" data-reload><i class="fas fa-rotate"></i> ' + T("Refresh data") + '</button></div></section>' +
             dataBanner() +
             '<section class="quick-stats-strip">' +
-            stat("icon-staff", "file-pen", db.papers.length, "Papers Generated") +
-            stat("icon-present-staff", "hourglass-half", waiting, "Results Awaiting") +
-            stat("icon-students", "calendar-check", up.length, "Upcoming Papers") +
-            stat("icon-present-students", "user-graduate", LIVE.students.length, "Active Students") + "</section>" +
+            stat("icon-staff", "file-pen", db.papers.length, T("Papers Generated")) +
+            stat("icon-present-staff", "hourglass-half", waiting, T("Results Awaiting")) +
+            stat("icon-students", "calendar-check", up.length, T("Upcoming Papers")) +
+            stat("icon-present-students", "user-graduate", LIVE.students.length, T("Active Students")) + "</section>" +
             '<section class="ex-ccards">' + tiles.map(t =>
                 '<button class="ex-ccard" type="button" data-go="' + t[0] + '" style="--cc:' + t[2] + '">' +
                 '<div class="ex-cc-name">' + t[3] + '</div><div class="ex-cc-meta">' + t[4] + '</div>' +
                 '<div class="ex-cc-count ' + t[6] + '"><i class="fas fa-' + t[1] + '"></i>' + t[5] + "</div></button>").join("") + "</section>" +
             '<section class="ex-two">' +
-            '<div class="ex-panel"><h3><i class="fas fa-file-lines"></i> Recent Papers <span class="ex-spacer">' + link("#results", "All results") + "</span></h3>" + (recent.length ?
+            '<div class="ex-panel"><h3><i class="fas fa-file-lines"></i> ' + T("Recent Papers") + ' <span class="ex-spacer">' + link("#results", T("All results")) + "</span></h3>" + (recent.length ?
                 '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Paper</th><th>Class</th><th>Marks</th><th>Results</th><th></th></tr></thead><tbody>' +
                 recent.map(p => { const s = paperStatus(p); return "<tr><td><b>" + esc(p.title) + "</b></td><td>" + esc(clsLabel(p.cls, p.section)) + "</td><td>" + SSX.esc(p.total) + '</td><td><a href="#results/' + SSX.esc(p.id) + '"><span class="ex-chip ' + SSX.esc(s.cls) + '">' + s.label + "</span></a></td><td>" + (s.key === "published" ? '<a class="ex-link" href="#parents/' + SSX.esc(p.id) + '">Send <i class="fas fa-arrow-right"></i></a>' : "") + "</td></tr>"; }).join("") + "</tbody></table></div>"
-                : empty("file-circle-plus", "No papers yet", "Create one in " + link("#paper", "Paper Generation") + ".")) + "</div>" +
-            '<div class="ex-panel"><h3><i class="fas fa-calendar-days"></i> Upcoming Papers <span class="ex-spacer">' + link("#datesheet", "Date sheet") + "</span></h3>" + (up.length ?
+                : empty("file-circle-plus", T("No papers yet"), T("Create one in") + " " + link("#paper", T("Paper Generation")) + ".")) + "</div>" +
+            '<div class="ex-panel"><h3><i class="fas fa-calendar-days"></i> ' + T("Upcoming Papers") + ' <span class="ex-spacer">' + link("#datesheet", T("Date sheet")) + "</span></h3>" + (up.length ?
                 '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Date</th><th>Class</th><th>Subject</th><th>Time</th></tr></thead><tbody>' +
                 up.slice(0, 6).map(d => "<tr><td>" + fmt(d.date) + "<br><small class='muted'>" + dow(d.date) + "</small></td><td>" + esc(d.cls) + "</td><td><b>" + esc(d.subject) + "</b></td><td>" + t12(d.start) + " – " + t12(d.end) + "</td></tr>").join("") + "</tbody></table></div>"
-                : empty("calendar-xmark", "No upcoming papers", "Add entries in " + link("#datesheet", "Date Sheet") + ".")) + "</div></section>";
+                : empty("calendar-xmark", T("No upcoming papers"), T("Add entries in") + " " + link("#datesheet", T("Date Sheet")) + ".")) + "</div></section>";
         $$("[data-go]").forEach(b => b.addEventListener("click", () => { location.hash = "#" + b.dataset.go; }));
         bindReload();
     }
@@ -391,7 +736,7 @@
         ensurePrefs();
         return {
             id: null, term: db.prefs.term, cls: db.prefs.cls || "", section: "", subj: "", date: iso(new Date()), mins: 90, title: "",
-            instr: "Read each question carefully. Write neatly. Attempt all sections as instructed.",
+            instr: T("Read each question carefully. Write neatly. Attempt all sections as instructed."),
             sections: [mkSection("MCQs"), mkSection("Short Questions"), mkSection("Long Questions")], items: []
         };
     }
@@ -417,13 +762,13 @@
     const effAttempt = sec => { const n = filled(sec).length, a = +sec.attempt; return a > 0 && a < n ? a : n; };
     const paperTotal = p => p.sections.reduce((a, s) => a + effAttempt(s) * (+s.marks || 0), 0);
     const paperQs = p => p.sections.reduce((a, s) => a + filled(s).length, 0);
-    const defTitle = p => (p.subj || "Paper") + " — " + p.term + " (" + clsLabel(p.cls, p.section) + ")";
+    const defTitle = p => (p.subj || T("Paper")) + " — " + p.term + " (" + clsLabel(p.cls, p.section) + ")";
 
     function paperHtml(p, edit) {
         const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        let h = docHead(esc(p.term) + " Examination " + (p.date ? p.date.slice(0, 4) : new Date().getFullYear())) +
-            '<div class="meta"><span>Subject: ' + esc(p.subj || "—") + "</span><span>Class: " + esc(clsLabel(p.cls, p.section) || "—") + "</span><span>Time: " + (+p.mins || 0) + " mins</span><span>Max Marks: " + paperTotal(p) + "</span></div>" +
-            '<div class="stu"><span>Name:</span><span style="flex:.55">Roll No:</span><span style="flex:.55">Date: ' + fmt(p.date) + "</span></div>" +
+        let h = docHead(T(p.term) + " " + T("Examination") + " " + (p.date ? p.date.slice(0, 4) : new Date().getFullYear())) +
+            '<div class="meta"><span>' + T("Subject") + ": " + esc(p.subj || "—") + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section) || "—") + "</span><span>" + T("Time") + ": " + (+p.mins || 0) + " " + T("mins") + "</span><span>" + T("Max Marks") + ": " + paperTotal(p) + "</span></div>" +
+            '<div class="stu"><span>' + T("Name") + ':</span><span style="flex:.55">' + T("Roll No") + ':</span><span style="flex:.55">' + T("Date") + ': ' + fmt(p.date) + "</span></div>" +
             (p.instr.trim() ? '<div class="note">' + esc(p.instr) + "</div>" : "");
         let any = false;
         let actNo = 0;   // picture/activity sections number straight on (1, 2, 3 …) instead of restarting
@@ -431,7 +776,7 @@
             const qs = filled(sec); if (!qs.length) return; any = true;
             const act = sec.type === "Picture / Activity", startNo = act ? ++actNo : 1; if (act) actNo += qs.length - 1;
             const att = effAttempt(sec), mk = +sec.marks || 0;
-            h += '<div class="secthead"><span>Section ' + L[i] + " — " + esc(sec.type) + " (" + (att >= qs.length ? "Attempt all" : "Attempt any " + att + " of " + qs.length) + ")</span><span>" + att + " × " + mk + " = " + att * mk + '</span></div><ol class="qs"' + (act ? ' start="' + startNo + '"' : "") + ">";
+            h += '<div class="secthead"><span>Section ' + L[i] + " — " + esc(sec.type) + " (" + (att >= qs.length ? T("Attempt all") : "Attempt any " + att + " of " + qs.length) + ")</span><span>" + att + " × " + mk + " = " + att * mk + '</span></div><ol class="qs"' + (act ? ' start="' + startNo + '"' : "") + ">";
             qs.forEach(q => {
                 h += '<li><span class="qt">' + esc(q.text.trim()) + "</span>" + (sec.type !== "MCQs" ? '<span class="mk">[' + mk + "]</span>" : "") + picsHtml(q, i + "." + sec.questions.indexOf(q), edit);
                 if (sec.type === "MCQs") { const o = q.opts.map(x => x.trim()).filter(Boolean); if (o.length) h += '<div class="opts">' + o.map((x, k) => "<span>(" + "abcdefgh"[k] + ") " + esc(x) + "</span>").join("") + "</div>"; }
@@ -440,9 +785,9 @@
             });
             h += "</ol>";
         });
-        if (!any) h += '<p class="ph" style="text-align:center;margin:40px 0">Start typing questions on the left — they appear here.</p>';
+        if (!any) h += '<p class="ph" style="text-align:center;margin:40px 0">' + T("Start typing questions on the left — they appear here.") + '</p>';
         const bot = itemsBottom(p);
-        return '<div class="pgx"' + (bot ? ' style="min-height:calc(var(--u) * ' + Math.ceil(bot) + ')"' : "") + ">" + h + '<div class="foot">— End of Paper —</div>' + overlayHtml(p, edit) + "</div>";
+        return '<div class="pgx"' + (bot ? ' style="min-height:calc(var(--u) * ' + Math.ceil(bot) + ')"' : "") + ">" + h + '<div class="foot">' + T("— End of Paper —") + '</div>' + overlayHtml(p, edit) + "</div>";
     }
     /* ============================================================
        PICTURES & SHAPES — objects placed freely on the paper
@@ -452,7 +797,7 @@
        ============================================================ */
     const U_MM = .184, PAGE_H = 1473, MIN_U = 12, MAX_ITEMS = 40;
     let SEL = [], POBJ = null, STAGE_BOUND = false;
-    const ITEM_LABEL = { image: "Picture", rect: "Rectangle", ellipse: "Circle", triangle: "Triangle", hline: "Horizontal line", vline: "Vertical line" };
+    const ITEM_LABEL = { image: T("Picture"), rect: "Rectangle", ellipse: "Circle", triangle: "Triangle", hline: "Horizontal line", vline: "Vertical line" };
     const ITEM_ICON = { image: "image", rect: "square", ellipse: "circle", triangle: "caret-up", hline: "minus", vline: "grip-lines-vertical" };
     const itemOf = id => ((P && P.items) || []).find(i => i.id === id);
     const nz = (v, d) => isFinite(+v) && v !== "" && v != null ? +v : d;
@@ -493,8 +838,8 @@
     /* ───────── reading an image file ───────── */
     function readImage(file) {
         return new Promise((res, rej) => {
-            if (!/^image\//.test(file.type)) return rej(new Error("Please choose an image file (JPG, PNG, WebP, GIF or SVG)."));
-            if (file.size > 15 * 1024 * 1024) return rej(new Error("That image is larger than 15 MB."));
+            if (!/^image\//.test(file.type)) return rej(new Error(T("Please choose an image file (JPG, PNG, WebP, GIF or SVG).")));
+            if (file.size > 15 * 1024 * 1024) return rej(new Error(T("That image is larger than 15 MB.")));
             const url = URL.createObjectURL(file), im = new Image();
             im.onload = () => {
                 try {
@@ -504,10 +849,10 @@
                     if (/png|gif|webp|svg/.test(file.type)) { src = c.toDataURL("image/png"); }   // keeps transparent logos transparent
                     if (!src || src.length > 450000) { const f = impCanvas(w, h); f.getContext("2d").drawImage(im, 0, 0, w, h); src = f.toDataURL("image/jpeg", .82); }
                     res({ src, w, h });
-                } catch (e) { rej(new Error("Could not process that image.")); }
+                } catch (e) { rej(new Error(T("Could not process that image."))); }
                 finally { URL.revokeObjectURL(url); }
             };
-            im.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That image could not be opened.")); };
+            im.onerror = () => { URL.revokeObjectURL(url); rej(new Error(T("That image could not be opened."))); };
             im.src = url;
         });
     }
@@ -518,18 +863,18 @@
             const list = editPics(q);
             if (job.mode === "qrep") {                  // same slot and same size, only the picture changes
                 if (!list[job.k]) return;
-                list[job.k].src = im.src; secs(); preview(); keep(); return toast("Picture replaced.");
+                list[job.k].src = im.src; secs(); preview(); keep(); return toast(T("Picture replaced."));
             }
             if (list.length >= MAX_QPICS) return toast("A question can have at most " + MAX_QPICS + " pictures.", 1);
             if (paperPicCount(P) >= MAX_PAPER_QPICS) return toast("A paper can have at most " + MAX_PAPER_QPICS + " question pictures.", 1);
             list.push({ src: im.src, w: 0 });
             if (list.length === 2) list.forEach(x => { x.w = 0; });     // the second picture splits the line 50 / 50
             secs(); preview(); keep();
-            return toast(q.text.trim() ? "Picture added to the question." : "Picture added. Type the question to see it on the paper.");
+            return toast(q.text.trim() ? T("Picture added to the question.") : T("Picture added. Type the question to see it on the paper."));
         }
         if (job.mode === "replace") {                   // same place, same width — height follows the new picture so it is not stretched
             const it = itemOf(job.id); if (!it) return;
-            it.src = im.src; it.ar = im.h / im.w; it.h = r2(it.w * it.ar); refreshAll(); keep(); return toast("Picture replaced.");
+            it.src = im.src; it.ar = im.h / im.w; it.h = r2(it.w * it.ar); refreshAll(); keep(); return toast(T("Picture replaced."));
         }
         addItem("image", im);
     }
@@ -558,7 +903,7 @@
     function alignSel(kind) {
         const its = SEL.map(itemOf).filter(Boolean); if (!its.length) return;
         if (kind === "dh" || kind === "dv") {            // spread evenly (needs three or more)
-            if (its.length < 3) return toast("Select three or more objects to spread them evenly.", 1);
+            if (its.length < 3) return toast(T("Select three or more objects to spread them evenly."), 1);
             const h = kind === "dh", k = h ? "x" : "y", s = h ? "w" : "h", a = its.slice().sort((p, q) => p[k] - q[k]);
             const first = a[0][k], last = a[a.length - 1][k] + a[a.length - 1][s], gap = (last - first - a.reduce((t, i) => t + i[s], 0)) / (a.length - 1);
             let pos = first; a.forEach(i => { i[k] = r2(pos); pos += i[s] + gap; });
@@ -593,7 +938,7 @@
         const b = $("#pg-objs"); if (!b) return;
         const its = P.items || [], cnt = {};
         b.innerHTML = its.length ? its.map(it => { cnt[it.type] = (cnt[it.type] || 0) + 1; return '<button type="button" class="pg-obj' + (SEL.indexOf(it.id) >= 0 ? " on" : "") + '" data-sel="' + esc(it.id) + '"><i class="fas fa-' + ITEM_ICON[it.type] + '"></i>' + ITEM_LABEL[it.type] + " " + cnt[it.type] + (it.behind ? " <small>behind text</small>" : "") + "</button>"; }).join("")
-            : '<span class="pg-hint">No pictures or shapes on this paper yet.</span>';
+            : '<span class="pg-hint">' + T("No pictures or shapes on this paper yet.") + '</span>';
     }
     function props() {
         const box = $("#pg-props"); if (!box) return;
@@ -613,12 +958,12 @@
                 const line = it.type === "hline" || it.type === "vline";
                 h += '<div class="pgp"><div class="pgp-t">Style</div><div class="pgp-row">' +
                     (line ? "" : '<label class="pgp-c">Fill <input type="color" data-pf="fill" value="' + okColor(it.fill, "#ffffff") + '"></label><label class="pgp-c"><input type="checkbox" data-pf="nofill"' + (it.fill ? "" : " checked") + '> No fill</label>') +
-                    '<label class="pgp-c">' + (line ? "Colour" : "Border") + ' <input type="color" data-pf="stroke" value="' + okColor(it.stroke, "#111111") + '"></label>' +
+                    '<label class="pgp-c">' + (line ? T("Colour") : T("Border")) + ' <input type="color" data-pf="stroke" value="' + okColor(it.stroke, "#111111") + '"></label>' +
                     '<label class="pgp-c">Thickness <input type="number" min="0" max="12" step="0.5" data-pf="sw" value="' + nz(it.sw, 2) + '"></label></div><div class="pgp-row">' + op + bh + "</div></div>";
             }
         }
         const ac = (a, t, ic, cls) => '<button type="button" class="ex-btn sm ghost' + (cls ? " " + cls : "") + '" data-act="' + a + '"><i class="fas fa-' + ic + '"></i> ' + t + "</button>";
-        return void (box.innerHTML = h + '<div class="pgp-row pgp-end">' + ac("front", "Bring forward", "layer-group") + ac("back", "Send back", "arrow-down-short-wide") + ac("dup", "Duplicate", "copy") + ac("del", "Delete", "trash", "pgp-del") + "</div>");
+        return void (box.innerHTML = h + '<div class="pgp-row pgp-end">' + ac("front", T("Bring forward"), "layer-group") + ac("back", T("Send back"), "arrow-down-short-wide") + ac("dup", T("Duplicate"), "copy") + ac("del", T("Delete"), "trash", "pgp-del") + "</div>");
     }
     function syncFields() {
         const it = SEL.length === 1 && itemOf(SEL[0]); if (!it) return;
@@ -708,7 +1053,7 @@
             const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
             const st = e.shiftKey ? 25 : 5, d = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
             if (d) { e.preventDefault(); moveSel(d[0], d[1]); }
-            else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); delSel(); }
+            else if (e.key === T("Delete") || e.key === "Backspace") { e.preventDefault(); delSel(); }
             else if (e.key === "Escape") { SEL = []; refreshAll(); }
         });
         window.addEventListener("resize", () => { if ($("#pg-paper")) decorate(); });
@@ -745,23 +1090,23 @@
         SEL = [];
         freshRoot();   // new node => no duplicate listeners when the view is re-rendered
         const root = ROOT();
-        root.innerHTML = head("file-pen", "Paper <span>Generation</span>", "Set up the paper, write your questions inside each section, then print.",
+        root.innerHTML = head("file-pen", "Paper <span>Generation</span>", T("Set up the paper, write your questions inside each section, then print."),
             '<button class="ex-btn ghost" id="pg-import" title="Scan a printed paper (PDF) into sections, marks and pictures"><i class="fas fa-file-import"></i> Import PDF</button><input type="file" id="pg-pdf" accept="application/pdf,.pdf" hidden><input type="file" id="pg-imgfile" accept="image/*" hidden><button class="ex-btn ghost" id="pg-reset"><i class="fas fa-file-circle-plus"></i> New</button><button class="ex-btn ghost" id="pg-save"><i class="fas fa-floppy-disk"></i> Save</button><button class="ex-btn" id="pg-print"><i class="fas fa-print"></i> Print</button>') +
             dataBanner() + subjectList() +
             '<div class="ex-split pg-split"><div class="ex-col-left">' +
             '<div class="ex-panel"><h3><span class="ex-step">1</span> Paper Setup</h3><div class="ex-grid">' +
-            field("Exam / Term", '<select data-p="term">' + opts(TERMS, P.term) + "</select>") +
-            field("Class", classCtl('data-p="cls"', P.cls)) +
-            field("Section", '<select data-p="section" id="pg-section"></select>') +
-            field("Subject", '<input data-p="subj" list="ex-subjects" placeholder="e.g. Mathematics" value="' + esc(P.subj) + '">') +
-            field("Date", '<input type="date" data-p="date" value="' + esc(P.date) + '">') +
-            field("Duration (mins)", '<input type="number" min="5" data-p="mins" value="' + esc(P.mins) + '">') + "</div>" +
-            '<div class="ex-grid one" style="margin-top:12px">' + field("Paper title <small>(optional)</small>", '<input data-p="title" placeholder="Auto: Subject — Term (Class)" value="' + esc(P.title) + '">') +
-            field("Instructions", '<textarea data-p="instr" rows="2">' + esc(P.instr) + "</textarea>") + "</div></div>" +
+            field(T("Exam / Term"), '<select data-p="term">' + opts(TERMS, P.term) + "</select>") +
+            field(T("Class"), classCtl('data-p="cls"', P.cls)) +
+            field(T("Section"), '<select data-p="section" id="pg-section"></select>') +
+            field(T("Subject"), '<input data-p="subj" list="ex-subjects" placeholder="' + T("e.g. Mathematics") + '" value="' + esc(P.subj) + '">') +
+            field(T("Date"), '<input type="date" data-p="date" value="' + esc(P.date) + '">') +
+            field(T("Duration (mins)"), '<input type="number" min="5" data-p="mins" value="' + esc(P.mins) + '">') + "</div>" +
+            '<div class="ex-grid one" style="margin-top:12px">' + field(T("Paper title") + ' <small>' + T("(optional)") + '</small>', '<input data-p="title" placeholder="' + T("Auto: Subject — Term (Class)") + '" value="' + esc(P.title) + '">') +
+            field(T("Instructions"), '<textarea data-p="instr" rows="2">' + esc(P.instr) + "</textarea>") + "</div></div>" +
             '<div class="ex-panel"><h3><span class="ex-step">2</span> Sections &amp; Questions <span class="ex-spacer"><button class="ex-btn sm ghost" id="pg-addsec"><i class="fas fa-plus"></i> Section</button></span></h3><div id="pg-secs"></div>' +
-            '<div class="ex-total"><span><i class="fas fa-calculator"></i> Total marks</span><b id="pg-total"></b></div></div>' +
+            '<div class="ex-total"><span><i class="fas fa-calculator"></i> ' + T("Total marks") + '</span><b id="pg-total"></b></div></div>' +
             '<div class="ex-panel"><h3><span class="ex-step">3</span> Pictures &amp; Shapes</h3><div id="pg-itemsbox"><div class="pg-addrow"><button class="ex-btn sm" type="button" data-add="image"><i class="fas fa-image"></i> Add picture</button><button class="ex-btn sm ghost" type="button" data-add="rect"><i class="fas fa-square"></i> Rectangle</button><button class="ex-btn sm ghost" type="button" data-add="ellipse"><i class="fas fa-circle"></i> Circle</button><button class="ex-btn sm ghost" type="button" data-add="triangle"><i class="fas fa-caret-up"></i> Triangle</button><button class="ex-btn sm ghost" type="button" data-add="hline"><i class="fas fa-minus"></i> Line</button><button class="ex-btn sm ghost" type="button" data-add="vline"><i class="fas fa-grip-lines-vertical"></i> Line</button></div><div class="pg-objs" id="pg-objs"></div><div id="pg-props"></div></div></div></div>' +
-            '<div class="ex-col-right"><div class="ex-panel ex-sticky"><h3><i class="fas fa-eye"></i> Live Preview <small id="pg-count"></small></h3><div class="ex-paper-wrap"><div class="ex-sheetpage doc" id="pg-paper"></div></div></div></div></div>' +
+            '<div class="ex-col-right"><div class="ex-panel ex-sticky"><h3><i class="fas fa-eye"></i> ' + T("Live Preview") + ' <small id="pg-count"></small></h3><div class="ex-paper-wrap"><div class="ex-sheetpage doc" id="pg-paper"></div></div></div></div></div>' +
             '<div class="ex-panel"><h3><i class="fas fa-folder-open"></i> Saved Papers</h3><div id="pg-saved"></div></div>';
         fillSections(); secs(); preview(); objs(); props(); savedList();
 
@@ -813,8 +1158,8 @@
             printDoc(P.title || defTitle(P), '<div class="doc">' + paperHtml(P) + "</div>");
         });
         $("#pg-save").addEventListener("click", async ev => {
-            if (!P.cls) return toast("Choose a class.", 1);
-            if (!P.subj.trim()) return toast("Enter the subject.", 1);
+            if (!P.cls) return toast(T("Choose a class."), 1);
+            if (!P.subj.trim()) return toast(T("Enter the subject."), 1);
             if (!paperQs(P)) return toast("Write at least one question.", 1);
             const btn = ev.currentTarget; let upErr = "";
             btn.disabled = true;
@@ -833,15 +1178,16 @@
     function fillSections() {
         const sel = $("#pg-section"); if (!sel) return;
         const list = sectionsOf(P.cls);
-        sel.innerHTML = '<option value="">All sections</option>' + list.map(s => "<option" + (s === P.section ? " selected" : "") + ">" + esc(s) + "</option>").join("");
+        sel.innerHTML = '<option value="">' + T("All sections") + '</option>' + list.map(s => "<option" + (s === P.section ? " selected" : "") + ">" + esc(s) + "</option>").join("");
         sel.disabled = !list.length;
     }
-    function totals() { const t = $("#pg-total"); if (t) t.textContent = paperTotal(P) + " marks"; }
-    function footTxt(s) { const n = filled(s).length; return n + " question" + (n === 1 ? "" : "s") + " · " + effAttempt(s) * (+s.marks || 0) + " marks"; }
+    function totals() { const t = $("#pg-total"); if (t) t.textContent = paperTotal(P) + " " + T("marks"); }
+    function footTxt(s) { const n = filled(s).length; // Urdu has no separate plural form for these, so one key covers both.
+        return n + " " + T(n === 1 ? "question" : "questions") + " · " + effAttempt(s) * (+s.marks || 0) + " " + T("marks"); }
     function preview() {
         $$("[data-foot]").forEach(e => { e.textContent = footTxt(P.sections[+e.dataset.foot]); });
         const p = $("#pg-paper"); if (p) { p.innerHTML = paperHtml(P, true); decorate(); }
-        totals(); const c = $("#pg-count"); if (c) c.textContent = paperQs(P) + " questions";
+        totals(); const c = $("#pg-count"); if (c) c.textContent = paperQs(P) + " " + T("questions");
     }
     function secs() {
         const box = $("#pg-secs"); if (!box) return;
@@ -849,14 +1195,14 @@
         box.innerHTML = P.sections.map((s, i) => {
             const n = filled(s).length;
             return '<div class="pg-sec"><div class="pg-sec-head"><span class="pg-badge">' + L[i] + "</span>" +
-                '<div class="pg-sec-ctl">' + field("Type", '<select data-s="' + i + '" data-f="type">' + opts(QTYPES, s.type) + "</select>", "grow") +
-                field("Attempt <small>(0 = all)</small>", '<input type="number" min="0" data-s="' + i + '" data-f="attempt" value="' + (+s.attempt || 0) + '">') +
-                field("Marks each", '<input type="number" min="0" data-s="' + i + '" data-f="marks" value="' + (+s.marks || 0) + '">') + "</div>" +
+                '<div class="pg-sec-ctl">' + field(T("Type"), '<select data-s="' + i + '" data-f="type">' + opts(QTYPES, s.type) + "</select>", "grow") +
+                field(T("Attempt") + ' <small>' + T("(0 = all)") + '</small>', '<input type="number" min="0" data-s="' + i + '" data-f="attempt" value="' + (+s.attempt || 0) + '">') +
+                field(T("Marks each"), '<input type="number" min="0" data-s="' + i + '" data-f="marks" value="' + (+s.marks || 0) + '">') + "</div>" +
                 '<button class="ex-icon-btn del" type="button" data-rmsec="' + i + '" title="Remove section"><i class="fas fa-trash"></i></button></div>' +
                 '<div class="pg-qs">' + s.questions.map((q, k) =>
-                    '<div class="pg-q"><span class="n">' + (k + 1) + '</span><div class="body"><textarea rows="2" data-s="' + i + '" data-q="' + k + '" data-f="text" placeholder="' + (s.type === "Fill in the Blanks" ? "Type the sentence — use ______ for the blank" : s.type === "True / False" ? "Type the statement" : "Type the question…") + '">' + esc(q.text) + "</textarea>" +
+                    '<div class="pg-q"><span class="n">' + (k + 1) + '</span><div class="body"><textarea rows="2" data-s="' + i + '" data-q="' + k + '" data-f="text" placeholder="' + T(s.type === "Fill in the Blanks" ? "Type the sentence — use ______ for the blank" : s.type === "True / False" ? "Type the statement" : "Type the question…") + '">' + esc(q.text) + "</textarea>" +
                     thumbs(q, i + "." + k) +
-                    (s.type === "MCQs" ? '<div class="pg-opts">' + [0, 1, 2, 3].map(o => '<label><i>' + "abcd"[o] + '</i><input data-s="' + i + '" data-q="' + k + '" data-f="opt' + o + '" value="' + esc(q.opts[o] || "") + '" placeholder="Option ' + "ABCD"[o] + '"></label>').join("") + "</div>" : "") +
+                    (s.type === "MCQs" ? '<div class="pg-opts">' + [0, 1, 2, 3].map(o => '<label><i>' + "abcd"[o] + '</i><input data-s="' + i + '" data-q="' + k + '" data-f="opt' + o + '" value="' + esc(q.opts[o] || "") + '" placeholder="' + T("Option " + "ABCD"[o]) + '"></label>').join("") + "</div>" : "") +
                     '</div><button class="ex-icon-btn" type="button" data-addimg="' + i + "." + k + '" title="Add a picture to this question"><i class="fas fa-image"></i></button><button class="ex-icon-btn del" type="button" data-rmq="' + i + "." + k + '" title="Remove question"><i class="fas fa-xmark"></i></button></div>').join("") + "</div>" +
                 '<div class="pg-sec-foot"><button class="ex-btn sm ghost" type="button" data-addq="' + i + '"><i class="fas fa-plus"></i> Add question</button><span class="pg-foot-n" data-foot="' + i + '">' + footTxt(s) + "</span></div></div>";
         }).join("");
@@ -876,7 +1222,7 @@
         b.innerHTML = db.papers.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Title</th><th>Class</th><th>Subject</th><th>Marks</th><th>Saved</th><th></th></tr></thead><tbody>' +
             db.papers.map(p => "<tr><td><b>" + esc(p.title) + "</b>" + (P && P.id === p.id ? ' <span class="ex-chip info">editing</span>' : "") + "</td><td>" + esc(clsLabel(p.cls, p.section)) + "</td><td>" + esc(p.subj) + "</td><td>" + SSX.esc(p.total) + "</td><td>" + new Date(p.at).toLocaleDateString("en-GB") +
                 '</td><td class="ex-rowact"><button class="ex-btn sm ghost" data-open="' + SSX.esc(p.id) + '"><i class="fas fa-pen"></i> Edit</button><button class="ex-icon-btn" data-dup="' + SSX.esc(p.id) + '" title="Duplicate"><i class="fas fa-copy"></i></button><button class="ex-icon-btn" data-prn="' + SSX.esc(p.id) + '" title="Print"><i class="fas fa-print"></i></button><button class="ex-icon-btn del" data-del="' + SSX.esc(p.id) + '" title="Delete"><i class="fas fa-trash"></i></button></td></tr>').join("") + "</tbody></table></div>"
-            : empty("folder-open", "No saved papers yet", "Press Save to keep a paper here and use it in Result Upload.");
+            : empty("folder-open", T("No saved papers yet"), "Press Save to keep a paper here and use it in Result Upload.");
         const get = id => db.papers.find(q => q.id === id);
         const toP = (p, copy) => ({ id: copy ? null : p.id, term: p.term, cls: p.cls, section: p.section || "", subj: copy ? p.subj : p.subj, date: p.date, mins: p.mins, title: copy ? "" : (p.title === defTitle(p) ? "" : p.title), instr: p.instr, sections: JSON.parse(JSON.stringify(p.sections)), items: JSON.parse(JSON.stringify(p.items || (db.layouts && db.layouts[p.id]) || [])) });
         $$("[data-open]", b).forEach(x => x.addEventListener("click", () => { const p = get(x.dataset.open); if (p) { P = toP(p); keep(); vPaper(); window.scrollTo(0, 0); } }));
@@ -884,7 +1230,7 @@
         $$("[data-prn]", b).forEach(x => x.addEventListener("click", async () => { const p = get(x.dataset.prn); if (!p) return; const tp = toP(p); await preloadImgs(tp); printDoc(p.title, '<div class="doc">' + paperHtml(tp) + "</div>"); }));
         $$("[data-del]", b).forEach(x => x.addEventListener("click", () => {
             const p = get(x.dataset.del); if (!p) return;
-            confirmBox("Delete this paper?", "<b>" + esc(p.title) + "</b>" + (db.results[p.id] ? " and the marks uploaded for it" : "") + " will be removed permanently.", "Delete", () => {
+            confirmBox("Delete this paper?", "<b>" + esc(p.title) + "</b>" + (db.results[p.id] ? " and the marks uploaded for it" : "") + " will be removed permanently.", T("Delete"), () => {
                 db.papers = db.papers.filter(q => q.id !== p.id); delete db.results[p.id]; if (db.layouts) delete db.layouts[p.id]; if (P && P.id === p.id) { P.id = null; keep(); } save(); dropQ("/results/" + p.id); pend("DELETE", "/papers/" + p.id); savedList();
             });
         }));
@@ -1074,7 +1420,7 @@
             if (!pills.length) {          // no question tabs on this page: continuation of the last question, or the whole page as a picture
                 const c = seg(pg, .012 * H, .985 * H), last = R.questions[R.questions.length - 1];
                 if (c && last && !last.pageItem) last.segs.push(c);
-                else if (c) R.questions.push({ text: "Page " + pn, marks: 0, segs: [c], flags: ["No question numbers found — page kept as a picture"], pageItem: true });
+                else if (c) R.questions.push({ text: "Page " + pn, marks: 0, segs: [c], flags: [T("No question numbers found — page kept as a picture")], pageItem: true });
                 continue;
             }
             const items = [];
@@ -1093,10 +1439,10 @@
                         if (w.length >= 3) { text = w; top = Math.min(top, hd.y0); conf = ht.conf; }
                     }
                 }
-                if (!text) { text = "Question " + (R.questions.length + items.length + 1); flags.push("Text not readable — please type it"); }
-                else if (conf < 60) flags.push("Check the wording");
+                if (!text) { text = "Question " + (R.questions.length + items.length + 1); flags.push(T("Text not readable — please type it")); }
+                else if (conf < 60) flags.push(T("Check the wording"));
                 let marks = ring ? await impReadMark(worker, pg, ring) : null;
-                if (marks == null) flags.push("Check the marks");
+                if (marks == null) flags.push(T("Check the marks"));
                 items.push({ text, marks, top, start: Math.max(p.y1, ring ? ring.y + ring.h : 0) + 6, flags, segs: [] });
             }
             const last = R.questions[R.questions.length - 1];
@@ -1109,7 +1455,7 @@
             pg.cv.width = pg.cv.height = 1;   // free the big canvas
         }
         const Q = R.questions, miss = Q.filter(q => q.marks == null), T = R.header.total;
-        if (miss.length === 1 && T) { const s = Q.reduce((a, q) => a + (q.marks || 0), 0); if (T - s > 0) { miss[0].marks = T - s; miss[0].flags = miss[0].flags.filter(f => f !== "Check the marks"); miss[0].flags.push("Marks worked out from the paper total"); } }
+        if (miss.length === 1 && T) { const s = Q.reduce((a, q) => a + (q.marks || 0), 0); if (T - s > 0) { miss[0].marks = T - s; miss[0].flags = miss[0].flags.filter(f => f !== T("Check the marks")); miss[0].flags.push(T("Marks worked out from the paper total")); } }
         Q.forEach(q => { if (q.marks == null) q.marks = 0; q.img = impStitch(q.segs); delete q.segs; });
         return R;
     }
@@ -1133,12 +1479,12 @@
             '<div class="imp-meta"><label>Marks <input type="number" min="0" data-k="marks" value="' + (+q.marks || 0) + '"></label>' + q.flags.map(f => '<span class="ex-chip warn">' + esc(f) + "</span>").join("") + "</div>" +
             (q.img ? '<img class="imp-th" src="' + esc(q.img) + '" alt="Picture for question ' + (i + 1) + '">' : '<span class="imp-noimg">No picture</span>') +
             '</div><button class="ex-icon-btn del" type="button" data-del="' + i + '" title="Remove"><i class="fas fa-xmark"></i></button></div>').join("")
-            : empty("file-circle-question", "No questions found", "Nothing in this PDF looked like a numbered question.");
+            : empty("file-circle-question", T("No questions found"), T("Nothing in this PDF looked like a numbered question."));
         const html = "<h3>Check the imported paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3>" +
             "<p class='ex-modal-p'>Read from <b>" + esc(fname) + "</b>. Fix anything the scanner got wrong, then import. Each question keeps its pictures exactly as printed.</p>" +
-            '<div class="ex-grid">' + field("Subject", '<input id="imp-subj" list="ex-subjects" value="' + esc(matchSubject(H.subj)) + '">') +
-            field("Class", classNames().length ? '<select id="imp-cls">' + opts(classNames(), cls, "— choose —") + "</select>" : '<input id="imp-cls" value="' + esc(H.cls || "") + '">') +
-            field("Exam / Term", '<select id="imp-term">' + opts(TERMS, term) + "</select>") + field("Duration (mins)", '<input id="imp-mins" type="number" min="5" value="' + (H.mins || 90) + '">') + "</div>" +
+            '<div class="ex-grid">' + field(T("Subject"), '<input id="imp-subj" list="ex-subjects" value="' + esc(matchSubject(H.subj)) + '">') +
+            field(T("Class"), classNames().length ? '<select id="imp-cls">' + opts(classNames(), cls, "— choose —") + "</select>" : '<input id="imp-cls" value="' + esc(H.cls || "") + '">') +
+            field(T("Exam / Term"), '<select id="imp-term">' + opts(TERMS, term) + "</select>") + field(T("Duration (mins)"), '<input id="imp-mins" type="number" min="5" value="' + (H.mins || 90) + '">') + "</div>" +
             '<div class="imp-sum"><span id="imp-sum"></span></div>' +
             (R.warnings.length ? '<div class="ex-alert warn"><i class="fas fa-triangle-exclamation"></i><div><b>' + R.warnings.map(esc).join("<br>") + "</b></div></div>" : "") +
             '<div class="imp-list" id="imp-list">' + rows() + "</div>" +
@@ -1165,34 +1511,34 @@
                     closeModal();
                     const np = newPaper();
                     np.subj = $("#imp-subj", s).value.trim(); np.cls = $("#imp-cls", s).value || np.cls; np.term = $("#imp-term", s).value; np.mins = +$("#imp-mins", s).value || 90; np.instr = "";
-                    np.sections = L.map(q => ({ type: "Picture / Activity", attempt: 0, marks: +q.marks || 0, touched: true, questions: [{ text: q.text.trim() || "Question", opts: [], imgs: q.img ? [{ src: q.img, w: 0 }] : [] }] }));
+                    np.sections = L.map(q => ({ type: "Picture / Activity", attempt: 0, marks: +q.marks || 0, touched: true, questions: [{ text: q.text.trim() || T("Question"), opts: [], imgs: q.img ? [{ src: q.img, w: 0 }] : [] }] }));
                     P = np; keep(); vPaper(); window.scrollTo(0, 0);
                     toast("Imported " + L.length + " questions — review the preview, then Save.");
                 };
-                if (P && paperQs(P)) confirmBox("Replace the current paper?", "The questions in the editor will be replaced by the imported ones. Saved papers are not affected.", "Replace", go); else go();
+                if (P && paperQs(P)) confirmBox(T("Replace the current paper?"), T("The questions in the editor will be replaced by the imported ones. Saved papers are not affected."), T("Replace"), go); else go();
             });
         });
     }
 
     async function importPdf(file) {
-        if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return toast("Please choose a PDF file.", 1);
-        if (file.size > 25 * 1024 * 1024) return toast("That PDF is larger than 25 MB.", 1);
+        if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return toast(T("Please choose a PDF file."), 1);
+        if (file.size > 25 * 1024 * 1024) return toast(T("That PDF is larger than 25 MB."), 1);
         const job = { cancelled: false }; let worker = null;
         const say = (t, pct) => { const m = $("#imp-msg"), b = $("#imp-bar i"); if (m) m.textContent = t; if (b && pct != null) b.style.width = Math.round(pct) + "%"; };
         openModal("<h3>Reading PDF…</h3><div class='imp-prog'><i class='fas fa-spinner fa-spin'></i><p id='imp-msg' class='ex-modal-p'>Starting…</p><div class='imp-bar' id='imp-bar'><i></i></div></div><div class='row'><button class='ex-btn ghost' id='imp-cancel'>Cancel</button></div>",
             s => $("#imp-cancel", s).addEventListener("click", () => { job.cancelled = true; closeModal(); }));
         try {
-            say("Loading the scanner (first time only)…", 3);
+            say(T("Loading the scanner (first time only)…"), 3);
             await impEnsureLibs();
             const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-            say("Preparing text recognition…", 6);
+            say(T("Preparing text recognition…"), 6);
             worker = await window.Tesseract.createWorker("eng");
             const R = await impScan(pdf, worker, say, job);
             if (job.cancelled) return;
-            say("Done", 100); impReview(R, file.name);
+            say(T("Done"), 100); impReview(R, file.name);
         } catch (e) {
             console.error(e);
-            if (!job.cancelled) { closeModal(); toast("Could not read this PDF" + (e && e.name === "PasswordException" ? " (it is password protected)" : "") + ". Check your internet connection and try again.", 1); }
+            if (!job.cancelled) { closeModal(); toast(T("Could not read this PDF") + (e && e.name === "PasswordException" ? " (it is password protected)" : "") + ". Check your internet connection and try again.", 1); }
         } finally { if (worker) { try { await worker.terminate(); } catch (e) { /* ignore */ } } }
     }
     /* ============================================================
@@ -1227,7 +1573,7 @@
                 if (!isDataImg(d)) throw new Error("not a picture");
                 IMGC.set(path, d); IMG_FAIL.delete(path);
                 return d;
-            } catch (e) { IMG_FAIL.set(path, Date.now()); warnOnce("Some pictures could not be loaded. Check your connection."); return ""; }
+            } catch (e) { IMG_FAIL.set(path, Date.now()); warnOnce(T("Some pictures could not be loaded. Check your connection.")); return ""; }
             finally { clearTimeout(t); IMG_BUSY.delete(path); }
         })();
         IMG_BUSY.set(path, pr);
@@ -1277,14 +1623,14 @@
         ensurePrefs();
         const fl = db.prefs.rfilter || "";
         const list = markedFirst(db.papers.filter(p => !fl || p.cls === fl));
-        ROOT().innerHTML = head("file-arrow-up", "Result <span>Upload</span>", "Choose a generated paper to enter or import marks for its class.") + dataBanner() +
-            '<div class="ex-panel"><div class="ex-grid" style="max-width:560px">' + field("Show papers of", '<select id="ru-f">' + opts(classNames(), fl, "All classes") + "</select>") + "</div></div>" +
+        ROOT().innerHTML = head("file-arrow-up", "Result <span>Upload</span>", T("Choose a generated paper to enter or import marks for its class.")) + dataBanner() +
+            '<div class="ex-panel"><div class="ex-grid" style="max-width:560px">' + field(T("Show papers of"), '<select id="ru-f">' + opts(classNames(), fl, T("All classes")) + "</select>") + "</div></div>" +
             (list.length ? '<div class="ex-papers">' + list.map(p => {
                 const s = paperStatus(p), pct = s.of ? Math.round(s.done / s.of * 100) : 0;
                 return '<a class="ex-pcard" href="#results/' + SSX.esc(p.id) + '"><div class="ex-pcard-top"><span class="ex-chip ' + SSX.esc(s.cls) + '">' + s.label + '</span><small>' + esc(p.term) + "</small></div><h4>" + esc(p.title) + "</h4>" +
-                    '<div class="ex-pcard-meta"><span><i class="fas fa-users-rectangle"></i> ' + esc(clsLabel(p.cls, p.section)) + '</span><span><i class="fas fa-book"></i> ' + esc(p.subj) + '</span><span><i class="fas fa-star-half-stroke"></i> ' + SSX.esc(p.total) + ' marks</span></div>' +
-                    '<div class="ex-prog"><i style="width:' + pct + '%"></i></div><div class="ex-pcard-foot"><span>' + SSX.esc(s.done) + " of " + s.of + " students entered</span><b>" + (s.key === "none" ? "Upload marks" : s.key === "published" ? "View" : "Continue") + ' <i class="fas fa-arrow-right"></i></b></div></a>';
-            }).join("") + "</div>" : '<div class="ex-panel">' + empty("file-circle-plus", db.papers.length ? "No papers for this class" : "No papers generated yet", "Results are uploaded against a paper. Create one in " + link("#paper", "Paper Generation") + " and save it.") + "</div>");
+                    '<div class="ex-pcard-meta"><span><i class="fas fa-users-rectangle"></i> ' + esc(clsLabel(p.cls, p.section)) + '</span><span><i class="fas fa-book"></i> ' + esc(p.subj) + '</span><span><i class="fas fa-star-half-stroke"></i> ' + SSX.esc(p.total) + ' ' + T("marks") + '</span></div>' +
+                    '<div class="ex-prog"><i style="width:' + pct + '%"></i></div><div class="ex-pcard-foot"><span>' + SSX.esc(s.done) + " of " + s.of + " students entered</span><b>" + (s.key === "none" ? T("Upload marks") : s.key === "published" ? T("View") : T("Continue")) + ' <i class="fas fa-arrow-right"></i></b></div></a>';
+            }).join("") + "</div>" : '<div class="ex-panel">' + empty("file-circle-plus", db.papers.length ? T("No papers for this class") : T("No papers generated yet"), T("Results are uploaded against a paper. Create one in") + " " + link("#paper", T("Paper Generation")) + " " + T("and save it.")) + "</div>");
         const f = $("#ru-f"); if (f) f.addEventListener("change", () => { db.prefs.rfilter = f.value; save(); vResults(); });
         bindReload();
     }
@@ -1292,10 +1638,10 @@
     function calc(m) {
         m = String(m == null ? "" : m).trim();
         if (m === "") return { pct: "", grade: "", res: "—", cls: "" };
-        if (isAbs(m)) return { pct: "", grade: "Abs", res: "Absent", cls: "warn" };
-        if (!isNum(m) || +m < 0 || +m > RS.total) return { pct: "", grade: "", res: "Invalid", cls: "bad" };
+        if (isAbs(m)) return { pct: "", grade: T("Abs"), res: "Absent", cls: "warn" };
+        if (!isNum(m) || +m < 0 || +m > RS.total) return { pct: "", grade: "", res: T("Invalid"), cls: "bad" };
         const pct = +m / RS.total * 100, ok = isPass(pct);
-        return { pct: pct.toFixed(1) + "%", grade: gradeOf(pct).grade, res: ok ? "Pass" : "Fail", cls: ok ? "ok" : "bad" };
+        return { pct: pct.toFixed(1) + "%", grade: gradeOf(pct).grade, res: ok ? T("Pass") : T("Fail"), cls: ok ? "ok" : "bad" };
     }
     function vSheet(id) {
         const paper = db.papers.find(p => p.id === id);
@@ -1310,14 +1656,14 @@
             '<a class="ex-btn ghost" href="#results"><i class="fas fa-list"></i> All papers</a><button class="ex-btn ghost" id="ru-tpl"><i class="fas fa-download"></i> CSV Template</button><button class="ex-btn ghost" id="ru-print"><i class="fas fa-print"></i> Print</button>' +
             (locked ? '<button class="ex-btn ghost" id="ru-unpub"><i class="fas fa-lock-open"></i> Unpublish</button><button class="ex-btn" id="ru-parents"><i class="fas fa-people-roof"></i> Send to parents</button>' : '<button class="ex-btn ghost" id="ru-draft"><i class="fas fa-floppy-disk"></i> Save Draft</button><button class="ex-btn" id="ru-pub"><i class="fas fa-paper-plane"></i> Publish</button>')) +
             dataBanner() +
-            '<div class="ex-panel"><div class="ex-grid">' + field("Paper", '<input value="' + esc(paper.subj) + '" disabled>') + field("Class", '<input value="' + esc(clsLabel(paper.cls, paper.section)) + '" disabled>') +
-            field("Maximum marks", '<input type="number" id="ru-total" min="1" value="' + SSX.esc(RS.total) + '"' + (locked ? " disabled" : "") + ">") + field("Status", '<div class="ex-statusbox"><span class="ex-chip ' + (locked ? "ok" : RS.status === "draft" ? "warn" : "info") + '">' + (locked ? "Published" : RS.status === "draft" ? "Draft" : "Not saved") + "</span></div>") + "</div>" +
+            '<div class="ex-panel"><div class="ex-grid">' + field(T("Paper"), '<input value="' + esc(paper.subj) + '" disabled>') + field(T("Class"), '<input value="' + esc(clsLabel(paper.cls, paper.section)) + '" disabled>') +
+            field(T("Maximum marks"), '<input type="number" id="ru-total" min="1" value="' + SSX.esc(RS.total) + '"' + (locked ? " disabled" : "") + ">") + field("Status", '<div class="ex-statusbox"><span class="ex-chip ' + (locked ? "ok" : RS.status === "draft" ? "warn" : "info") + '">' + (locked ? T("Published") : RS.status === "draft" ? T("Draft") : "Not saved") + "</span></div>") + "</div>" +
             (locked ? '<p class="ex-note"><b>Published.</b> These results are final. Unpublish to edit.</p>' :
                 '<div class="ex-seg" style="margin-top:14px"><button data-tab="manual" class="' + (RS.tab === "manual" ? "on" : "") + '"><i class="fas fa-keyboard"></i> Enter Manually</button><button data-tab="upload" class="' + (RS.tab === "upload" ? "on" : "") + '"><i class="fas fa-file-csv"></i> Import CSV</button></div>' +
                 '<div id="ru-drop-wrap"' + (RS.tab === "upload" ? "" : " hidden") + '><div class="ex-drop" id="ru-drop"><i class="fas fa-cloud-arrow-up"></i><b>Drop a CSV file here or click to browse</b><small>Columns: roll_no (or reg_no), name, marks · use A or AB for absent · only students of this class are accepted</small><input type="file" id="ru-file" accept=".csv,text/csv" hidden></div></div>') + "</div>" +
             '<div class="ex-panel"><h3><i class="fas fa-table-list"></i> Marks Sheet <small>' + ro.length + " student" + (ro.length === 1 ? "" : "s") + '</small></h3><div id="ru-sum" class="ex-mini"></div>' +
-            (ro.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>#</th><th>Roll No</th><th>Reg No</th><th>Student</th><th>Father / Guardian</th><th>Marks</th><th>%</th><th>Grade</th><th>Result</th></tr></thead><tbody id="ru-body"></tbody></table></div>'
-                : empty("user-slash", "No students in " + esc(clsLabel(paper.cls, paper.section)), "Add students in Student Management — they show up here automatically.")) + "</div>";
+            (ro.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>#</th><th>' + T("Roll No") + '</th><th>' + T("Reg No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th>' + T("Marks") + '</th><th>%</th><th>' + T("Grade") + '</th><th>' + T("Result") + '</th></tr></thead><tbody id="ru-body"></tbody></table></div>'
+                : empty("user-slash", "No students in " + esc(clsLabel(paper.cls, paper.section)), T("Add students in Student Management — they show up here automatically."))) + "</div>";
         bindReload();
         if (ro.length) { drawRows(ro, locked); sum(ro); }
         $$("[data-tab]").forEach(b => b.addEventListener("click", () => { RS.tab = b.dataset.tab; $$("[data-tab]").forEach(x => x.classList.toggle("on", x === b)); $("#ru-drop-wrap").hidden = RS.tab !== "upload"; }));
@@ -1334,7 +1680,7 @@
         }
         const d = $("#ru-draft"); if (d) d.addEventListener("click", () => persist("draft", ro));
         const p = $("#ru-pub"); if (p) p.addEventListener("click", () => publish(ro));
-        const u = $("#ru-unpub"); if (u) u.addEventListener("click", () => { persist("draft", ro, true); vSheet(id); toast("Results unpublished. Parents who already received them keep them until you withdraw them in Send to Parents."); });
+        const u = $("#ru-unpub"); if (u) u.addEventListener("click", () => { persist("draft", ro, true); vSheet(id); toast(T("Results unpublished. Parents who already received them keep them until you withdraw them in Send to Parents.")); });
         const sp = $("#ru-parents"); if (sp) sp.addEventListener("click", () => { location.hash = "#parents/" + paper.id; });
     }
     function drawRows(ro, locked) {
@@ -1343,7 +1689,7 @@
         $$("#ru-body tr").forEach(refreshRow);
         $$("[data-m]").forEach((inp, i, all) => {
             inp.addEventListener("input", () => { RS.marks[inp.dataset.m] = inp.value.trim(); refreshRow(inp.closest("tr")); sum(ro); });
-            inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const n = all[i + 1]; if (n) { n.focus(); n.select(); } } });
+            inp.addEventListener("keydown", e => { if (e.key === T("Enter")) { e.preventDefault(); const n = all[i + 1]; if (n) { n.focus(); n.select(); } } });
         });
     }
     function refreshRow(tr) {
@@ -1351,15 +1697,15 @@
         tr.querySelector('[data-c="pct"]').textContent = c.pct;
         tr.querySelector('[data-c="grade"]').innerHTML = c.grade ? "<b>" + SSX.esc(c.grade) + "</b>" : "";
         tr.querySelector('[data-c="res"]').innerHTML = c.res === "—" ? "—" : '<span class="ex-chip ' + SSX.esc(c.cls) + '">' + c.res + "</span>";
-        tr.querySelector("input").classList.toggle("err", c.res === "Invalid");
+        tr.querySelector("input").classList.toggle("err", c.res === T("Invalid"));
     }
     function sum(ro) {
         const vals = ro.map(s => RS.marks[s.reg]);
-        const nums = vals.filter(m => calc(m).pct !== "").map(Number), abs = vals.filter(m => m != null && isAbs(m)).length, bad = vals.filter(m => calc(m).res === "Invalid").length;
+        const nums = vals.filter(m => calc(m).pct !== "").map(Number), abs = vals.filter(m => m != null && isAbs(m)).length, bad = vals.filter(m => calc(m).res === T("Invalid")).length;
         const pass = nums.filter(m => isPass(m / RS.total * 100)).length;
-        $("#ru-sum").innerHTML = [["Entered", nums.length + abs + " / " + ro.length], ["Average", nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1) : "—"],
-            ["Highest", nums.length ? Math.max.apply(null, nums) : "—"], ["Lowest", nums.length ? Math.min.apply(null, nums) : "—"], ["Pass rate", nums.length ? Math.round(pass / nums.length * 100) + "%" : "—"], ["Errors", bad]]
-            .map(x => "<div><b" + (x[0] === "Errors" && bad ? ' style="color:#ef4444"' : "") + ">" + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
+        $("#ru-sum").innerHTML = [[T("Entered"), nums.length + abs + " / " + ro.length], [T("Average"), nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1) : "—"],
+            [T("Highest"), nums.length ? Math.max.apply(null, nums) : "—"], ["Lowest", nums.length ? Math.min.apply(null, nums) : "—"], ["Pass rate", nums.length ? Math.round(pass / nums.length * 100) + "%" : "—"], [T("Errors"), bad]]
+            .map(x => "<div><b" + (x[0] === T("Errors") && bad ? ' style="color:#ef4444"' : "") + ">" + x[1] + "</b><span>" + x[0] + "</span></div>").join("");
     }
     function parseCSV(text) {
         const rows = []; let row = [], cell = "", q = false;
@@ -1376,19 +1722,19 @@
     }
     function readFile(f, ro) {
         if (!f) return;
-        if (!/\.csv$/i.test(f.name)) return toast("Please choose a .csv file.", 1);
+        if (!/\.csv$/i.test(f.name)) return toast(T("Please choose a .csv file."), 1);
         const rd = new FileReader();
         rd.onload = () => {
             const rows = parseCSV(String(rd.result).replace(/^﻿/, ""));
-            if (!rows.length) return toast("The file is empty.", 1);
+            if (!rows.length) return toast(T("The file is empty."), 1);
             const h = rows[0].map(x => x.toLowerCase().replace(/[^a-z]/g, ""));
             const hasHead = h.some(x => /^(roll|rollno|regno|reg|name|marks|mark)/.test(x)) && !rows[0].some((x, i) => i === rows[0].length - 1 && isNum(x));
             let ci = { roll: 0, reg: -1, marks: rows[0].length >= 3 ? 2 : 1 };
             if (hasHead) {
                 const find = re => h.findIndex(x => re.test(x));
                 ci = { roll: find(/^roll/), reg: find(/^reg/), marks: find(/^marks?$|^obtained|^score/) };
-                if (ci.marks < 0) return toast("Could not find a 'marks' column in the header row.", 1);
-                if (ci.roll < 0 && ci.reg < 0) return toast("Could not find a 'roll_no' or 'reg_no' column.", 1);
+                if (ci.marks < 0) return toast(T("Could not find a 'marks' column in the header row."), 1);
+                if (ci.roll < 0 && ci.reg < 0) return toast(T("Could not find a 'roll_no' or 'reg_no' column."), 1);
             }
             let ok = 0, miss = 0, bad = 0;
             rows.slice(hasHead ? 1 : 0).forEach(c => {
@@ -1409,21 +1755,21 @@
         const marks = {}; ro.forEach(s => { const v = RS.marks[s.reg]; if (v != null && String(v).trim() !== "") marks[s.reg] = String(v).trim(); });
         db.results[RS.paper.id] = { total: RS.total, marks, status, at: Date.now() }; RS.status = status; save();
         pend("PUT", "/results/" + RS.paper.id, { total: RS.total, marks, status });
-        if (!quiet) { toast("Draft saved."); vSheet(RS.paper.id); }
+        if (!quiet) { toast(T("Draft saved.")); vSheet(RS.paper.id); }
     }
     function publish(ro) {
-        const vals = ro.map(s => RS.marks[s.reg]), bad = vals.filter(m => calc(m).res === "Invalid").length, entered = vals.filter(m => m != null && String(m).trim() !== "").length, blank = ro.length - entered;
+        const vals = ro.map(s => RS.marks[s.reg]), bad = vals.filter(m => calc(m).res === T("Invalid")).length, entered = vals.filter(m => m != null && String(m).trim() !== "").length, blank = ro.length - entered;
         if (bad) return toast(bad + " row(s) have invalid marks (more than the maximum or not a number).", 1);
-        if (!entered) return toast("Enter at least one mark before publishing.", 1);
+        if (!entered) return toast(T("Enter at least one mark before publishing."), 1);
         openModal("<h3>Publish results?</h3><p class='ex-modal-p'><b>" + esc(RS.paper.title) + "</b><br>" + entered + " of " + ro.length + " students have marks" + (blank ? "; <b>" + blank + " still blank</b>" : "") + ". Published results feed Report Cards and Result Analysis. <b>Parents do not see them until you send them</b> from Send to Parents.</p><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='pub-ok'>Publish</button></div>", s => {
-            $("#pub-ok", s).addEventListener("click", () => { persist("published", ro, true); closeModal(); vSheet(RS.paper.id); toast("Results published. Parents see them only after you send them."); });
+            $("#pub-ok", s).addEventListener("click", () => { persist("published", ro, true); closeModal(); vSheet(RS.paper.id); toast(T("Results published. Parents see them only after you send them.")); });
         });
     }
     function printSheet(ro) {
         const p = RS.paper;
         printDoc("Marks — " + p.title, '<div class="doc">' + docHead("Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
-            '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>Roll No</th><th>Student</th><th>Father / Guardian</th><th class="c">Marks</th><th class="c">%</th><th class="c">Grade</th></tr></thead><tbody>' +
-            ro.map((s, i) => { const m = RS.marks[s.reg], c = calc(m); return '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(s.roll || "") + "</td><td>" + esc(s.name) + "</td><td>" + esc(s.father) + '</td><td class="c">' + (m == null || m === "" ? "" : esc(isAbs(m) ? "Abs" : m)) + '</td><td class="c">' + SSX.esc(c.pct) + '</td><td class="c">' + SSX.esc(c.grade) + "</td></tr>"; }).join("") +
+            '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th></tr></thead><tbody>' +
+            ro.map((s, i) => { const m = RS.marks[s.reg], c = calc(m); return '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(s.roll || "") + "</td><td>" + esc(s.name) + "</td><td>" + esc(s.father) + '</td><td class="c">' + (m == null || m === "" ? "" : esc(isAbs(m) ? T("Abs") : m)) + '</td><td class="c">' + SSX.esc(c.pct) + '</td><td class="c">' + SSX.esc(c.grade) + "</td></tr>"; }).join("") +
             '</tbody></table><div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>');
     }
 
@@ -1434,28 +1780,28 @@
         ensurePrefs();
         const clash = d => db.datesheet.some(o => o.id !== d.id && o.cls === d.cls && o.date === d.date);
         const sorted = () => db.datesheet.slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-        ROOT().innerHTML = head("calendar-days", "Date <span>Sheet</span>", "Exam timetable for each class.",
+        ROOT().innerHTML = head("calendar-days", "Date <span>Sheet</span>", T("Exam timetable for each class."),
             '<button class="ex-btn ghost" id="ds-print"><i class="fas fa-print"></i> Print</button><button class="ex-btn" id="ds-add"><i class="fas fa-plus"></i> Add Paper</button>') + dataBanner() + subjectList() +
-            '<div class="ex-panel"><div class="ex-grid" style="max-width:560px;margin-bottom:14px">' + field("Class", '<select id="ds-f">' + opts(classNames(), db.prefs.dsf || "", "All classes") + "</select>") + field("Exam / Term", '<select id="ds-t">' + opts(TERMS, db.prefs.dst || "", "All terms") + "</select>") + '</div><div id="ds-body"></div></div>';
+            '<div class="ex-panel"><div class="ex-grid" style="max-width:560px;margin-bottom:14px">' + field(T("Class"), '<select id="ds-f">' + opts(classNames(), db.prefs.dsf || "", T("All classes")) + "</select>") + field(T("Exam / Term"), '<select id="ds-t">' + opts(TERMS, db.prefs.dst || "", "All terms") + "</select>") + '</div><div id="ds-body"></div></div>';
         const cur = () => sorted().filter(d => (!$("#ds-f").value || d.cls === $("#ds-f").value) && (!$("#ds-t").value || d.term === $("#ds-t").value));
         const draw = () => {
             const list = cur();
             $("#ds-body").innerHTML = list.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Date</th><th>Day</th><th>Class</th><th>Subject</th><th>Time</th><th>Room</th><th>Term</th><th></th></tr></thead><tbody>' +
                 list.map(d => "<tr><td><b>" + fmt(d.date) + "</b></td><td>" + dow(d.date) + "</td><td>" + esc(d.cls) + "</td><td>" + esc(d.subject) + (clash(d) ? ' <span class="ex-chip warn">2 papers same day</span>' : "") + "</td><td>" + t12(d.start) + " – " + t12(d.end) + "</td><td>" + esc(d.room || "—") + "</td><td>" + esc(d.term) +
                     '</td><td class="ex-rowact"><button class="ex-icon-btn" data-e="' + SSX.esc(d.id) + '" title="Edit"><i class="fas fa-pen"></i></button><button class="ex-icon-btn del" data-d="' + SSX.esc(d.id) + '" title="Delete"><i class="fas fa-trash"></i></button></td></tr>').join("") + "</tbody></table></div>"
-                : empty("calendar-plus", "No papers scheduled", "Press Add Paper to build the date sheet.");
+                : empty("calendar-plus", T("No papers scheduled"), T("Press Add Paper to build the date sheet."));
             $$("[data-e]").forEach(b => b.addEventListener("click", () => dsForm(db.datesheet.find(x => x.id === b.dataset.e))));
-            $$("[data-d]").forEach(b => b.addEventListener("click", () => confirmBox("Remove this paper?", "It will be removed from the date sheet.", "Remove", () => { db.datesheet = db.datesheet.filter(x => x.id !== b.dataset.d); save(); pend("DELETE", "/datesheet/" + b.dataset.d); vDate(); })));
+            $$("[data-d]").forEach(b => b.addEventListener("click", () => confirmBox(T("Remove this paper?"), T("It will be removed from the date sheet."), T("Remove"), () => { db.datesheet = db.datesheet.filter(x => x.id !== b.dataset.d); save(); pend("DELETE", "/datesheet/" + b.dataset.d); vDate(); })));
         };
         draw();
         $("#ds-f").addEventListener("change", e => { db.prefs.dsf = e.target.value; save(); draw(); });
         $("#ds-t").addEventListener("change", e => { db.prefs.dst = e.target.value; save(); draw(); });
         $("#ds-add").addEventListener("click", () => dsForm());
         $("#ds-print").addEventListener("click", () => {
-            const list = cur(); if (!list.length) return toast("Nothing to print — the date sheet is empty.", 1);
+            const list = cur(); if (!list.length) return toast(T("Nothing to print — the date sheet is empty."), 1);
             const classes = Array.from(new Set(list.map(d => d.cls))).sort((a, b) => classNames().indexOf(a) - classNames().indexOf(b));
             const term = $("#ds-t").value;
-            printDoc("Date Sheet", '<div class="doc">' + docHead("Date Sheet" + (term ? " — " + esc(term) : "")) + classes.map(c => '<h2 class="cls">' + esc(c) + '</h2><table><thead><tr><th>Date</th><th>Day</th><th>Subject</th><th>Time</th><th>Room</th></tr></thead><tbody>' +
+            printDoc(T("Date Sheet"), '<div class="doc">' + docHead(T("Date Sheet") + (term ? " — " + esc(term) : "")) + classes.map(c => '<h2 class="cls">' + esc(c) + '</h2><table><thead><tr><th>Date</th><th>Day</th><th>Subject</th><th>Time</th><th>Room</th></tr></thead><tbody>' +
                 list.filter(d => d.cls === c).map(d => "<tr><td>" + fmt(d.date) + "</td><td>" + dow(d.date) + "</td><td>" + esc(d.subject) + "</td><td>" + t12(d.start) + " – " + t12(d.end) + "</td><td>" + esc(d.room || "") + "</td></tr>").join("") + "</tbody></table>").join("") +
                 '<div style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>');
         });
@@ -1463,20 +1809,20 @@
     function dsForm(d) {
         ensurePrefs();
         d = d || { term: db.prefs.term, date: iso(new Date()), cls: db.prefs.cls || "", subject: "", start: "09:00", end: "11:00", room: "" };
-        openModal("<h3>" + (d.id ? "Edit" : "Add") + " Paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3><div class='ex-grid'>" +
-            field("Term", '<select id="f-term">' + opts(TERMS, d.term) + "</select>") + field("Class", classCtl('id="f-cls"', d.cls)) +
-            field("Subject", '<input id="f-subj" list="ex-subjects" value="' + esc(d.subject) + '" placeholder="e.g. English">') + field("Date", '<input type="date" id="f-date" value="' + esc(d.date) + '">') +
-            field("Start", '<input type="time" id="f-start" value="' + esc(d.start) + '">') + field("End", '<input type="time" id="f-end" value="' + esc(d.end) + '">') +
-            field("Room / Hall", '<input id="f-room" value="' + esc(d.room) + '" placeholder="e.g. Hall 1">') + "</div><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='f-ok'>Save</button></div>", s => {
+        openModal("<h3>" + (d.id ? T("Edit") : T("Add")) + " Paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3><div class='ex-grid'>" +
+            field(T("Term"), '<select id="f-term">' + opts(TERMS, d.term) + "</select>") + field(T("Class"), classCtl('id="f-cls"', d.cls)) +
+            field(T("Subject"), '<input id="f-subj" list="ex-subjects" value="' + esc(d.subject) + '" placeholder="e.g. English">') + field(T("Date"), '<input type="date" id="f-date" value="' + esc(d.date) + '">') +
+            field(T("Start"), '<input type="time" id="f-start" value="' + esc(d.start) + '">') + field(T("End"), '<input type="time" id="f-end" value="' + esc(d.end) + '">') +
+            field(T("Room / Hall"), '<input id="f-room" value="' + esc(d.room) + '" placeholder="e.g. Hall 1">') + "</div><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='f-ok'>Save</button></div>", s => {
             $("#f-ok", s).addEventListener("click", () => {
                 const v = { term: $("#f-term", s).value, cls: $("#f-cls", s).value, subject: $("#f-subj", s).value.trim(), date: $("#f-date", s).value, start: $("#f-start", s).value, end: $("#f-end", s).value, room: $("#f-room", s).value.trim() };
-                if (!v.cls) return toast("Choose a class.", 1);
-                if (!v.subject) return toast("Enter the subject.", 1);
-                if (!v.date) return toast("Pick a date.", 1);
-                if (!v.start || !v.end || v.end <= v.start) return toast("End time must be after the start time.", 1);
+                if (!v.cls) return toast(T("Choose a class."), 1);
+                if (!v.subject) return toast(T("Enter the subject."), 1);
+                if (!v.date) return toast(T("Pick a date."), 1);
+                if (!v.start || !v.end || v.end <= v.start) return toast(T("End time must be after the start time."), 1);
                 let entry = d;
                 if (d.id) Object.assign(d, v); else { entry = Object.assign({ id: uid() }, v); db.datesheet.push(entry); }
-                save(); pend("PUT", "/datesheet/" + entry.id, entry); closeModal(); vDate(); toast("Date sheet updated.");
+                save(); pend("PUT", "/datesheet/" + entry.id, entry); closeModal(); vDate(); toast(T("Date sheet updated."));
             });
         });
     }
@@ -1509,8 +1855,8 @@
         return '<div class="doc-rc pg-break">' + docHead("Result Card — " + esc(db.prefs.term) + " " + new Date().getFullYear()) +
             "<dl><dt>Name</dt><dd>" + esc(s.name) + "</dd><dt>Roll No</dt><dd>" + esc(s.roll || "—") + "</dd><dt>Father</dt><dd>" + esc(s.father || "—") + "</dd><dt>Reg No</dt><dd>" + esc(s.reg) + "</dd><dt>Class</dt><dd>" + esc(clsLabel(s.cls, s.section)) + "</dd><dt>Position</dt><dd>" + (pos ? pos + " of " + count : "—") + "</dd></dl>" +
             '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th></tr></thead><tbody>' +
-            d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? "Abs" : x.m) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : x.g) + "</td></tr>").join("") +
-            '</tbody></table><div class="sum"><span>Total: ' + d.got + " / " + d.out + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + SSX.esc(d.g.grade) + "</span><span>Result: " + (d.failed ? "FAIL" : "PASS") + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
+            d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : x.m) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : x.g) + "</td></tr>").join("") +
+            '</tbody></table><div class="sum"><span>Total: ' + d.got + " / " + d.out + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + SSX.esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
     }
     function rankMap(ro, data) {
         const scored = ro.map(s => { const d = cardOf(s, data); return { reg: s.reg, pct: d.pct, has: d.out > 0 }; }).filter(x => x.has).sort((a, b) => b.pct - a.pct);
@@ -1524,12 +1870,12 @@
         const st = ro.find(s => s.reg === CARD.reg), rk = rankMap(ro, data);
         const any = data.length > 0, marked = ro.filter(s => cardOf(s, data).subs.length);
         const chips = data.map(({ p }) => '<span class="ex-chip ok">' + esc(p.subj) + "</span>").join(" "), drafts = termData(db.prefs.term, db.prefs.cls, true).length - data.length;
-        ROOT().innerHTML = head("award", "Report <span>Cards</span>", "Built automatically from published results.", '<a class="ex-btn ghost" href="#parents"><i class="fas fa-people-roof"></i> Send to parents</a><button class="ex-btn ghost" id="rc-all"><i class="fas fa-layer-group"></i> ' + (CARD.all ? "Single view" : "All students (" + marked.length + ")") + '</button><button class="ex-btn" id="rc-print"' + (any && marked.length ? "" : " disabled") + '><i class="fas fa-print"></i> Print ' + (CARD.all ? "all" : "card") + "</button>") + dataBanner() +
-            '<div class="ex-panel">' + termClassBar(CARD.all ? "" : field("Student", '<select id="rc-st">' + ro.map(s => '<option value="' + esc(s.reg) + '"' + (s.reg === CARD.reg ? " selected" : "") + ">" + esc((s.roll ? s.roll + " — " : "") + s.name) + "</option>").join("") + "</select>")) +
+        ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Built automatically from published results."), '<a class="ex-btn ghost" href="#parents"><i class="fas fa-people-roof"></i> Send to parents</a><button class="ex-btn ghost" id="rc-all"><i class="fas fa-layer-group"></i> ' + (CARD.all ? "Single view" : "All students (" + marked.length + ")") + '</button><button class="ex-btn" id="rc-print"' + (any && marked.length ? "" : " disabled") + '><i class="fas fa-print"></i> Print ' + (CARD.all ? "all" : "card") + "</button>") + dataBanner() +
+            '<div class="ex-panel">' + termClassBar(CARD.all ? "" : field(T("Student"), '<select id="rc-st">' + ro.map(s => '<option value="' + esc(s.reg) + '"' + (s.reg === CARD.reg ? " selected" : "") + ">" + esc((s.roll ? s.roll + " — " : "") + s.name) + "</option>").join("") + "</select>")) +
             (any ? '<p class="ex-note" style="margin-top:12px"><b>Subjects included:</b> ' + chips + "</p>" : "") +
-            (drafts > 0 ? '<p class="ex-note"><i class="fas fa-circle-info"></i> ' + drafts + " subject" + (drafts === 1 ? " is" : "s are") + " still a draft and not included — publish " + (drafts === 1 ? "it" : "them") + " in " + link("#results", "Result Upload") + ".</p>" : "") + "</div>" +
-            (!ro.length ? '<div class="ex-panel">' + empty("user-slash", "No students in this class", "Add students in Student Management.") + "</div>" :
-                !any ? '<div class="ex-panel">' + empty("file-circle-question", "No published results yet", "Upload and publish marks in " + link("#results", "Result Upload") + " for " + esc(db.prefs.cls) + " · " + esc(db.prefs.term) + ".") + "</div>" :
+            (drafts > 0 ? '<p class="ex-note"><i class="fas fa-circle-info"></i> ' + drafts + " subject" + (drafts === 1 ? " is" : "s are") + " still a draft and not included — publish " + (drafts === 1 ? "it" : "them") + " in " + link("#results", T("Result Upload")) + ".</p>" : "") + "</div>" +
+            (!ro.length ? '<div class="ex-panel">' + empty("user-slash", T("No students in this class"), T("Add students in Student Management.")) + "</div>" :
+                !any ? '<div class="ex-panel">' + empty("file-circle-question", T("No published results yet"), "Upload and publish marks in " + link("#results", T("Result Upload")) + " for " + esc(db.prefs.cls) + " · " + esc(db.prefs.term) + ".") + "</div>" :
                     '<div class="ex-cards doc">' + (CARD.all ? marked.map(s => cardHtml(s, data, rk.map, rk.count)).join("") : (st ? cardHtml(st, data, rk.map, rk.count) : "")) + "</div>");
         bindPrefs(ROOT(), vCards); bindReload();
         const s = $("#rc-st"); if (s) s.addEventListener("change", e => { CARD.reg = e.target.value; vCards(); });
@@ -1557,9 +1903,9 @@
         const list = Object.values(stu).map(o => Object.assign(o, { pct: o.got / o.out * 100 })).sort((a, b) => b.pct - a.pct);
         const needs = list.filter(o => o.fails.length).sort((a, b) => b.fails.length - a.fails.length).slice(0, 6);
         const maxD = Math.max.apply(null, Object.values(dist).concat([1])), overall = per.length ? per.reduce((a, b) => a + b.avg, 0) / per.length : 0;
-        ROOT().innerHTML = head("chart-column", "Result <span>Analysis</span>", "How the class performed, subject by subject.") + dataBanner() + '<div class="ex-panel">' + termClassBar() + "</div>" +
-            (!per.length ? '<div class="ex-panel">' + empty("chart-simple", "Nothing to analyse yet", "Publish results for " + esc(db.prefs.cls) + " · " + esc(db.prefs.term) + " in " + link("#results", "Result Upload") + " first.") + "</div>" :
-                '<section class="quick-stats-strip">' + stat("icon-students", "book", per.length, "Subjects Uploaded") + stat("icon-staff", "users", list.length, "Students Marked") + stat("icon-present-students", "percent", overall.toFixed(1) + "%", "Class Average") + stat("icon-present-staff", "triangle-exclamation", needs.length, "Need Attention") + "</section>" +
+        ROOT().innerHTML = head("chart-column", "Result <span>Analysis</span>", T("How the class performed, subject by subject.")) + dataBanner() + '<div class="ex-panel">' + termClassBar() + "</div>" +
+            (!per.length ? '<div class="ex-panel">' + empty("chart-simple", T("Nothing to analyse yet"), "Publish results for " + esc(db.prefs.cls) + " · " + esc(db.prefs.term) + " in " + link("#results", T("Result Upload")) + " first.") + "</div>" :
+                '<section class="quick-stats-strip">' + stat("icon-students", "book", per.length, T("Subjects Uploaded")) + stat("icon-staff", "users", list.length, T("Students Marked")) + stat("icon-present-students", "percent", overall.toFixed(1) + "%", T("Class Average")) + stat("icon-present-staff", "triangle-exclamation", needs.length, T("Need Attention")) + "</section>" +
                 '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-book-open"></i> Subject Averages</h3><div class="ex-bars">' + per.map(p => '<div class="ex-bar"><span class="lbl">' + esc(p.s) + '</span><div class="trk"><div class="fil ' + (p.avg < 50 ? "low" : p.avg < 65 ? "mid" : "") + '" style="width:' + p.avg.toFixed(0) + '%"></div></div><span class="val">' + p.avg.toFixed(0) + "%</span></div>").join("") + "</div></div>" +
                 '<div class="ex-panel"><h3><i class="fas fa-chart-simple"></i> Grade Distribution</h3><div class="ex-cols">' + Object.keys(dist).map(g => '<div class="ex-colbar"><b>' + dist[g] + '</b><i style="height:' + Math.round(dist[g] / maxD * 100) + '%"></i>' + g + "</div>").join("") + "</div></div></div>" +
                 '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-trophy"></i> Top Performers</h3><div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + list.slice(0, 5).map((o, i) => "<tr><td><b>" + (i + 1) + "</b></td><td>" + esc(o.name) + "</td><td style='text-align:right'><span class='ex-chip ok'>" + o.pct.toFixed(1) + "%</span></td></tr>").join("") + "</tbody></table></div></div>" +
@@ -1580,33 +1926,33 @@
         const m = GS.scale[i].min;
         if (String(m).trim() === "" || !isFinite(m)) return "—";
         const higher = GS.scale.filter(r => String(r.min).trim() !== "" && isFinite(r.min) && +r.min > +m).map(r => +r.min).sort((a, b) => a - b)[0];
-        return cleanNum(m) + "%" + (higher == null ? " and above" : " to under " + cleanNum(higher) + "%");
+        return cleanNum(m) + "% " + (higher == null ? T("and above") : T("to under") + " " + cleanNum(higher) + "%");
     }
     function gsValidate() {
-        if (!GS.scale.length) return "Add at least one grade.";
+        if (!GS.scale.length) return T("Add at least one grade.");
         const g = {}, m = {};
         for (const r of GS.scale) {
             const name = String(r.grade).trim(), min = String(r.min).trim();
-            if (!name) return "Every row needs a grade name.";
+            if (!name) return T("Every row needs a grade name.");
             if (min === "" || !isFinite(min) || +min < 0 || +min > 100) return "Grade " + name + ": 'From %' must be a number between 0 and 100.";
             if (g[name.toLowerCase()]) return "The grade " + name + " is used twice.";
             if (m[+min]) return "Two grades start at " + (+min) + "%. Each grade needs its own starting percentage.";
             g[name.toLowerCase()] = 1; m[+min] = 1;
         }
-        if (!m[0]) return "One grade must start at 0% so every mark gets a grade (normally the fail grade).";
-        if (!GS.scale.some(r => r.pass !== false)) return "Mark at least one grade as Pass.";
+        if (!m[0]) return T("One grade must start at 0% so every mark gets a grade (normally the fail grade).");
+        if (!GS.scale.some(r => r.pass !== false)) return T("Mark at least one grade as Pass.");
         return "";
     }
     function gsRefresh() {
         $$("[data-rng]").forEach(td => { td.textContent = gsRange(+td.dataset.rng); });
         $$('[data-gs="pass"]').forEach(s => { s.className = "ex-cell ex-gs-res " + (GS.scale[+s.dataset.i].pass !== false ? "ok" : "bad"); });
         const rows = gsRows(GS.scale), names = p => rows.filter(r => r.pass === p).map(r => esc(r.grade || "?")).join(", ") || "none";
-        const sum = $("#gs-sum"); if (sum) sum.innerHTML = '<div><span class="ex-chip ok">Pass</span> ' + names(true) + '</div><div><span class="ex-chip bad">Fail</span> ' + names(false) + "</div>";
+        const sum = $("#gs-sum"); if (sum) sum.innerHTML = '<div><span class="ex-chip ok">' + T("Pass") + '</span> ' + names(true) + '</div><div><span class="ex-chip bad">' + T("Fail") + '</span> ' + names(false) + "</div>";
         const out = $("#gs-test-out"), v = $("#gs-test").value.trim();
         if (!out) return;
-        if (v === "" || !isFinite(v) || +v < 0 || +v > 100 || !rows.length) { out.innerHTML = '<span class="muted">Enter a percentage to preview</span>'; return; }
+        if (v === "" || !isFinite(v) || +v < 0 || +v > 100 || !rows.length) { out.innerHTML = '<span class="muted">' + T("Enter a percentage to preview") + '</span>'; return; }
         const hit = rows.find(r => +v >= r.min) || rows[rows.length - 1];
-        out.innerHTML = "<b>" + esc(hit.grade || "—") + "</b><span>" + esc(hit.remark) + '</span><span class="ex-chip ' + (hit.pass ? "ok" : "bad") + '">' + (hit.pass ? "Pass" : "Fail") + "</span>";
+        out.innerHTML = "<b>" + esc(hit.grade || "—") + "</b><span>" + esc(hit.remark) + '</span><span class="ex-chip ' + (hit.pass ? "ok" : "bad") + '">' + (hit.pass ? T("Pass") : T("Fail")) + "</span>";
     }
     function vGrading() {
         GS = { scale: SCALE.map(g => Object.assign({}, g)) };
@@ -1616,21 +1962,21 @@
         const rows = GS.scale.map((r, i) => "<tr><td>" +
             '<input class="ex-cell ex-gs-grade" data-gs="grade" data-i="' + i + '" value="' + esc(r.grade) + '" maxlength="4" autocomplete="off"></td><td>' +
             '<input class="ex-cell ex-gs-min" data-gs="min" data-i="' + i + '" value="' + esc(r.min) + '" inputmode="decimal" autocomplete="off"><span class="ex-gs-pct">%</span></td>' +
-            '<td class="muted" data-rng="' + i + '"></td><td><select class="ex-cell ex-gs-res" data-gs="pass" data-i="' + i + '"><option value="pass"' + (r.pass !== false ? " selected" : "") + '>Pass</option><option value="fail"' + (r.pass === false ? " selected" : "") + '>Fail</option></select></td><td><input class="ex-cell ex-gs-remark" data-gs="remark" data-i="' + i + '" value="' + esc(r.remark) + '" maxlength="40" autocomplete="off"></td>' +
+            '<td class="muted" data-rng="' + i + '"></td><td><select class="ex-cell ex-gs-res" data-gs="pass" data-i="' + i + '"><option value="pass"' + (r.pass !== false ? " selected" : "") + '>' + T("Pass") + '</option><option value="fail"' + (r.pass === false ? " selected" : "") + '>' + T("Fail") + '</option></select></td><td><input class="ex-cell ex-gs-remark" data-gs="remark" data-i="' + i + '" value="' + esc(r.remark) + '" maxlength="40" autocomplete="off"></td>' +
             '<td class="ex-rowact"><button class="ex-icon-btn del" type="button" data-gs-del="' + i + '" title="Remove grade"><i class="fas fa-trash"></i></button></td></tr>').join("");
-        ROOT().innerHTML = head("ranking-star", "Grading <span>Scheme</span>", "Set the grades and whether each one is a Pass or a Fail.",
+        ROOT().innerHTML = head("ranking-star", "Grading <span>Scheme</span>", T("Set the grades and whether each one is a Pass or a Fail."),
             '<button class="ex-btn ghost" id="gs-reset"><i class="fas fa-rotate-left"></i> Reset to default</button><button class="ex-btn" id="gs-save"><i class="fas fa-floppy-disk"></i> Save scheme</button>') +
             '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-circle-check"></i> Pass / Fail summary</h3><div class="ex-gs-sum" id="gs-sum"></div>' +
-            '<p class="ex-note">Choose <b>Pass</b> or <b>Fail</b> for each grade below. A student whose mark falls in a Fail grade is marked <b>Fail</b> on marks sheets, report cards and analysis.</p></div>' +
+            '<p class="ex-note">' + TV("Choose {pass} or {fail} for each grade below. A student whose mark falls in a Fail grade is marked {fail} on marks sheets, report cards and analysis.", { pass: "<b>" + T("Pass") + "</b>", fail: "<b>" + T("Fail") + "</b>" }) + '</p></div>' +
             '<div class="ex-panel"><h3><i class="fas fa-vial"></i> Try a percentage</h3>' +
-            field("Percentage", '<input id="gs-test" inputmode="decimal" autocomplete="off" placeholder="e.g. 76">', "") +
+            field(T("Percentage"), '<input id="gs-test" inputmode="decimal" autocomplete="off" placeholder="e.g. 76">', "") +
             '<div class="ex-gs-result" id="gs-test-out"></div></div></div>' +
-            '<div class="ex-panel"><h3><i class="fas fa-list-ol"></i> Grade scale <small>highest grade first</small></h3>' +
-            '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Grade</th><th>From</th><th>Range</th><th>Result</th><th>Remark on report card</th><th></th></tr></thead><tbody id="gs-body">' + rows + "</tbody></table></div>" +
+            '<div class="ex-panel"><h3><i class="fas fa-list-ol"></i> ' + T("Grade scale") + ' <small>' + T("highest grade first") + '</small></h3>' +
+            '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>' + T("Grade") + '</th><th>' + T("From") + '</th><th>' + T("Range") + '</th><th>' + T("Result") + '</th><th>' + T("Remark on report card") + '</th><th></th></tr></thead><tbody id="gs-body">' + rows + "</tbody></table></div>" +
             '<div class="ex-gs-foot"><button class="ex-btn ghost sm" id="gs-add"><i class="fas fa-plus"></i> Add grade</button><span class="ex-note" style="margin:0">One grade must start at <b>0%</b>. Changes apply to all saved marks as soon as you save — no marks are altered.</span></div></div>';
         $$("[data-gs]").forEach(inp => inp.addEventListener("input", () => { GS.scale[+inp.dataset.i][inp.dataset.gs] = inp.dataset.gs === "pass" ? inp.value === "pass" : inp.value; gsRefresh(); }));
         $$("[data-gs-del]").forEach(b => b.addEventListener("click", () => {
-            if (GS.scale.length <= 1) { toast("Keep at least one grade.", true); return; }
+            if (GS.scale.length <= 1) { toast(T("Keep at least one grade."), true); return; }
             GS.scale.splice(+b.dataset.gsDel, 1); drawGrading();
         }));
         $("#gs-test").addEventListener("input", gsRefresh);
@@ -1638,10 +1984,10 @@
         $("#gs-save").addEventListener("click", () => {
             const err = gsValidate(); if (err) { toast(err, true); return; }
             db.grading = { scale: GS.scale.map(r => ({ min: +r.min, grade: String(r.grade).trim(), remark: String(r.remark || "").trim(), pass: r.pass !== false })).sort((a, b) => b.min - a.min) };
-            applyGrading(); save(); pend("PUT", "/grading", db.grading); toast("Grading scheme saved"); vGrading();
+            applyGrading(); save(); pend("PUT", "/grading", db.grading); toast(T("Grading scheme saved")); vGrading();
         });
-        $("#gs-reset").addEventListener("click", () => confirmBox("Reset grading scheme?", "The grade scale goes back to the default (A+ to F, with only F as a Fail). Saved marks are not changed.", "Reset", () => {
-            delete db.grading; applyGrading(); save(); pend("DELETE", "/grading"); toast("Grading scheme reset to default"); vGrading();
+        $("#gs-reset").addEventListener("click", () => confirmBox(T("Reset grading scheme?"), T("The grade scale goes back to the default (A+ to F, with only F as a Fail). Saved marks are not changed."), T("Reset"), () => {
+            delete db.grading; applyGrading(); save(); pend("DELETE", "/grading"); toast(T("Grading scheme reset to default")); vGrading();
         }));
         gsRefresh();
     }
@@ -1675,7 +2021,7 @@
             body: body !== undefined ? JSON.stringify(body) : undefined
         });
         let j = null; try { j = await r.json(); } catch (e) { /* no body */ }
-        if (!r.ok) throw new Error(r.status === 404 ? "The server does not have the parent-results service yet (HTTP 404)." : r.status === 401 ? "Your session expired — log in again." : (j && (j.error || j.message)) || "HTTP " + r.status);
+        if (!r.ok) throw new Error(r.status === 404 ? T("The server does not have the parent-results service yet (HTTP 404).") : r.status === 401 ? T("Your session expired — log in again.") : (j && (j.error || j.message)) || "HTTP " + r.status);
         return j;
     }
     /* what the server already holds for one session + term (cached; force = ask again) */
@@ -1684,7 +2030,7 @@
         if (e.p && !force) return e.p;
         const p = parentCall("GET", "/results?session=" + encodeURIComponent(sess) + "&term=" + encodeURIComponent(termKey(term)))
             .then(list => { const m = {}; (Array.isArray(list) ? list : []).forEach(x => { m[x.regNo] = x; }); e.map = m; e.err = ""; })
-            .catch(err => { e.map = null; e.err = err.message || "Could not load the status."; })
+            .catch(err => { e.map = null; e.err = err.message || T("Could not load the status."); })
             .then(() => { if (e.p === p) e.p = null; return e; });
         e.p = p; return p;
     }
@@ -1723,7 +2069,7 @@
     function rowChip(x, loaded) {
         if (x.state === "nomarks") return '<span class="ex-chip">No marks</span>';
         if (!loaded) return '<span class="ex-chip">…</span>';
-        if (x.state === "held") return '<span class="ex-chip bad"><i class="fas fa-hand"></i> Held back</span>';
+        if (x.state === "held") return '<span class="ex-chip bad"><i class="fas fa-hand"></i> ' + T("Held back") + '</span>';
         if (x.state === "sent") return '<span class="ex-chip ok"><i class="fas fa-check"></i> Sent' + whenOf(x) + "</span>";
         if (x.state === "changed") return '<span class="ex-chip warn" title="The marks changed after you sent them. Send again to update the parent.">Marks changed · resend</span>';
         return '<span class="ex-chip info">Not sent</span>';
@@ -1734,11 +2080,11 @@
     function vSendList() {
         const tok = VIEW, sess = psSess(), fc = db.prefs.pcls || "", marked = markedPapers().filter(p => !fc || p.cls === fc);
         const sessList = sessionOptions(); if (sessList.indexOf(sess) < 0) sessList.push(sess);
-        ROOT().innerHTML = head("people-roof", "Send to <span>Parents</span>", "Open a recently marked paper — its class, term and students fill in automatically.",
+        ROOT().innerHTML = head("people-roof", "Send to <span>Parents</span>", T("Open a recently marked paper — its class, term and students fill in automatically."),
             '<a class="ex-btn ghost" href="#results"><i class="fas fa-file-arrow-up"></i> Result Upload</a>') + dataBanner() +
-            '<div class="ex-panel ex-fbar"><div class="ex-grid">' + field("Session", '<select id="ps-sess">' + opts(sessList.sort(), sess) + "</select>") +
-            field("Class", '<select id="ps-cls">' + opts(classNames(), fc, "All classes") + "</select>") + '</div><div id="ps-seg"></div></div>' +
-            '<p class="ex-note ex-safe"><i class="fas fa-shield-halved"></i><span><b>Nothing is shared automatically.</b> Marks stay private until you press Send. You can hold back a student or withdraw a result later.</span></p>' +
+            '<div class="ex-panel ex-fbar"><div class="ex-grid">' + field(T("Session"), '<select id="ps-sess">' + opts(sessList.sort(), sess) + "</select>") +
+            field(T("Class"), '<select id="ps-cls">' + opts(classNames(), fc, T("All classes")) + "</select>") + '</div><div id="ps-seg"></div></div>' +
+            '<p class="ex-note ex-safe"><i class="fas fa-shield-halved"></i><span><b>' + T("Nothing is shared automatically.") + '</b> ' + T("Marks stay private until you press Send. You can hold back a student or withdraw a result later.") + '</span></p>' +
             '<div id="ps-list"></div>';
         bindReload();
         $("#ps-sess").addEventListener("change", e => { db.prefs.psess = e.target.value; save(); vSendList(); });
@@ -1747,14 +2093,14 @@
             if (tok !== VIEW) return;
             const all = marked.map(p => psSummary(p, sess)), fil = db.prefs.pfil || "all";
             const inF = { all: () => true, todo: x => x.pub && (x.st === "todo" || x.st === "loading" || x.st === "error"), done: x => x.st === "done" || x.st === "held", draft: x => !x.pub };
-            const segs = [["all", "All"], ["todo", "To send"], ["done", "Done"], ["draft", "Drafts"]];
+            const segs = [["all", T("All")], ["todo", T("To send")], ["done", T("Done")], ["draft", "Drafts"]];
             $("#ps-seg").innerHTML = '<div class="ex-seg">' + segs.map(g => '<button type="button" data-fil="' + g[0] + '" class="' + (fil === g[0] ? "on" : "") + '">' + g[1] + " <em>" + all.filter(inF[g[0]]).length + "</em></button>").join("") + "</div>";
             $$("[data-fil]", $("#ps-seg")).forEach(b => b.addEventListener("click", () => { db.prefs.pfil = b.dataset.fil; save(); draw(); }));
             const list = all.filter(inF[fil] || inF.all), err = all.find(x => x.st === "error");
             $("#ps-list").innerHTML = (err ? '<div class="ex-alert warn"><i class="fas fa-triangle-exclamation"></i><div><b>Could not check what parents can already see</b><span>' + esc(srvOf(sess, err.p.term).err) + '</span></div><button class="ex-btn sm" id="ps-retry">Retry</button></div>' : "") +
                 (list.length ? '<div class="ex-papers">' + list.map(x => psCard(x)).join("") + "</div>"
-                    : '<div class="ex-panel">' + (marked.length ? empty("filter-circle-xmark", "Nothing in this view", "Try another filter above.")
-                        : empty("file-circle-question", db.papers.length ? "No marked papers" + (fc ? " for this class" : "") : "No papers yet", "Upload marks for a paper in " + link("#results", "Result Upload") + ", publish them, then come back here to send.")) + "</div>");
+                    : '<div class="ex-panel">' + (marked.length ? empty("filter-circle-xmark", T("Nothing in this view"), T("Try another filter above."))
+                        : empty("file-circle-question", db.papers.length ? T("No marked papers") + (fc ? " for this class" : "") : T("No papers yet"), "Upload marks for a paper in " + link("#results", T("Result Upload")) + ", publish them, then come back here to send.")) + "</div>");
             const rt = $("#ps-retry"); if (rt) rt.addEventListener("click", () => { Array.from(new Set(marked.map(p => p.term))).forEach(t => loadTerm(sess, t, true).then(draw)); });
         };
         draw();
@@ -1765,8 +2111,8 @@
         const chip = { draft: '<span class="ex-chip warn">Draft</span>', loading: '<span class="ex-chip">Checking…</span>', error: '<span class="ex-chip bad">Status unavailable</span>', empty: '<span class="ex-chip">No marks</span>',
             done: '<span class="ex-chip ok"><i class="fas fa-check"></i> All sent</span>', held: '<span class="ex-chip bad">Held back</span>',
             todo: t.sent ? '<span class="ex-chip warn">' + SSX.esc(t.todo) + " left to send</span>" : '<span class="ex-chip info">Ready to send</span>' }[x.st];
-        const foot = x.st === "draft" ? "Publish the results first" : x.st === "loading" ? "Checking parent status…" : x.st === "error" ? "Open to retry" : t.sent + " of " + t.marked + " sent" + (t.held ? " · " + t.held + " held back" : "");
-        const cta = x.st === "todo" ? "Review &amp; send" : x.st === "draft" ? "Open" : "View";
+        const foot = x.st === "draft" ? T("Publish the results first") : x.st === "loading" ? T("Checking parent status…") : x.st === "error" ? T("Open to retry") : t.sent + " of " + t.marked + " sent" + (t.held ? " · " + t.held + " held back" : "");
+        const cta = x.st === "todo" ? T("Review &amp; send") : x.st === "draft" ? T("Open") : T("View");
         return '<a class="ex-pcard" href="#parents/' + SSX.esc(p.id) + '"><div class="ex-pcard-top">' + chip + "<small>" + esc(p.term) + "</small></div><h4>" + esc(p.title) + "</h4>" +
             '<div class="ex-pcard-meta"><span><i class="fas fa-users-rectangle"></i> ' + esc(clsLabel(p.cls, p.section)) + '</span><span><i class="fas fa-book"></i> ' + esc(p.subj) + '</span><span><i class="fas fa-star-half-stroke"></i> ' + SSX.esc(x.r.total) + " marks</span></div>" +
             '<div class="ex-prog"><i style="width:' + pct + '%"></i></div><div class="ex-pcard-foot"><span>' + foot + "</span><b>" + cta + ' <i class="fas fa-arrow-right"></i></b></div></a>';
@@ -1775,16 +2121,16 @@
     /* ───────── screen 2: one paper ───────── */
     function vSendPaper(id) {
         const p = db.papers.find(x => x.id === id), r = p && db.results[id];
-        if (!p || !r || !Object.keys(r.marks || {}).some(k => hasMark(r.marks[k]))) { toast("That paper has no marks yet.", 1); location.hash = "#parents"; return; }
+        if (!p || !r || !Object.keys(r.marks || {}).some(k => hasMark(r.marks[k]))) { toast(T("That paper has no marks yet."), 1); location.hash = "#parents"; return; }
         const tok = VIEW, sess = psSess(), pub = r.status === "published";
         if (PS.pid !== id) { PS.pid = id; PS.sel = null; }
         const sessList = sessionOptions(); if (sessList.indexOf(sess) < 0) sessList.push(sess);
         const tile = (ic, label, val) => '<div class="ex-ctx-i"><i class="fas fa-' + ic + '"></i><div><small>' + label + "</small>" + val + "</div></div>";
-        ROOT().innerHTML = head("paper-plane", esc(p.title), "Check the details below, choose the students and send.", '<a class="ex-btn ghost" href="#results/' + SSX.esc(id) + '"><i class="fas fa-table-list"></i> Marks sheet</a>', "#parents") + dataBanner() +
-            '<div class="ex-panel"><h3><i class="fas fa-circle-info"></i> Result details <small>filled in from the paper</small><span class="ex-spacer"><span class="ex-chip ' + (pub ? "ok" : "warn") + '">' + (pub ? "Published" : "Draft") + "</span></span></h3><div class=\"ex-ctx\">" +
-            tile("users-rectangle", "Class", "<b>" + esc(p.cls) + "</b>") + tile("layer-group", "Section", "<b>" + esc(p.section || "All sections") + "</b>") + tile("clipboard-list", "Term", "<b>" + esc(p.term) + "</b>") +
-            tile("book", "Subject", "<b>" + esc(p.subj) + "</b>") + tile("star-half-stroke", "Maximum marks", "<b>" + SSX.esc(r.total) + "</b>") +
-            tile("calendar", "Session", '<select id="ps-sess" aria-label="Session">' + opts(sessList.sort(), sess) + "</select>") + '</div></div><div id="ps-body"></div>';
+        ROOT().innerHTML = head("paper-plane", esc(p.title), T("Check the details below, choose the students and send."), '<a class="ex-btn ghost" href="#results/' + SSX.esc(id) + '"><i class="fas fa-table-list"></i> Marks sheet</a>', "#parents") + dataBanner() +
+            '<div class="ex-panel"><h3><i class="fas fa-circle-info"></i> Result details <small>filled in from the paper</small><span class="ex-spacer"><span class="ex-chip ' + (pub ? "ok" : "warn") + '">' + (pub ? T("Published") : T("Draft")) + "</span></span></h3><div class=\"ex-ctx\">" +
+            tile("users-rectangle", T("Class"), "<b>" + esc(p.cls) + "</b>") + tile("layer-group", T("Section"), "<b>" + esc(p.section || T(T("All sections"))) + "</b>") + tile("clipboard-list", T("Term"), "<b>" + esc(p.term) + "</b>") +
+            tile("book", T("Subject"), "<b>" + esc(p.subj) + "</b>") + tile("star-half-stroke", T("Maximum marks"), "<b>" + SSX.esc(r.total) + "</b>") +
+            tile("calendar", T("Session"), '<select id="ps-sess" aria-label="Session">' + opts(sessList.sort(), sess) + "</select>") + '</div></div><div id="ps-body"></div>';
         bindReload();
         $("#ps-sess").addEventListener("change", e => { db.prefs.psess = e.target.value; PS.sel = null; save(); vSendPaper(id); });
         drawSend(p, sess, tok);
@@ -1804,14 +2150,14 @@
             (e.err ? '<div class="ex-alert warn"><i class="fas fa-triangle-exclamation"></i><div><b>Could not check what parents can already see</b><span>' + esc(e.err) + '</span></div><button class="ex-btn sm" id="ps-retry">Retry</button></div>' : "") +
             '<section class="quick-stats-strip">' + stat("icon-students", "user-graduate", loaded ? t.marked : "…", "With marks") + stat("icon-present-students", "circle-check", loaded ? t.sent : "…", "Sent to parents") +
             stat("icon-staff", "hourglass-half", loaded ? t.todo : "…", "Ready to send") + stat("icon-present-staff", "hand", loaded ? t.held : "…", "Held back") + "</section>" +
-            '<div class="ex-panel"><h3><i class="fas fa-user-graduate"></i> Students <small>' + esc(clsLabel(p.cls, p.section)) + " · " + rows.length + "</small></h3>" +
+            '<div class="ex-panel"><h3><i class="fas fa-user-graduate"></i> ' + T("Students") + ' <small>' + esc(clsLabel(p.cls, p.section)) + " · " + rows.length + "</small></h3>" +
             (rows.length ? '<div class="ex-psbar"><div class="ex-pssel">Select: <button type="button" data-sel="ready">Ready to send</button>' + (t.held ? '<button type="button" data-sel="held">Held back</button>' : "") + '<button type="button" data-sel="all">All</button><button type="button" data-sel="none">None</button></div>' +
                 '<div class="ex-psact"><button class="ex-btn" id="ps-send"' + (can && chosen.length ? "" : " disabled") + '><i class="fas fa-paper-plane"></i> Send to ' + chosen.length + " parent" + (chosen.length === 1 ? "" : "s") + "</button>" +
                 '<button class="ex-btn ghost" id="ps-hold"' + (can && chosen.length ? "" : " disabled") + '><i class="fas fa-hand"></i> Hold back</button>' +
                 (t.sent + t.changed ? '<button class="ex-btn ghost" id="ps-wd"' + (can ? "" : " disabled") + '><i class="fas fa-rotate-left"></i> Withdraw sent (' + (SSX.esc(t.sent) + SSX.esc(t.changed)) + ")</button>" : "") + "</div></div>" +
-                '<div class="ex-tablewrap"><table class="ex-table ps"><thead><tr><th class="ps-chk"><input type="checkbox" id="ps-all" aria-label="Select all"' + (can && pk.length ? "" : " disabled") + '></th><th>Roll No</th><th>Student</th><th>Father / Guardian</th><th>Marks</th><th>Grade</th><th>Parent can see</th><th></th></tr></thead><tbody>' +
+                '<div class="ex-tablewrap"><table class="ex-table ps"><thead><tr><th class="ps-chk"><input type="checkbox" id="ps-all" aria-label="' + T("Select all") + '"' + (can && pk.length ? "" : " disabled") + '></th><th>' + T("Roll No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th>' + T("Marks") + '</th><th>' + T("Grade") + '</th><th>' + T("Parent can see") + '</th><th></th></tr></thead><tbody>' +
                 rows.map(x => psRowHtml(x, can, loaded, r.total)).join("") + "</tbody></table></div>"
-                : empty("user-slash", "No students in " + esc(clsLabel(p.cls, p.section)), "Add students in Student Management.")) + "</div>";
+                : empty("user-slash", "No students in " + esc(clsLabel(p.cls, p.section)), T("Add students in Student Management."))) + "</div>";
 
         const rt = $("#ps-retry"); if (rt) rt.addEventListener("click", () => { loadTerm(sess, p.term, true).then(() => { PS.sel = null; drawSend(p, sess, tok); }); });
         const all = $("#ps-all");
@@ -1840,8 +2186,8 @@
         const marks = !x.has ? '<span class="muted">—</span>' : x.absent ? '<span class="ex-chip warn">Absent</span>' : "<b>" + x.m + '</b> <span class="muted">/ ' + total + "</span>";
         const grade = x.pct == null ? "—" : "<b>" + gradeOf(x.pct).grade + '</b> <span class="muted">' + x.pct.toFixed(0) + "%</span>";
         const reg = esc(x.s.reg), btn = (attr, ic, tip, cls) => '<button type="button" class="ex-icon-btn' + (cls ? " " + cls : "") + '" ' + attr + '="' + reg + '" title="' + tip + '" aria-label="' + tip + '"' + (can ? "" : " disabled") + '><i class="fas fa-' + ic + '"></i></button>';
-        const act = !loaded ? "" : x.state === "sent" || x.state === "changed" ? btn("data-wd", "rotate-left", "Withdraw from parent") + btn("data-hold", "hand", "Hold back", "del")
-            : x.state === "held" ? btn("data-rel", "eye", "Release hold (back to Not sent)") : x.state === "none" ? btn("data-hold", "hand", "Hold back", "del") : "";
+        const act = !loaded ? "" : x.state === "sent" || x.state === "changed" ? btn("data-wd", "rotate-left", "Withdraw from parent") + btn("data-hold", "hand", T("Hold back"), "del")
+            : x.state === "held" ? btn("data-rel", "eye", T("Release hold (back to Not sent)")) : x.state === "none" ? btn("data-hold", "hand", T("Hold back"), "del") : "";
         return '<tr class="' + (x.state === "sent" ? "ps-done" : "") + '"><td class="ps-chk">' + cell + "</td><td>" + esc(x.s.roll || "—") + "</td><td><b>" + esc(x.s.name) + "</b><br><small class='muted'>" + esc(x.s.reg) + "</small></td><td>" + esc(x.s.father || "—") + "</td><td>" + marks + "</td><td>" + grade + "</td><td>" + rowChip(x, loaded) + '</td><td class="ex-rowact">' + act + "</td></tr>";
     }
 
@@ -1849,9 +2195,9 @@
     function psAsk(title, body, okLabel, danger, p, sess, tok, run) {
         openModal("<h3>" + title + "</h3><div class='ex-modal-p'>" + body + "</div><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn" + (danger ? " danger" : "") + "' id='ps-ok'>" + okLabel + "</button></div>", s => {
             $("#ps-ok", s).addEventListener("click", async () => {
-                const btn = $("#ps-ok", s); btn.disabled = true; btn.textContent = "Working…"; PS.busy = true;
+                const btn = $("#ps-ok", s); btn.disabled = true; btn.textContent = T("Working…"); PS.busy = true;
                 let msg = "", bad = false;
-                try { msg = await run(s); } catch (err) { msg = err.message || "Something went wrong."; bad = true; }
+                try { msg = await run(s); } catch (err) { msg = err.message || T("Something went wrong."); bad = true; }
                 closeModal(); toast(msg, bad);
                 await loadTerm(sess, p.term, true); PS.busy = false; PS.sel = null;
                 drawSend(p, sess, tok);
@@ -1866,16 +2212,16 @@
         return list.map(x => by[x.s.reg]).filter(Boolean);
     }
     function psConfirmSend(p, sess, tok, list) {
-        if (!list.length) return toast("Choose at least one student.", 1);
+        if (!list.length) return toast(T("Choose at least one student."), 1);
         const heldN = list.filter(x => x.state === "held").length, chgN = list.filter(x => x.state === "changed").length;
-        psAsk("Send result to parents?", psCtx(p, sess) + "<br><br><b>" + plural(list.length, "parent") + "</b> will see <b>" + esc(p.subj) + "</b>. Subjects already sent to them stay as they are." +
+        psAsk(T("Send result to parents?"), psCtx(p, sess) + "<br><br><b>" + plural(list.length, "parent") + "</b> will see <b>" + esc(p.subj) + "</b>. Subjects already sent to them stay as they are." +
             (chgN ? "<br><b>" + chgN + "</b> already had an older mark for this subject — it will be updated." : "") +
             (heldN ? "<br><b>" + plural(heldN, "held-back student") + "</b> included because you selected them; they will see only this subject." : "") +
             '<label class="ex-check"><input type="checkbox" id="ps-notify"' + (db.prefs.pnotify === false ? "" : " checked") + "> Also notify parents who have not seen a result for this term yet</label>",
             '<i class="fas fa-paper-plane"></i> Send', false, p, sess, tok, async s => {
                 const notify = $("#ps-notify", s).checked; db.prefs.pnotify = notify; save();
                 const todo = (await freshRows(p, sess, list)).filter(x => x.has && x.state !== "sent");
-                if (!todo.length) return "These results were already sent.";
+                if (!todo.length) return T("These results were already sent.");
                 const payload = todo.map(x => ({ regNo: x.s.reg, subjects: (x.sv && x.sv.state === "sent" ? (x.sv.subjects || []).filter(y => !sameName(y.name, p.subj)) : []).map(cleanSub).concat([cleanSub(x.sub)]) }));
                 let sent = 0, told = 0;
                 for (let i = 0; i < payload.length; i += 500) { const res = await parentCall("PUT", "/results", { session: sess, term: termKey(p.term), notify, results: payload.slice(i, i + 500) }); sent += res.saved || 0; told += res.notified || 0; }
@@ -1884,20 +2230,20 @@
     }
     function psConfirmHold(p, sess, tok, list) {
         if (!list.length) return;
-        psAsk("Hold back these students?", psCtx(p, sess) + "<br><br><b>" + plural(list.length, "student") + "</b>: parents will <b>not</b> see any " + esc(p.term) + " result for them (a result already sent is hidden again) until you send it again.", "Hold back", true, p, sess, tok, async () => {
+        psAsk(T("Hold back these students?"), psCtx(p, sess) + "<br><br><b>" + plural(list.length, "student") + "</b>: parents will <b>not</b> see any " + esc(p.term) + " result for them (a result already sent is hidden again) until you send it again.", T("Hold back"), true, p, sess, tok, async () => {
             await parentCall("POST", "/results/hold", { session: sess, term: termKey(p.term), regNos: list.map(x => x.s.reg) });
             return "Held back " + plural(list.length, "student") + ".";
         });
     }
     function psConfirmRelease(p, sess, tok, list) {
-        psAsk("Release the hold?", psCtx(p, sess) + "<br><br>The student goes back to <b>Not sent</b>. Nothing becomes visible to the parent until you send it.", "Release", false, p, sess, tok, async () => {
+        psAsk(T("Release the hold?"), psCtx(p, sess) + "<br><br>The student goes back to <b>Not sent</b>. Nothing becomes visible to the parent until you send it.", T("Release"), false, p, sess, tok, async () => {
             await parentCall("POST", "/results/withdraw", { session: sess, term: termKey(p.term), regNos: list.map(x => x.s.reg) });
-            return "Hold released.";
+            return T("Hold released.");
         });
     }
     function psConfirmWithdraw(p, sess, tok, list) {
         if (!list.length) return;
-        psAsk("Withdraw from parents?", psCtx(p, sess) + "<br><br><b>" + esc(p.subj) + "</b> is removed from what <b>" + plural(list.length, "parent") + "</b> can see. Other subjects they already have stay visible; if this was their only subject they go back to <b>Not sent</b>.", "Withdraw", true, p, sess, tok, async () => {
+        psAsk(T("Withdraw from parents?"), psCtx(p, sess) + "<br><br><b>" + esc(p.subj) + "</b> is removed from what <b>" + plural(list.length, "parent") + "</b> can see. Other subjects they already have stay visible; if this was their only subject they go back to <b>Not sent</b>.", T("Withdraw"), true, p, sess, tok, async () => {
             const cur = (await freshRows(p, sess, list)).filter(x => x.sv && x.sv.state === "sent" && (x.sv.subjects || []).some(y => sameName(y.name, p.subj)));
             const keep = [], gone = [];
             cur.forEach(x => { const rest = (x.sv.subjects || []).filter(y => !sameName(y.name, p.subj)).map(cleanSub); (rest.length ? keep : gone).push({ x, rest }); });
@@ -1914,7 +2260,7 @@
     function route() {
         const parts = (location.hash || "#hub").slice(1).split("/");
         VIEW++; freshRoot();
-        if (LIVE.loading) { ROOT().innerHTML = '<div class="ex-panel">' + empty("spinner fa-spin", "Loading classes and students…", "Fetching live data from your school account.") + "</div>"; return; }
+        if (LIVE.loading) { ROOT().innerHTML = '<div class="ex-panel">' + empty("spinner fa-spin", T("Loading classes and students…"), T("Fetching live data from your school account.")) + "</div>"; return; }
         (views[parts[0]] || vHub)(parts[1]); window.scrollTo(0, 0);
     }
     function chrome() {
@@ -1936,7 +2282,7 @@
     chrome(); window.addEventListener("hashchange", route); route();
     Promise.all([
         loadLive().catch(e => { LIVE.loading = false; LIVE.error = "Could not load live data (" + e.message + ")."; }),
-        loadServer().catch(() => { toast("Could not reach the exam server - showing the copy saved on this device.", true); })
+        loadServer().catch(() => { toast(T("Could not reach the exam server - showing the copy saved on this device."), true); })
     ]).then(route);
 
     /* ------------------------------------------------------------
