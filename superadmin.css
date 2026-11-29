@@ -89,7 +89,7 @@ h1, h2, h3, .brand-word { font-family: 'Space Grotesk', 'Inter', sans-serif; }
 .sa-btn-add:hover { background: var(--amber-600); transform: translateY(-1px); }
 
 /* ── STAT PILLS ─────────────────────────────────────────── */
-.sa-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+.sa-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 16px; margin-bottom: 28px; }
 .sa-stat {
   background: var(--white); border: 1px solid var(--border); border-radius: var(--radius-md);
   padding: 18px 20px;

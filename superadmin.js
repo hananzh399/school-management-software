@@ -677,10 +677,6 @@ function deploymentBoxHtml(pfx, s) {
       </div>
 
       <div id="${pfx}OfflineSection" ${off ? "" : "hidden"}>
-        <div class="sa-form-row">
-          ${price("OfflinePrice", "Offline app price (Rs)", s.offlinePrice)}
-          <div id="${pfx}DatabasePriceWrap" ${type === "hybrid" ? "" : "hidden"}>${price("DatabasePrice", "Database price (Rs)", s.databasePrice)}</div>
-        </div>
         <p class="sa-hint" id="${pfx}HybridNote" ${type === "hybrid" ? "" : "hidden"}><i class="fas fa-database"></i> Database support is always included in hybrid schools.</p>
       </div>
 
@@ -693,9 +689,6 @@ function deploymentBoxHtml(pfx, s) {
             ${row("Dual", "fas fa-clone", "Two WhatsApp numbers (dual sending)", dual)}
           </div>
           <p class="sa-hint">Tick to show this school a <b>second WhatsApp number</b> in Settings. Schools with more than 500 active students get it automatically. Each number sends up to 400 messages a day; extra messages wait in the queue.</p>
-        </div>
-        <div class="sa-form-row">
-          <div id="${pfx}WhatsappPriceWrap" ${wa ? "" : "hidden"}>${price("WhatsappPrice", "WhatsApp automation price (Rs)", s.whatsappPrice)}</div>
         </div>
       </div>
 
@@ -713,9 +706,7 @@ function wireDeploymentBox(pfx) {
     const off = type !== "online", onl = type !== "offline";
     $("OfflineSection").hidden = !off;
     $("OnlineSection").hidden = !onl;
-    $("DatabasePriceWrap").hidden = type !== "hybrid";
     $("HybridNote").hidden = type !== "hybrid";
-    $("WhatsappPriceWrap").hidden = !(onl && $("Whatsapp").checked);
     $("DualWrap").hidden = !(onl && $("Whatsapp").checked);
     ["Fy", "Pm"].forEach(k => {
       const pct = $(k + "DiscType").value === "percent";
@@ -760,13 +751,8 @@ function readDeploymentBox(pfx) {
     price: 0,
     firstYearDiscountType: fy.type, firstYearDiscountValue: fy.value,
     permanentDiscountType: pm.type, permanentDiscountValue: pm.value,
-    offlinePrice: offlineApp ? money("OfflinePrice") : 0,
-    databasePrice: databaseSupported ? money("DatabasePrice") : 0,
-    whatsappPrice: whatsappAutomation ? money("WhatsappPrice") : 0,
+    // add-on prices (offline app / database / WhatsApp) are no longer entered here
   };
-  if ([out.price, out.offlinePrice, out.databasePrice, out.whatsappPrice].some(Number.isNaN)) {
-    return { error: "Prices must be valid positive numbers." };
-  }
   return out;
 }
 
@@ -1100,6 +1086,8 @@ function renderStats() {
   const schools = cachedSchools;
   document.getElementById("statTotal").textContent = schools.length;
   document.getElementById("statActive").textContent = schools.filter(s => s.status !== "blocked").length;
+  document.getElementById("statStudents").textContent =
+    schools.reduce((sum, s) => sum + (Number(s.studentCount) || 0), 0).toLocaleString();
   document.getElementById("statBlocked").textContent = schools.filter(s => s.status === "blocked").length;
   const revenue = schools.reduce((sum, s) => {
     if (s.status === "blocked") return sum;
