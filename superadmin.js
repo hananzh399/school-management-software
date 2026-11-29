@@ -525,7 +525,10 @@ function shareOnWhatsApp(text) {
 
 async function shareNative(text, title) {
   if (!text) { saToast("No plans to share yet — create a plan first.", "error"); return; }
-  if (navigator.share) {
+  if (window.SoftSchoolShare && window.SoftSchoolShare.isNative()) {
+    const r = await window.SoftSchoolShare.shareText(text, title || "Soft School Plans");
+    if (r === "copied") saToast("Plans copied to clipboard.", "success");
+  } else if (navigator.share) {
     try { await navigator.share({ title: title || "Soft School Plans", text }); }
     catch (e) { /* user cancelled */ }
   } else {

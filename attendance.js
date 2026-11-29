@@ -1204,7 +1204,11 @@ function initView() {
             });
             const shareData = { title, text };
             try {
-                if (navigator.share) {
+                if (window.SoftSchoolShare && window.SoftSchoolShare.isNative()) {
+                    const r = await window.SoftSchoolShare.shareText(text, title);
+                    if (r === "shared") toast("Shared successfully");
+                    else if (r === "copied") toast("Report copied to clipboard");
+                } else if (navigator.share) {
                     await navigator.share(shareData);
                     toast("Shared successfully");
                 } else if (navigator.clipboard) {
@@ -1905,6 +1909,11 @@ async function _shareReportNode(node, title, text) {
         const blob = await (await fetch(dataUrl)).blob();
         const file = new File([blob], "attendance-report.png", { type: "image/png" });
 
+        if (window.SoftSchoolShare) {
+            const r = await window.SoftSchoolShare.shareBlob(blob, "attendance-report.png", { title, text });
+            if (r === "saved") toast("Image saved to your device");
+            return;
+        }
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title, text });
             return;
@@ -2691,7 +2700,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 text += cells.join(" | ") + "  →  P:" + tail[0] + " A:" + tail[1] + " L:" + tail[2] + "\n";
             });
             try {
-                if (navigator.share) { await navigator.share({ title, text }); toast("Shared"); }
+                if (window.SoftSchoolShare && window.SoftSchoolShare.isNative()) {
+                    const r = await window.SoftSchoolShare.shareText(text, title);
+                    if (r === "shared") toast("Shared");
+                    else if (r === "copied") toast("Report copied to clipboard");
+                }
+                else if (navigator.share) { await navigator.share({ title, text }); toast("Shared"); }
                 else if (navigator.clipboard) { await navigator.clipboard.writeText(text); toast("Report copied to clipboard"); }
                 else { const w = window.open(""); w.document.write("<pre>"+SSX.esc(text)+"</pre>"); }
             } catch(e) {

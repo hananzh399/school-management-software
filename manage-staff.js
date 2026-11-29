@@ -3166,6 +3166,13 @@ async function shareAgreementWhatsApp() {
         const blob = _dataUrlToBlob(agreement.data);
         const file = new File([blob], fileName, { type: blob.type });
 
+        if (window.SoftSchoolShare) {
+            await window.SoftSchoolShare.shareBlob(blob, fileName, {
+                title: `${name || 'Staff'} — Agreement`,
+                text: `Staff agreement for ${name || ''}`
+            });
+            return;
+        }
         if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
             await navigator.share({
                 files: [file],
@@ -3770,6 +3777,13 @@ async function shareCertificateWhatsApp() {
 
     try {
         const file = new File([blob], fileName, { type: 'image/png' });
+        if (window.SoftSchoolShare) {
+            await window.SoftSchoolShare.shareBlob(blob, fileName, {
+                title: `${name} — Experience Certificate`,
+                text: `Experience certificate for ${name}`
+            });
+            return;
+        }
         if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
             await navigator.share({
                 files: [file],

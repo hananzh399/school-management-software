@@ -3527,6 +3527,17 @@ function shareVoucherOnline() {
                 if (!blob) { _showShareToast('Image capture failed.'); return; }
                 const file = new File([blob], fileName, { type: 'image/png' });
 
+                // App / phone / desktop: native share sheet, Web Share or download, whichever exists
+                if (window.SoftSchoolShare) {
+                    const r = await window.SoftSchoolShare.shareBlob(blob, fileName, {
+                        title: 'Fee Voucher',
+                        text: `Fee Voucher — ${student?.fullName || ''}`
+                    });
+                    if (r === 'shared')    _showShareToast('<i class="fas fa-check"></i> Voucher shared!');
+                    else if (r === 'saved') _showShareToast('<i class="fas fa-check"></i> Voucher image downloaded!');
+                    return;
+                }
+
                 // Try native share-with-file
                 if (navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
                     try {

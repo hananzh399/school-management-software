@@ -933,6 +933,7 @@
   async function cardShare() {
     try {
       const blob = await blobOf(await snap("card-front")), file = new File([blob], "teacher-card-" + (staff.staffId || "id") + ".png", { type: "image/png" });
+      if (window.SoftSchoolShare) { await window.SoftSchoolShare.shareBlob(blob, file.name, { title: "Teacher ID card", text: (staff.name || "Teacher") + " — " + schoolName }); return; }
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: "Teacher ID card", text: (staff.name || "Teacher") + " — " + schoolName }); return; }
       if (navigator.share) { await navigator.share({ title: "Teacher ID card", text: (staff.name || "Teacher") + " · ID " + (staff.staffId || "") + " · " + schoolName }); return; }
       cardDownload(); toast("Sharing isn't supported here — image saved instead.");
