@@ -37,13 +37,9 @@
         <p>Add, manage, and control access for every school using Soft School. All plans are annual (1 year).</p>
       </div>
       <div class="sa-header-actions">
-        <button class="sa-btn-secondary" id="btnSharePlansTop"><i class="fab fa-whatsapp"></i> Share Plans</button>
-        <button class="sa-btn-secondary" id="btnPrintPlansTop"><i class="fas fa-print"></i> Print Plans</button>
-        <button class="sa-btn-secondary" id="btnOpenCreatePlan"><i class="fas fa-layer-group"></i> Create Plan</button>
-        <button class="sa-btn-secondary" id="btnOpenManagePlans"><i class="fas fa-pen-to-square"></i> Manage Plans</button>
+        <button class="sa-btn-secondary" id="btnPlanManagement"><i class="fas fa-layer-group"></i> Plan Management</button>
         <button class="sa-btn-secondary" id="btnOpenEventImage"><i class="fas fa-image"></i> Event Image</button>
-        <button class="sa-btn-secondary" id="btnOpenAppVersion"><i class="fab fa-android"></i> Android App Version</button>
-        <button class="sa-btn-secondary" id="btnOpenWinVersion"><i class="fab fa-windows"></i> Windows App Version</button>
+        <button class="sa-btn-secondary" id="btnAppVersionHub"><i class="fas fa-mobile-screen-button"></i> App Version</button>
         <button class="sa-btn-secondary" id="btnOpenFeedback"><i class="fas fa-comments"></i> Feedback</button>
         <button class="sa-btn-add" id="btnOpenAddSchool"><i class="fas fa-plus"></i> Add School</button>
       </div>
@@ -456,6 +452,67 @@
 </div>
 
 <div class="sa-toast-wrap" id="saToastWrap"></div>
+
+
+<!-- ══════════════ PLAN MANAGEMENT HUB ══════════════ -->
+<div class="sa-modal-overlay" id="planHubOverlay">
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="planHubTitle">
+    <div class="sa-modal-head">
+      <h2 id="planHubTitle"><i class="fas fa-layer-group"></i> Plan Management</h2>
+      <button type="button" class="sa-modal-close" data-hub-close aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body">
+      <p class="sa-hub-sub">Choose what you would like to do with your plans.</p>
+      <div class="sa-hub-list">
+        <button type="button" class="sa-hub-item" id="btnOpenCreatePlan">
+          <span class="sa-hub-ico hub-teal"><i class="fas fa-layer-group"></i></span>
+          <span class="sa-hub-txt"><strong>Create Plan</strong><small>Set up a new annual plan</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+        <button type="button" class="sa-hub-item" id="btnOpenManagePlans">
+          <span class="sa-hub-ico hub-amber"><i class="fas fa-pen-to-square"></i></span>
+          <span class="sa-hub-txt"><strong>Manage Plans</strong><small>View, edit or delete existing plans</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+        <button type="button" class="sa-hub-item" id="btnSharePlansTop">
+          <span class="sa-hub-ico hub-green"><i class="fab fa-whatsapp"></i></span>
+          <span class="sa-hub-txt"><strong>Share Plans</strong><small>Send all plans via WhatsApp</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+        <button type="button" class="sa-hub-item" id="btnPrintPlansTop">
+          <span class="sa-hub-ico hub-slate"><i class="fas fa-print"></i></span>
+          <span class="sa-hub-txt"><strong>Print Plans</strong><small>Print a clean copy of all plans</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ APP VERSION HUB ══════════════ -->
+<div class="sa-modal-overlay" id="appHubOverlay">
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="appHubTitle">
+    <div class="sa-modal-head">
+      <h2 id="appHubTitle"><i class="fas fa-mobile-screen-button"></i> App Version</h2>
+      <button type="button" class="sa-modal-close" data-hub-close aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body">
+      <p class="sa-hub-sub">Choose which app's version and forced-update settings to manage.</p>
+      <div class="sa-hub-list">
+        <button type="button" class="sa-hub-item" id="btnOpenAppVersion">
+          <span class="sa-hub-ico hub-green"><i class="fab fa-android"></i></span>
+          <span class="sa-hub-txt"><strong>Android App Version</strong><small>Latest version &amp; forced update for phones</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+        <button type="button" class="sa-hub-item" id="btnOpenWinVersion">
+          <span class="sa-hub-ico hub-blue"><i class="fab fa-windows"></i></span>
+          <span class="sa-hub-txt"><strong>Windows App Version</strong><small>Latest version, installer link &amp; forced update</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script src="superadmin.js"></script>
 </body>

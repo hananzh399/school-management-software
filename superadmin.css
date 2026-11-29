@@ -554,3 +554,35 @@ table.sa-table { width: 100%; border-collapse: collapse; }
 .sa-badge-offline i { font-size: 0.62rem; margin-right: 2px; }
 .sa-deploy-box { margin-top: 18px; }
 .sa-deploy-box [hidden] { display: none !important; }
+
+
+/* ── PLAN / APP VERSION HUB ─────────────────────────────── */
+.sa-hub-modal { max-width: 440px; }
+.sa-hub-modal .sa-modal-head h2 { display: flex; align-items: center; gap: 10px; }
+.sa-hub-modal .sa-modal-head h2 i { color: var(--teal-600); }
+.sa-hub-sub { color: var(--ink-soft); font-size: 0.9rem; margin: 0 0 18px; }
+.sa-hub-list { display: flex; flex-direction: column; gap: 12px; }
+.sa-hub-item {
+  display: flex; align-items: center; gap: 16px; width: 100%; text-align: left;
+  background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-sm, 12px);
+  padding: 14px 16px; cursor: pointer; font-family: inherit; color: var(--ink);
+  transition: border-color .15s, box-shadow .15s, transform .15s, background .15s;
+}
+.sa-hub-item:hover, .sa-hub-item:focus-visible {
+  border-color: var(--teal-500); background: var(--teal-100); transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(19,87,80,0.12); outline: none;
+}
+.sa-hub-ico {
+  flex: 0 0 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 1.25rem;
+}
+.hub-teal  { background: var(--teal-100); color: var(--teal-700); }
+.hub-amber { background: var(--amber-100); color: var(--amber-600); }
+.hub-green { background: #DDF3E8; color: var(--green-600); }
+.hub-blue  { background: #DEEBFA; color: #2A6BC4; }
+.hub-slate { background: #E8ECEB; color: var(--ink-soft); }
+.sa-hub-txt { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sa-hub-txt strong { font-size: 0.98rem; font-weight: 700; }
+.sa-hub-txt small { font-size: 0.8rem; color: var(--ink-soft); }
+.sa-hub-arrow { color: var(--ink-faint); font-size: 0.8rem; transition: transform .15s, color .15s; }
+.sa-hub-item:hover .sa-hub-arrow { transform: translateX(3px); color: var(--teal-600); }

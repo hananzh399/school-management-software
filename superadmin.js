@@ -2106,6 +2106,27 @@ async function initSuperAdminApp() {
   startExpiryWatcher();
 }
 
+/* ══════════════ PLAN MANAGEMENT & APP VERSION HUBS ══════════════
+   Each header button opens a centered menu. The original buttons (same ids and handlers)
+   now live inside the menu; clicking one closes the menu and runs its normal action. */
+(function setupHubs() {
+  function wire(openBtnId, overlayId) {
+    const btn = document.getElementById(openBtnId);
+    const overlay = document.getElementById(overlayId);
+    if (!btn || !overlay) return;
+    const open = () => overlay.classList.add("open");
+    const close = () => overlay.classList.remove("open");
+    btn.addEventListener("click", open);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay || e.target.closest("[data-hub-close]")) { close(); return; }
+      if (e.target.closest(".sa-hub-item")) setTimeout(close, 0); // let the item's own handler run first
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  }
+  wire("btnPlanManagement", "planHubOverlay");
+  wire("btnAppVersionHub", "appHubOverlay");
+})();
+
 if (getAdminToken()) {
   initSuperAdminApp();
 } else {
