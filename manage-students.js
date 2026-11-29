@@ -3646,7 +3646,7 @@ if (certUploadInput) {
         <span class="toolbar-hint"><i class="fas fa-circle-info"></i> Review the form below, then print or share it.</span>
         <button class="tb-btn tb-print" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
         <button class="tb-btn tb-share" id="admShareBtn" onclick="shareAdmissionForm()"><i class="fab fa-whatsapp"></i> Share on WhatsApp</button>
-        <button class="tb-btn tb-close" onclick="(function(){try{window.close();}catch(e){}setTimeout(function(){try{if(history.length>1){history.back();}else{location.href='${encodeURI(location.href).replace(/'/g, '%27')}';}}catch(e){}},250);})()"><i class="fas fa-times"></i> Close</button>
+        <button class="tb-btn tb-close" onclick="(function(){try{window.close();}catch(e){}setTimeout(function(){try{location.replace('${encodeURI(location.href.split("#")[0]).replace(/'/g, '%27')}#profile=${encodeURIComponent(studentData.regNo || studentData.id || "")}');}catch(e){}},250);})()"><i class="fas fa-times"></i> Close</button>
     </div>
     <div class="page-frame" id="admPageFrame">
     <div class="page">
@@ -4024,7 +4024,7 @@ if (certUploadInput) {
         <span class="toolbar-hint"><i class="fas fa-circle-info"></i> Review the record below, then print or share it.</span>
         <button class="tb-btn tb-print" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
         <button class="tb-btn tb-share" id="recShareBtn" onclick="shareStudentRecordImage()"><i class="fab fa-whatsapp"></i> Share on WhatsApp</button>
-        <button class="tb-btn tb-close" onclick="(function(){try{window.close();}catch(e){}setTimeout(function(){try{if(history.length>1){history.back();}else{location.href='${encodeURI(location.href).replace(/'/g, '%27')}';}}catch(e){}},250);})()"><i class="fas fa-times"></i> Close</button>
+        <button class="tb-btn tb-close" onclick="(function(){try{window.close();}catch(e){}setTimeout(function(){try{location.replace('${encodeURI(location.href.split("#")[0]).replace(/'/g, '%27')}#profile=${encodeURIComponent(studentData.regNo || studentData.id || "")}');}catch(e){}},250);})()"><i class="fas fa-times"></i> Close</button>
     </div>
     <div class="page-frame" id="recPageFrame">
     <div class="page">
@@ -4357,7 +4357,7 @@ if (certUploadInput) {
         <span class="toolbar-hint"><i class="fas fa-circle-info"></i> Review the list below, then print or share it.</span>
         <button class="tb-btn tb-share" onclick="shareStudentList()"><i class="fab fa-whatsapp"></i> Share</button>
         <button class="tb-btn tb-print" onclick="window.print()"><i class="fas fa-print"></i> Print</button>
-        <button class="tb-btn tb-close" onclick="(function(){try{window.close();}catch(e){}setTimeout(function(){try{if(history.length>1){history.back();}else{location.href='${encodeURI(location.href).replace(/'/g, '%27')}';}}catch(e){}},250);})()"><i class="fas fa-times"></i> Close</button>
+        <button class="tb-btn tb-close" onclick="(function(){try{window.close();}catch(e){}setTimeout(function(){try{location.replace('${encodeURI(location.href).replace(/'/g, '%27')}');}catch(e){}},250);})()"><i class="fas fa-times"></i> Close</button>
     </div>
     <div class="sl-page">
         <header class="sl-header">
@@ -8350,6 +8350,20 @@ ${pagesHtml}
     applyFeatureLocks();
     renderPlanLimitBanners();
     renderSubscriptionExpiryBadge();
+
+    // ── AFTER A PRINT PAGE: open that student's details again (link ends with #profile=<regNo>) ──
+    (function openProfileFromHash() {
+        const m = /^#profile=(.+)$/.exec(location.hash || '');
+        if (!m) return;
+        const regNo = decodeURIComponent(m[1]);
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+        let tries = 0;
+        (function wait() {
+            const found = getDatabase().some(x => (x.regNo || x.id) === regNo);
+            if (found && typeof window.viewFullProfile === 'function') { window.viewFullProfile(regNo); return; }
+            if (++tries < 60) setTimeout(wait, 250);          // the student list is still loading
+        })();
+    })();
 
 }); // End DOMContentLoaded
 
