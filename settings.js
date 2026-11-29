@@ -155,11 +155,29 @@ const apiSaveLanguage = (lang) =>
  * so the portal keeps working on a server where the new endpoint has not been
  * deployed yet (the frontend and the backend are released separately).
  */
+/** Did the row that came back actually carry the language we just sent?
+ *
+ *  A server whose settings table has no `language` column answers 200 to the
+ *  save and then quietly drops the value - nothing fails, but nothing is
+ *  stored either, and the portal reverts to English on the next device. The
+ *  only way to know is to look at what the server echoed back.
+ *
+ *  true  = the row confirms it
+ *  false = the row clearly disagrees
+ *  null  = nothing to judge (no body, or not JSON) - so do not cry wolf
+ */
+function _confirmsLanguage(row, lang) {
+  if (!row || typeof row !== 'object') return null;
+  if (!('language' in row)) return false;          // the column is not there at all
+  if (row.language == null || row.language === '') return false;
+  return String(row.language).toLowerCase() === lang;
+}
+
 async function _persistLanguage(lang) {
   try {
     const saved = await apiSaveLanguage(lang);
     if (saved && typeof saved === 'object') _serverSettings = saved;
-    return true;
+    return _confirmsLanguage(saved, lang);
   } catch (err) {
     const notDeployed = /\((404|405)\)/.test(String(err && err.message));
     if (!notDeployed) throw err;
@@ -173,7 +191,7 @@ async function _persistLanguage(lang) {
     delete payload.teacherPasswordHash;   // never echo a hash back to the server
     const saved = await apiSaveAll(payload);
     if (saved && typeof saved === 'object') _serverSettings = saved;
-    return true;
+    return _confirmsLanguage(saved, lang);
   }
 }
 
@@ -231,8 +249,16 @@ async function changePortalLanguage(lang) {
   const mode  = window.SoftSchoolMode && window.SoftSchoolMode.get ? window.SoftSchoolMode.get() : 'online';
 
   try {
-    await _persistLanguage(next);
-    showToast(I.t(mode === 'hybrid' ? 'set.langSavedLocal' : 'set.langSaved', { lang: label }), 'success');
+    const stored = await _persistLanguage(next);
+    if (stored === false) {
+      // The request succeeded but the value did not stick. Saying "saved" here
+      // would be a lie the admin only finds out about on another device.
+      console.warn('[Settings] The server accepted the language but did not store it. ' +
+                   'The school_settings table most likely has no `language` column yet.');
+      showToast(I.t('set.langNotStored'), 'warning');
+    } else {
+      showToast(I.t(mode === 'hybrid' ? 'set.langSavedLocal' : 'set.langSaved', { lang: label }), 'success');
+    }
   } catch (err) {
     console.error('[Settings] Could not save the language:', err);
     // The choice is still live on this device (localStorage), so don't undo it.

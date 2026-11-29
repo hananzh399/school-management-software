@@ -1652,6 +1652,8 @@
       'ex.NeedAttention': 'Need Attention',
       'ex.StudentsHeading': 'Students',
 
+      'set.langNotStored': 'The language changed on this device, but the server did not store it. The portal will go back to English on another device until the server is updated.',
+
       // ───────── ADD NEW ENGLISH KEYS ABOVE THIS LINE ─────────
       'zz.marker.en': ''
     },
@@ -3263,6 +3265,8 @@
       'ex.ClassAverage': 'جماعت کی اوسط',
       'ex.NeedAttention': 'توجہ درکار',
       'ex.StudentsHeading': 'طلباء',
+
+      'set.langNotStored': 'زبان اس ڈیوائس پر بدل گئی، مگر سرور نے اسے محفوظ نہیں کیا۔ جب تک سرور تازہ نہیں ہوتا، دوسری ڈیوائس پر پورٹل انگریزی میں ہی رہے گا۔',
 
       // ───────── ADD NEW URDU KEYS ABOVE THIS LINE ─────────
       'zz.marker.ur': ''
