@@ -824,7 +824,14 @@ const ADMISSION_ALL_KEYS = ADMISSION_FIELD_GROUPS.flatMap(g => g.fields.map(f =>
 const ADMISSION_OVERRIDES_KEY = 'eduflow-admission-field-overrides'; // { key: {label,type,config} } for built-in fields
 const ADMISSION_CUSTOM_KEY    = 'eduflow-admission-custom-fields';   // [ {key,label,category,type,required,config} ]
 const ADMISSION_DELETED_KEY   = 'eduflow-admission-deleted-fields';  // [ built-in keys that were deleted ]
+const ADMISSION_CATS_KEY      = 'eduflow-admission-custom-categories'; // [ {id:'cat_x', title} ] sections made by the admin
+const ADMISSION_FEEMODES_KEY  = 'eduflow-admission-fee-modes';      // { standardFee:'auto'|'manual', netPayable:'auto'|'manual' }
+const ADMISSION_FEE_FIELDS    = [
+  { key: 'standardFee', label: 'Standard Tuition Fee', autoHint: 'Filled in from the class fee in Settings → Classes' },
+  { key: 'netPayable',  label: 'Net Payable',          autoHint: 'Calculated from the fees and discounts' },
+];
 const ADMISSION_MAX_CUSTOM    = 50;
+const ADMISSION_MAX_CATS      = 15;
 
 const ADMISSION_CATEGORIES = ADMISSION_FIELD_GROUPS
   .map(g => ({ id: g.title, title: g.title, icon: g.icon }))
@@ -912,6 +919,14 @@ const ADMISSION_DEFAULT_TYPES = {
   phone1: 'phone', phone2: 'phone', permanentAddress: 'text', mailingAddress: 'text',
 };
 
+/** Built-in sections + the ones the admin created. Built-in ids are their titles; custom ids are 'cat_…'. */
+function getAdmissionCategories() {
+  const base = ADMISSION_CATEGORIES.slice(0, -1);              // everything but 'Other'
+  const mine = loadAdmissionCategories().map(c => ({ id: c.id, title: c.title, icon: 'fa-layer-group', custom: true }));
+  return base.concat(mine, ADMISSION_CATEGORIES.slice(-1));    // 'Other' stays last
+}
+window.getAdmissionCategories = getAdmissionCategories;
+
 function _admEsc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, c => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -920,7 +935,8 @@ function _admTypeInfo(value) {
   return ADMISSION_FIELD_TYPES.find(t => t.value === value) || ADMISSION_FIELD_TYPES[0];
 }
 function _admCategoryInfo(id) {
-  return ADMISSION_CATEGORIES.find(c => c.id === id) || ADMISSION_CATEGORIES[ADMISSION_CATEGORIES.length - 1];
+  const all = getAdmissionCategories();
+  return all.find(c => c.id === id) || all[all.length - 1];
 }
 function _admFieldDef(key) {
   for (const g of ADMISSION_FIELD_GROUPS) {
@@ -958,6 +974,8 @@ function _admBuildBlob() {
     overrides: loadAdmissionOverrides(),
     custom:    loadAdmissionCustomFields(),
     deleted:   loadAdmissionDeleted(),
+    categories: loadAdmissionCategories(),
+    feeModes:  (() => { const m = loadAdmissionFeeModes(), o = {}; ADMISSION_FEE_FIELDS.forEach(f => { if (m[f.key] === 'manual') o[f.key] = 'manual'; }); return o; })(),
   });
 }
 
@@ -971,6 +989,10 @@ function _admMirrorFromServer(raw) {
     const ov = cfg.overrides && typeof cfg.overrides === 'object' && !Array.isArray(cfg.overrides) ? cfg.overrides : {};
     const cu = Array.isArray(cfg.custom) ? cfg.custom : [];
     const de = Array.isArray(cfg.deleted) ? cfg.deleted : [];
+    const fm = cfg.feeModes && typeof cfg.feeModes === 'object' && !Array.isArray(cfg.feeModes) ? cfg.feeModes : {};
+    _admWrite(ADMISSION_FEEMODES_KEY, fm, !Object.keys(fm).length);
+    const ca = Array.isArray(cfg.categories) ? cfg.categories : [];
+    _admWrite(ADMISSION_CATS_KEY,      ca, !ca.length);   // before the fields, which are checked against it
     _admWrite(ADMISSION_OVERRIDES_KEY, ov, !Object.keys(ov).length);
     _admWrite(ADMISSION_CUSTOM_KEY,    cu, !cu.length);
     _admWrite(ADMISSION_DELETED_KEY,   de, !de.length);
@@ -984,7 +1006,7 @@ function _admInitFromServer() {
   if (!_serverSettings) return;               // server unreachable: keep working from the local cache
   const raw = _serverSettings.admissionFieldConfig;
   if (raw && String(raw).trim()) { _admMirrorFromServer(raw); return; }
-  const hasLocal = loadAdmissionCustomFields().length || loadAdmissionDeleted().length
+  const hasLocal = loadAdmissionCustomFields().length || loadAdmissionCategories().length || Object.keys(_admRead(ADMISSION_FEEMODES_KEY, {})).length || loadAdmissionDeleted().length
                 || Object.keys(loadAdmissionOverrides()).length;
   if (hasLocal) _admScheduleSync();
 }
@@ -1033,6 +1055,63 @@ function saveAdmissionOverrides(map) {
   return _admWrite(ADMISSION_OVERRIDES_KEY, map, !Object.keys(map).length);
 }
 
+// — fee fields: calculated automatically, or editable by the user —
+function loadAdmissionFeeModes() {
+  const raw = _admRead(ADMISSION_FEEMODES_KEY, {});
+  const out = {};
+  ADMISSION_FEE_FIELDS.forEach(f => { out[f.key] = raw && raw[f.key] === 'manual' ? 'manual' : 'auto'; });
+  return out;
+}
+function saveAdmissionFeeModes(modes) {
+  const slim = {};
+  ADMISSION_FEE_FIELDS.forEach(f => { if (modes[f.key] === 'manual') slim[f.key] = 'manual'; });   // 'auto' is the default
+  return _admWrite(ADMISSION_FEEMODES_KEY, slim, !Object.keys(slim).length);
+}
+window.getAdmissionFeeModes = loadAdmissionFeeModes;
+
+// — custom categories (sections) —
+function loadAdmissionCategories() {
+  const raw = _admRead(ADMISSION_CATS_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set(ADMISSION_CATEGORIES.map(c => c.title.toLowerCase()));
+  const out = [];
+  raw.forEach(c => {
+    if (!c || typeof c !== 'object') return;
+    const id = String(c.id || '');
+    const title = String(c.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!/^cat_[a-z0-9_]{1,40}$/.test(id) || !title || seen.has(title.toLowerCase())) return;
+    seen.add(title.toLowerCase());
+    out.push({ id, title });
+  });
+  return out.slice(0, ADMISSION_MAX_CATS);
+}
+function saveAdmissionCategories(list) {
+  return _admWrite(ADMISSION_CATS_KEY, list, !list.length);
+}
+function _admNewCategoryId(title) {
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'section';
+  const used = new Set(loadAdmissionCategories().map(c => c.id));
+  let id = 'cat_' + slug, i = 0;
+  while (used.has(id)) { i++; id = 'cat_' + slug + '_' + i; }
+  return id;
+}
+/** Create (or rename, when id is given) a section. Returns '' on success, otherwise the error text. */
+function saveAdmissionCategory(title, id) {
+  title = String(title || '').replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+  if (!title) return 'Category name cannot be empty.';
+  if (title.length > 40) return 'Category name is too long (max 40).';
+  const list = loadAdmissionCategories();
+  if (getAdmissionCategories().some(c => c.id !== id && c.title.toLowerCase() === title.toLowerCase())) {
+    return '"' + title + '" already exists.';
+  }
+  if (id) { const c = list.find(x => x.id === id); if (c) c.title = title; }
+  else {
+    if (list.length >= ADMISSION_MAX_CATS) return 'Category limit reached (' + ADMISSION_MAX_CATS + ').';
+    list.push({ id: _admNewCategoryId(title), title });
+  }
+  return saveAdmissionCategories(list) ? '' : 'Could not save in this browser (storage blocked).';
+}
+
 // — custom fields —
 function loadAdmissionCustomFields() {
   const raw = _admRead(ADMISSION_CUSTOM_KEY, []);
@@ -1048,7 +1127,7 @@ function loadAdmissionCustomFields() {
     const type = ADMISSION_FIELD_TYPES.some(t => t.value === f.type) ? f.type : 'string';
     out.push({
       key, label,
-      category: ADMISSION_CATEGORIES.some(c => c.id === f.category) ? f.category : 'Other',
+      category: getAdmissionCategories().some(c => c.id === f.category) ? f.category : 'Other',
       type,
       required: f.required === true,
       config: _admCleanConfig(type, f.config),
@@ -1127,6 +1206,14 @@ function _ensureAdmissionToolbar(deletedCount) {
     add.addEventListener('click', () => openAdmissionFieldEditor(null));
     bulk.insertBefore(add, bulk.firstChild);
   }
+  if (!document.getElementById('adm-addcat-btn')) {
+    const ac = document.createElement('button');
+    ac.type = 'button'; ac.id = 'adm-addcat-btn'; ac.className = 'adm-bulk-btn';
+    ac.innerHTML = '<i class="fas fa-layer-group"></i> <span>Add Category</span>';
+    ac.addEventListener('click', () => openAdmissionCategoryEditor(null));
+    const addBtn = document.getElementById('adm-add-btn');
+    bulk.insertBefore(ac, addBtn ? addBtn.nextSibling : bulk.firstChild);
+  }
   let rs = document.getElementById('adm-restore-btn');
   if (!rs) {
     rs = document.createElement('button');
@@ -1143,9 +1230,50 @@ function _ensureAdmissionToolbar(deletedCount) {
   rs.querySelector('span').textContent = 'Restore deleted (' + deletedCount + ')';
 }
 
+/** The "Fee fields" card above the field list: each fee is either calculated for the user or typed by the user. */
+function _ensureAdmissionFeeModes(host) {
+  let box = document.getElementById('adm-fee-modes');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'adm-fee-modes';
+    box.className = 'adm-fee-modes';
+    host.parentNode.insertBefore(box, host);
+  }
+  const modes = loadAdmissionFeeModes();
+  box.innerHTML = '<div class="adm-group-title"><i class="fas fa-calculator"></i> Fee fields on the admission form</div>' +
+    ADMISSION_FEE_FIELDS.map(f => `
+      <div class="adm-row">
+        <div class="adm-row-text">
+          <div class="adm-row-label">${_admEsc(f.label)}</div>
+          <div class="adm-row-note" data-hint="${_admEsc(f.key)}"></div>
+        </div>
+        <select class="adm-edit-input adm-fee-mode" data-fee="${_admEsc(f.key)}" aria-label="${_admEsc(f.label)}">
+          <option value="auto">Automatic (calculated)</option>
+          <option value="manual">Editable (user can change)</option>
+        </select>
+      </div>`).join('');
+  box.querySelectorAll('.adm-fee-mode').forEach(sel => {
+    const f = ADMISSION_FEE_FIELDS.find(x => x.key === sel.dataset.fee);
+    const hint = () => {
+      box.querySelector('[data-hint="' + f.key + '"]').textContent = sel.value === 'manual'
+        ? 'The value is still suggested automatically, but whoever fills the form can overwrite it.'
+        : f.autoHint + '. It cannot be edited on the form.';
+    };
+    sel.value = modes[f.key];
+    hint();
+    sel.addEventListener('change', () => {
+      const m = loadAdmissionFeeModes();
+      m[f.key] = sel.value;
+      hint();
+      if (saveAdmissionFeeModes(m) && typeof showToast === 'function') showToast(f.label + ': ' + (sel.value === 'manual' ? 'editable' : 'automatic') + '.', 'success');
+    });
+  });
+}
+
 function renderAdmissionFields() {
   const host = document.getElementById('admission-fields-list');
   if (!host) return;
+  _ensureAdmissionFeeModes(host);
   // Keep unsaved toggle changes of built-in fields when we only re-render after an edit.
   const live = {};
   host.querySelectorAll('.adm-toggle').forEach(cb => { live[cb.dataset.key] = cb.checked; });
@@ -1180,13 +1308,18 @@ function renderAdmissionFields() {
       </div>`;
   };
 
-  host.innerHTML = ADMISSION_CATEGORIES.map(cat => {
+  host.innerHTML = getAdmissionCategories().map(cat => {
     const rows = cfg.filter(f => f.category === cat.id);
-    if (!rows.length) return '';
+    if (!rows.length && !cat.custom) return '';
+    const tools = cat.custom ? `
+        <span class="adm-cat-tools">
+          <button type="button" class="adm-edit-btn" data-act="cat-edit" data-cat="${_admEsc(cat.id)}" title="Rename category"><i class="fas fa-pen"></i></button>
+          <button type="button" class="adm-edit-btn adm-del-btn" data-act="cat-del" data-cat="${_admEsc(cat.id)}" title="Delete category"><i class="fas fa-trash"></i></button>
+        </span>` : '';
     return `
     <div class="adm-group">
-      <div class="adm-group-title"><i class="fas ${cat.icon}"></i> ${_admEsc(cat.title)}</div>
-      ${rows.map(rowHtml).join('')}
+      <div class="adm-group-title"><i class="fas ${cat.icon}"></i> ${_admEsc(cat.title)}${cat.custom ? ' <span class="adm-edited adm-custom">custom</span>' : ''}${tools}</div>
+      ${rows.length ? rows.map(rowHtml).join('') : '<div class="adm-empty adm-empty-cat">No fields yet. Use “Add Field” and pick this category.</div>'}
     </div>`;
   }).join('') || '<div class="adm-empty">No fields. Use “Add Field”, or “Restore deleted” to bring the original fields back.</div>';
 
@@ -1195,7 +1328,9 @@ function renderAdmissionFields() {
     if (cb.dataset.key.indexOf('custom_') === 0) persistAdmissionCustomRequired();
   }));
   host.querySelectorAll('.adm-edit-btn').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.act === 'del') deleteAdmissionField(b.dataset.key);
+    if (b.dataset.act === 'cat-edit') openAdmissionCategoryEditor(b.dataset.cat);
+    else if (b.dataset.act === 'cat-del') deleteAdmissionCategory(b.dataset.cat);
+    else if (b.dataset.act === 'del') deleteAdmissionField(b.dataset.key);
     else openAdmissionFieldEditor(b.dataset.key);
   }));
   refreshAdmissionRowStates();
@@ -1220,6 +1355,74 @@ async function deleteAdmissionField(key) {
   }
   renderAdmissionFields();
   if (typeof showToast === 'function') showToast('Field deleted.', 'success');
+}
+
+// ── Category dialog ───────────────────────────────────────────────────
+function openAdmissionCategoryEditor(id) {
+  const cur = id ? loadAdmissionCategories().find(c => c.id === id) : null;
+  let ov = document.getElementById('adm-cat-modal');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.className = 'modal-overlay';
+    ov.id = 'adm-cat-modal';
+    ov.innerHTML = `
+      <div class="modal-box adm-edit-box" role="dialog" aria-modal="true" aria-labelledby="adm-cat-title">
+        <h3 id="adm-cat-title"></h3>
+        <p class="adm-edit-sub">A category becomes its own section on the New Admission form and on the student profile.</p>
+        <label class="adm-edit-lbl" for="adm-cat-name">Category name</label>
+        <input type="text" id="adm-cat-name" class="adm-edit-input" maxlength="40" autocomplete="off" placeholder="e.g. Transport, Medical, Fees">
+        <div class="adm-edit-err" id="adm-cat-err"></div>
+        <div class="modal-actions adm-edit-actions">
+          <button type="button" class="btn-cancel" id="adm-cat-cancel">Cancel</button>
+          <button type="button" class="btn-save" id="adm-cat-apply"><span></span></button>
+        </div>
+      </div>`;
+    document.body.appendChild(ov);
+    const close = () => ov.classList.remove('active');
+    ov.addEventListener('click', e => { if (e.target === ov) close(); });
+    document.getElementById('adm-cat-cancel').addEventListener('click', close);
+    document.addEventListener('keydown', e => {
+      if (!ov.classList.contains('active')) return;
+      if (e.key === 'Escape') close();
+      if (e.key === 'Enter' && e.target.id === 'adm-cat-name') { e.preventDefault(); document.getElementById('adm-cat-apply').click(); }
+    });
+  }
+  const nameEl = document.getElementById('adm-cat-name');
+  const errEl  = document.getElementById('adm-cat-err');
+  document.getElementById('adm-cat-title').textContent = cur ? 'Rename Category' : 'Add Category';
+  nameEl.value = cur ? cur.title : '';
+  errEl.textContent = '';
+  const apply = document.getElementById('adm-cat-apply');
+  const apply2 = apply.cloneNode(true); apply.replaceWith(apply2);
+  apply2.querySelector('span').textContent = cur ? 'Save' : 'Add Category';
+  apply2.addEventListener('click', () => {
+    const err = saveAdmissionCategory(nameEl.value, cur ? cur.id : null);
+    if (err) { errEl.textContent = err; return; }
+    ov.classList.remove('active');
+    renderAdmissionFields();
+    if (typeof showToast === 'function') showToast(cur ? 'Category renamed.' : 'Category added.', 'success');
+  });
+  ov.classList.add('active');
+  setTimeout(() => { nameEl.focus(); nameEl.select(); }, 30);
+}
+
+async function deleteAdmissionCategory(id) {
+  const cat = loadAdmissionCategories().find(c => c.id === id);
+  if (!cat) return;
+  const fields = loadAdmissionCustomFields().filter(f => f.category === id);
+  const ok = await showConfirmDialog(
+    fields.length
+      ? 'Delete the category "' + cat.title + '"? Its ' + fields.length + ' field(s) will move to "Other".'
+      : 'Delete the empty category "' + cat.title + '"?',
+    { title: 'Delete Category', confirmLabel: 'Delete' }
+  );
+  if (!ok) return;
+  const list = loadAdmissionCustomFields();
+  list.forEach(f => { if (f.category === id) f.category = 'Other'; });
+  saveAdmissionCustomFields(list);
+  saveAdmissionCategories(loadAdmissionCategories().filter(c => c.id !== id));
+  renderAdmissionFields();
+  if (typeof showToast === 'function') showToast('Category deleted.', 'success');
 }
 
 // ── Add / Edit dialog ─────────────────────────────────────────────────
@@ -1383,6 +1586,7 @@ function openAdmissionFieldEditor(key) {
   document.getElementById('adm-edit-cat-wrap').style.display = isCustom ? '' : 'none';
   document.getElementById('adm-edit-req-wrap').style.display = isCustom ? '' : 'none';
   labelEl.value = isAdd ? '' : c.label;
+  catEl.innerHTML = getAdmissionCategories().map(x => `<option value="${_admEsc(x.id)}">${_admEsc(x.title)}</option>`).join('');
   catEl.value   = isAdd ? 'Personal Information' : c.category;
   typeEl.value  = isAdd ? 'string' : c.type;
   reqEl.value   = (!isAdd && c.required) ? 'mandatory' : 'optional';
