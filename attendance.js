@@ -599,12 +599,31 @@ function initTableViewAttendanceButton() {
 }
 
  
+// Leave the Attendance page and return to the page the user came from.
+// Uses the referrer when it is another page of this app; otherwise (opened
+// directly, refreshed, or came from the login screen) falls back to the Dashboard.
+function goToPreviousPage() {
+    let dest = "main.html";
+    try {
+        if (document.referrer) {
+            const u = new URL(document.referrer);
+            const file = (u.pathname.split("/").pop() || "").toLowerCase();
+            const sameSite = u.origin === location.origin || location.protocol === "file:";
+            const blocked = !file || file === "index.html" || file === "attendance.html";
+            if (sameSite && !blocked) dest = u.href;
+        }
+    } catch (e) { /* keep the Dashboard fallback */ }
+    location.href = dest;
+}
+
 function initBackButtons() {
     $$(".back-btn").forEach(btn => {
         btn.addEventListener("click", () => {
             const target = btn.getAttribute("data-back");
+            // Top-level Attendance screen: Back leaves this page.
+            if (target === "page") { goToPreviousPage(); return; }
             hideAllStages();
-            if (target === "mode") show("#stage-mode");
+            if (target === "mode" || target === "submode") show("#stage-mode");
             else if (target === "classes") show("#stage-classes");
             else if (target === "view-classes") { renderClasses(); show("#stage-classes"); }
             else if (target === "table") {
@@ -614,6 +633,7 @@ function initBackButtons() {
             else if (target === "monthly") { show("#stage-monthly"); }
             else if (target === "staff") { initStaffAttendance(); renderStaff(); show("#stage-staff"); }
             else if (target === "staff-monthly") { show("#stage-staff-monthly"); }
+            else show("#stage-mode"); // unknown target: never leave a blank screen
         });
     });
 }

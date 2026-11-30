@@ -146,7 +146,10 @@
 
         <!-- STAGE 1: Pick mode -->
         <section id="stage-mode" class="stage">
-            <h2 class="section-heading" data-i18n="att.markAttendance">Mark Attendance</h2>
+            <div class="stage-header">
+                <button class="back-btn" type="button" data-back="page"><i class="fas fa-arrow-left"></i> <span data-i18n="att.back">Back</span></button>
+                <h2 class="stage-title" data-i18n="att.markAttendance">Mark Attendance</h2>
+            </div>
             <div class="choice-grid">
                 <button class="choice-card icon-emerald" data-mode="student">
                     <div class="card-glow"></div>
@@ -800,7 +803,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
-    <script src="attendance.js?v=20261026"></script>
+    <script src="attendance.js?v=20261130"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
 <script src="mobile-ui.js?v=2"></script>
