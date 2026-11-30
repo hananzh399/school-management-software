@@ -7,6 +7,10 @@
  *   @capacitor/filesystem when they exist, then the Web Share API (mobile browsers), then a plain download
  *   (desktop), and as the very last resort shows the image full screen so it can be long-pressed and saved.
  *
+ * WHATSAPP: in the Android app, images go straight to WhatsApp (no chooser, no saving) when the small native
+ *   plugin SoftSchoolWhatsApp is installed (see android-plugin/README). Without it the Android share sheet is
+ *   used, where WhatsApp is one tap away. Pass {whatsapp:false} to always use the normal share sheet.
+ *
  * API  (window.SoftSchoolShare)
  *   shareBlob(blob, filename, {title, text})  -> 'shared' | 'cancelled' | 'saved' | 'shown'
  *   shareText(text, title)                    -> 'shared' | 'cancelled' | 'copied' | 'unsupported'
@@ -70,33 +74,65 @@
       });
     }
 
-    /* ---------- last resort: show the image so it can be long-pressed ---------- */
-    function showFullScreen(blob, filename) {
-      try {
-        var url = win.URL.createObjectURL(blob);
-        var d = win.document;
-        var box = d.createElement('div');
-        box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;font-family:sans-serif;color:#fff;text-align:center';
-        var isImg = /^image\//.test(blob.type || '');
-        var media = isImg ? d.createElement('img') : d.createElement('a');
-        if (isImg) { media.src = url; media.alt = filename; media.style.cssText = 'max-width:100%;max-height:70vh;background:#fff;border-radius:6px'; }
-        else { media.href = url; media.textContent = filename; media.download = filename; media.style.color = '#7fdcff'; }
-        var msg = d.createElement('p');
-        msg.style.cssText = 'margin:14px 8px;font-size:14px;line-height:1.5';
-        msg.textContent = isImg
-          ? 'Press and hold the image, then choose Share or Download.'
-          : 'Tap the link to open the file.';
-        var note = d.createElement('p');
-        note.style.cssText = 'margin:0 8px 14px;font-size:12px;opacity:.7';
-        note.textContent = 'Tip: update the SoftSchool app to share directly to WhatsApp.';
-        var close = d.createElement('button');
-        close.textContent = 'Close';
-        close.style.cssText = 'padding:10px 28px;border:0;border-radius:8px;background:#fff;color:#000;font-size:15px';
-        close.onclick = function () { box.remove(); win.setTimeout(function () { win.URL.revokeObjectURL(url); }, 1000); };
-        box.appendChild(media); box.appendChild(msg); box.appendChild(note); box.appendChild(close);
-        d.body.appendChild(box);
-        return true;
-      } catch (e) { return false; }
+    /* ---------- overlay: preview + buttons (used when the browser needs a fresh tap, or cannot share) ---------- */
+    function btn(d, label, primary) {
+      var b = d.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = 'padding:12px 22px;border:0;border-radius:10px;font-size:15px;font-weight:600;margin:4px;cursor:pointer;' +
+        (primary ? 'background:#25D366;color:#06330f' : 'background:#fff;color:#000');
+      return b;
+    }
+    // Returns a promise: 'shared' | 'cancelled' | 'saved' | 'shown'
+    function showPanel(blob, filename, opts, canTapShare) {
+      return new Promise(function (resolve) {
+        try {
+          var url = win.URL.createObjectURL(blob);
+          var d = win.document;
+          var box = d.createElement('div');
+          box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px;font-family:sans-serif;color:#fff;text-align:center;overflow:auto';
+          var isImg = /^image\//.test(blob.type || '');
+          var media;
+          if (isImg) { media = d.createElement('img'); media.src = url; media.alt = filename; media.style.cssText = 'max-width:100%;max-height:60vh;background:#fff;border-radius:6px'; }
+          else { media = d.createElement('a'); media.href = url; media.textContent = filename; media.style.color = '#7fdcff'; }
+          var msg = d.createElement('p');
+          msg.style.cssText = 'margin:12px 8px;font-size:14px;line-height:1.5';
+          msg.textContent = canTapShare
+            ? 'Image is ready. Tap the green button to send it (choose WhatsApp).'
+            : (isImg ? 'Press and hold the image, then choose Share or Download.' : 'Tap the link to open the file.');
+          var row = d.createElement('div');
+          var done = false;
+          function finish(r) { if (done) return; done = true; box.remove(); win.setTimeout(function () { win.URL.revokeObjectURL(url); }, 1000); resolve(r); }
+
+          if (canTapShare) {
+            var go = btn(d, 'Send / Share', true);
+            go.onclick = function () {
+              // runs directly inside this tap, so the browser allows the share sheet
+              try {
+                var file = new win.File([blob], filename, { type: blob.type || 'application/octet-stream' });
+                win.navigator.share({ files: [file], title: opts.title || '', text: opts.text || '' })
+                  .then(function () { finish('shared'); })
+                  .catch(function (e) { if (isCancel(e)) finish('cancelled'); else { msg.textContent = 'Sharing was blocked. Use Save image, then send it from your gallery.'; } });
+              } catch (e) { msg.textContent = 'Sharing is not available here. Use Save image.'; }
+            };
+            row.appendChild(go);
+          }
+          var save = btn(d, 'Save image', false);
+          save.onclick = function () { try { browserDownload(blob, filename); } catch (e) { /* ignore */ } finish('saved'); };
+          var close = btn(d, 'Close', false);
+          close.onclick = function () { finish(canTapShare ? 'cancelled' : 'shown'); };
+          if (!isNative()) row.appendChild(save);
+          row.appendChild(close);
+          box.appendChild(media); box.appendChild(msg); box.appendChild(row);
+          if (isNative()) {
+            var note = d.createElement('p');
+            note.style.cssText = 'margin:6px 8px;font-size:12px;opacity:.7';
+            note.textContent = 'Tip: update the SoftSchool app to share directly to WhatsApp.';
+            box.appendChild(note);
+          }
+          d.body.appendChild(box);
+        } catch (e) { resolve('unsupported'); }
+      });
     }
 
     /* ---------- desktop / normal browsers: plain download ---------- */
@@ -115,41 +151,69 @@
       opts = opts || {};
       filename = safeName(filename);
       var title = opts.title || '', text = opts.text || '';
+      var wantWhatsApp = opts.whatsapp !== false && /^image\//.test(blob.type || '');
 
-      // 1) Native share sheet (Android / iOS app)
-      var Share = plugin('Share'), FS = plugin('Filesystem');
-      if (isNative() && Share && FS) {
+      // 1) Native app: straight to WhatsApp if the plugin is there, otherwise the Android share sheet
+      var Share = plugin('Share'), FS = plugin('Filesystem'), WA = wantWhatsApp ? plugin('SoftSchoolWhatsApp') : null;
+      if (isNative() && FS && (Share || WA)) {
+        var written = null;
         try {
           var data = await toBase64(blob);
-          var written = await FS.writeFile({ path: Date.now() + '-' + filename, data: data, directory: 'CACHE' });
-          await Share.share({ title: title, text: text, files: [written.uri], dialogTitle: opts.dialogTitle || 'Share' });
-          return 'shared';
-        } catch (e) {
-          if (isCancel(e)) return 'cancelled';
-          try { win.console.warn('native share failed, using fallback', e); } catch (x) { /* ignore */ }
+          written = await FS.writeFile({ path: Date.now() + '-' + filename, data: data, directory: 'CACHE' });
+        } catch (e) { try { win.console.warn('could not prepare file for sharing', e); } catch (x) { /* ignore */ } }
+        if (written) {
+          if (WA) {
+            try {
+              await WA.shareImage({ uri: written.uri, text: text, mime: blob.type || 'image/png', phone: opts.phone || '' });
+              return 'shared';
+            } catch (e) {
+              if (isCancel(e)) return 'cancelled';
+              // plugin missing in this build, or WhatsApp not installed: use the normal share sheet instead
+            }
+          }
+          if (Share) {
+            try {
+              await Share.share({ title: title, text: text, files: [written.uri], dialogTitle: opts.dialogTitle || 'Share' });
+              return 'shared';
+            } catch (e) {
+              if (isCancel(e)) return 'cancelled';
+              try { win.console.warn('native share failed, using fallback', e); } catch (x) { /* ignore */ }
+            }
+          }
         }
       }
 
       // 2) Web Share API with files (Chrome/Safari on phones)
+      var nav = win.navigator, file = null, canWebShare = false;
       try {
-        var nav = win.navigator;
         if (nav.canShare && nav.share) {
-          var file = new win.File([blob], filename, { type: blob.type || 'application/octet-stream' });
-          if (nav.canShare({ files: [file] })) {
-            await nav.share({ files: [file], title: title, text: text });
-            return 'shared';
-          }
+          file = new win.File([blob], filename, { type: blob.type || 'application/octet-stream' });
+          canWebShare = !!nav.canShare({ files: [file] });
         }
-      } catch (e) {
-        if (isCancel(e)) return 'cancelled';
+      } catch (e) { canWebShare = false; }
+      if (canWebShare) {
+        try {
+          await nav.share({ files: [file], title: title, text: text });
+          return 'shared';
+        } catch (e) {
+          if (isCancel(e)) return 'cancelled';
+          // NotAllowedError = the picture took longer to make than the browser lets a tap last (about 5 s).
+          // Do NOT fall through to saving: ask for one fresh tap, which the browser accepts.
+          if (e && e.name === 'NotAllowedError') return showPanel(blob, filename, opts, true);
+        }
       }
 
       // 3) Inside the app but plugins missing (old APK): a WebView cannot download, so show the file
-      if (isNative()) return showFullScreen(blob, filename) ? 'shown' : 'unsupported';
+      if (isNative()) return showPanel(blob, filename, opts, false);
 
-      // 4) Browser: save the file
+      // 4) Phone browser that cannot share files (e.g. page not on https): show it, do not silently save
+      var touch = false;
+      try { touch = (nav.maxTouchPoints || 0) > 0 && win.matchMedia('(max-width: 900px)').matches; } catch (e) { /* ignore */ }
+      if (touch) return showPanel(blob, filename, opts, false);
+
+      // 5) Desktop browser: save the file
       try { browserDownload(blob, filename); return 'saved'; } catch (e) { /* fall through */ }
-      return showFullScreen(blob, filename) ? 'shown' : 'unsupported';
+      return showPanel(blob, filename, opts, false);
     }
 
     /* ---------- public: share text ---------- */
@@ -184,7 +248,7 @@
               try {
                 var blob = await (await win.fetch(a.href)).blob();
                 var name = a.getAttribute('download') || 'file';
-                var r = await shareBlob(blob, name, { title: name, dialogTitle: 'Save or share' });
+                var r = await shareBlob(blob, name, { title: name, dialogTitle: 'Save or share', whatsapp: false });   // downloads keep the full chooser (Save to Files, Drive ...)
                 if (r === 'unsupported') nativeClick.call(a);
               } catch (e) { nativeClick.call(a); }
             })();
