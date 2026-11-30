@@ -6713,3 +6713,9 @@ select option {
     margin-left: 0;
     margin-bottom: 14px;
 }
+
+/* Admission form fields edited in Settings -> Admission Management */
+.adm-field-hidden { display: none !important; }
+.adm-custom-group select,
+.adm-custom-group textarea { width: 100%; }
+.adm-custom-group textarea { resize: vertical; min-height: 64px; }

@@ -1408,3 +1408,12 @@ select option { background: var(--bg-secondary); color: var(--text-primary); }
 .adm-del-btn:hover { background: var(--red-light); border-color: var(--red); color: var(--red); }
 .adm-custom { color: var(--purple); background: var(--purple-light); }
 .adm-empty { padding: 28px 8px; text-align: center; font-size: 13px; color: var(--text-muted); }
+
+/* ── ADMISSION: TYPE-SPECIFIC INPUTS (dropdown options, limits…) ── */
+.adm-edit-box { max-height: 90vh; overflow-y: auto; }
+.adm-edit-extra { margin: 0; }
+textarea.adm-edit-textarea { resize: vertical; min-height: 110px; line-height: 1.5; font-family: 'Inter', sans-serif; }
+.adm-edit-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.adm-edit-hint { font-size: 12px; color: var(--text-muted); margin-top: 6px; display: flex; gap: 6px; align-items: flex-start; }
+.adm-edit-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13.5px; font-weight: 500; color: var(--text-main); cursor: pointer; }
+.adm-edit-check input { width: 16px; height: 16px; accent-color: var(--accent); }

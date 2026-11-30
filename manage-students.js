@@ -347,6 +347,13 @@ function getAdmissionOptionalSet() {
 }
 
 function isAdmissionFieldRequired(key) {
+    // Custom fields carry their own mandatory switch; a built-in field the school
+    // deleted in Settings is never required (it is hidden from the form).
+    if (String(key).indexOf('custom_') === 0) {
+        const f = getAdmissionFieldSettings().custom.find(x => x.key === key);
+        return !!(f && f.required);
+    }
+    if (getAdmissionFieldSettings().deleted.has(key)) return false;
     return !getAdmissionOptionalSet().has(key);
 }
 
@@ -354,10 +361,13 @@ function isAdmissionFieldRequired(key) {
 function applyAdmissionRequiredConfig() {
     const form = document.getElementById('student-admission-form');
     if (!form) return;
+    // Settings -> Admission Management: renamed / retyped / deleted built-in fields and
+    // custom fields. Done first so the required flags below land on the final elements.
+    applyAdmissionFieldEdits(form);
     const optional = getAdmissionOptionalSet();
 
     ADMISSION_TOGGLEABLE_FIELDS.forEach(key => {
-        const req = !optional.has(key);
+        const req = isAdmissionFieldRequired(key);
         const els = form.querySelectorAll('[name="' + key + '"]');
         if (!els.length) return;
         const group = els[0].closest('.form-input-group');
@@ -378,6 +388,376 @@ function applyAdmissionRequiredConfig() {
     // while Class is, otherwise a blank class would block saving.
     const fee = document.getElementById('fee-standard');
     if (fee) fee.required = !optional.has('studentClass');
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   ADMISSION FORM — FIELD EDITS FROM SETTINGS (Settings -> Admission Management)
+   Settings stores one JSON text in settings.admissionFieldConfig:
+     { overrides: { <builtInKey>: { label, type, config } },
+       custom:    [ { key:'custom_x', label, category, type, required, config } ],
+       deleted:   [ <builtInKey>, ... ] }
+   config: dropdown -> { options:[..] }, string/text -> { maxLength },
+           number/decimal -> { min, max }, date -> { noFuture }.
+   What this page does with it:
+     • built-in field renamed        -> its label text changes
+     • built-in field deleted        -> hidden (kept in the data; never required)
+     • Gender / Guardian Relation set to "Dropdown" -> their options are replaced
+     • Student / Guardian name retyped -> input swapped / limited to that type
+       (the other built-ins keep their special behaviour: only their name changes)
+     • custom fields                 -> added to the matching section of the form;
+       values are saved in student.customFields (JSON text in Student.customFields)
+   ───────────────────────────────────────────────────────────────────────── */
+const ADM_FIELD_TYPES = ['string', 'char', 'text', 'number', 'decimal', 'boolean', 'date', 'email', 'phone', 'dropdown'];
+const ADM_NEVER_DELETE = ['studentClass'];   // class drives roll number, fee and rosters
+const ADM_CAT_ICON = {
+    'Academic & System': 'fa-university', 'Personal Information': 'fa-user',
+    'Guardian Information': 'fa-users', 'Contact & Documentation': 'fa-phone-alt',
+    'Fees & Payments': 'fa-file-invoice-dollar'
+};
+const ADM_CATEGORIES = Object.keys(ADM_CAT_ICON).concat(['Other']);
+
+/** Same rules as settings.js _admCleanConfig(): keep only what belongs to the type. */
+function _admsCleanConfig(type, cfg) {
+    cfg = cfg && typeof cfg === 'object' ? cfg : {};
+    const out = {};
+    const num = v => { if (v === '' || v == null) return null; const n = Number(v); return isFinite(n) ? n : null; };
+    if (type === 'dropdown') {
+        const seen = new Set(), opts = [];
+        (Array.isArray(cfg.options) ? cfg.options : []).forEach(o => {
+            const s = String(o == null ? '' : o).replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            if (s && !seen.has(s.toLowerCase())) { seen.add(s.toLowerCase()); opts.push(s); }
+        });
+        out.options = opts.slice(0, 50);
+    } else if (type === 'string' || type === 'text') {
+        const n = num(cfg.maxLength);
+        if (n != null && n >= 1) out.maxLength = Math.min(Math.floor(n), 5000);
+    } else if (type === 'number' || type === 'decimal') {
+        let mn = num(cfg.min), mx = num(cfg.max);
+        if (type === 'number') { if (mn != null) mn = Math.trunc(mn); if (mx != null) mx = Math.trunc(mx); }
+        if (mn != null) out.min = mn;
+        if (mx != null) out.max = mx;
+    } else if (type === 'date') {
+        if (cfg.noFuture === true) out.noFuture = true;
+    }
+    return out;
+}
+
+/** The school's field edits, parsed and sanitised: { overrides, deleted:Set, custom:[] }. */
+function getAdmissionFieldSettings() {
+    let cfg = null;
+    const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+    if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+    cfg = cfg && typeof cfg === 'object' ? cfg : {};
+
+    const overrides = {};
+    if (cfg.overrides && typeof cfg.overrides === 'object' && !Array.isArray(cfg.overrides)) {
+        Object.keys(cfg.overrides).forEach(k => {
+            const o = cfg.overrides[k];
+            if (!ADMISSION_TOGGLEABLE_FIELDS.includes(k) || !o || typeof o !== 'object') return;
+            const type = ADM_FIELD_TYPES.includes(o.type) ? o.type : '';
+            overrides[k] = {
+                label: typeof o.label === 'string' ? o.label.trim().slice(0, 60) : '',
+                type,
+                config: _admsCleanConfig(type || 'string', o.config)
+            };
+        });
+    }
+    const deleted = new Set((Array.isArray(cfg.deleted) ? cfg.deleted : [])
+        .filter(k => ADMISSION_TOGGLEABLE_FIELDS.includes(k) && !ADM_NEVER_DELETE.includes(k)));
+
+    const custom = [], seen = new Set();
+    (Array.isArray(cfg.custom) ? cfg.custom : []).forEach(f => {
+        if (!f || typeof f !== 'object') return;
+        const key = String(f.key || ''), label = String(f.label || '').trim().slice(0, 60);
+        if (!/^custom_[a-z0-9_]{1,50}$/.test(key) || seen.has(key) || !label) return;
+        seen.add(key);
+        const type = ADM_FIELD_TYPES.includes(f.type) ? f.type : 'string';
+        custom.push({
+            key, label, type,
+            category: ADM_CATEGORIES.includes(f.category) ? f.category : 'Other',
+            required: f.required === true,
+            config: _admsCleanConfig(type, f.config)
+        });
+    });
+    return { overrides, deleted, custom: custom.slice(0, 50) };
+}
+
+/** Label for a built-in field: the school's renamed label, else `fallback` (already translated/escaped). */
+function admFieldLabel(key, fallback) {
+    const o = getAdmissionFieldSettings().overrides[key];
+    return (o && o.label) ? SSX.esc(o.label) : fallback;
+}
+/** Profile view: drop the row of a built-in field the school deleted. */
+function admWrapProfile(key, html) {
+    return getAdmissionFieldSettings().deleted.has(key) ? '' : html;
+}
+
+function _admParseCustom(v) {
+    if (v && typeof v === 'object') return v;
+    if (typeof v === 'string' && v.trim()) { try { const o = JSON.parse(v); return o && typeof o === 'object' ? o : {}; } catch (e) { /* fall through */ } }
+    return {};
+}
+function _admToday() {
+    return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+/** Put the HTML attributes of `type` + config on an <input>. */
+function _admApplyTypeAttrs(el, type, cfg) {
+    cfg = cfg || {};
+    ['maxlength', 'min', 'max', 'step'].forEach(a => el.removeAttribute(a));
+    switch (type) {
+        case 'number':
+            el.type = 'number'; el.step = '1';
+            if (cfg.min != null) el.min = cfg.min;
+            if (cfg.max != null) el.max = cfg.max;
+            break;
+        case 'decimal':
+            el.type = 'number'; el.step = 'any';
+            if (cfg.min != null) el.min = cfg.min;
+            if (cfg.max != null) el.max = cfg.max;
+            break;
+        case 'date':
+            el.type = 'date';
+            if (cfg.noFuture) el.max = _admToday();
+            break;
+        case 'email': el.type = 'email'; el.maxLength = 120; break;
+        case 'phone': el.type = 'tel'; el.maxLength = 20; if (!el.placeholder) el.placeholder = '03XX-XXXXXXX'; break;
+        case 'char':  el.type = 'text'; el.maxLength = 1; break;
+        default:
+            el.type = 'text';
+            el.maxLength = cfg.maxLength || 200;
+    }
+}
+
+/** A form control for `f` = { key, type, config, required }. */
+function _admMakeControl(f) {
+    const type = f.type, cfg = f.config || {};
+    let el;
+    if (type === 'dropdown' || type === 'boolean') {
+        el = document.createElement('select');
+        el.appendChild(new Option('Select…', ''));
+        (type === 'boolean' ? ['Yes', 'No'] : (cfg.options || [])).forEach(o => el.appendChild(new Option(o, o)));
+    } else if (type === 'text') {
+        el = document.createElement('textarea');
+        el.rows = 2; el.maxLength = cfg.maxLength || 1000;
+    } else {
+        el = document.createElement('input');
+        _admApplyTypeAttrs(el, type, cfg);
+    }
+    el.name = f.key;
+    el.required = !!f.required;
+    return el;
+}
+
+function _admBuildCustomGroup(f) {
+    const g = document.createElement('div');
+    g.className = 'form-input-group adm-custom-group' + (f.type === 'text' ? ' full-span' : '');
+    g.setAttribute('data-adm-custom', f.key);
+    const lab = document.createElement('label');
+    lab.appendChild(document.createTextNode(f.label + ' '));
+    const star = document.createElement('span');
+    star.className = 'req-star'; star.textContent = '*';
+    if (!f.required) star.style.display = 'none';
+    lab.appendChild(star);
+    g.appendChild(lab);
+    g.appendChild(_admMakeControl(f));
+    return g;
+}
+
+/** The grid of the form section a category belongs to ('Other' gets its own section). */
+function _admGridForCategory(form, category) {
+    const icon = ADM_CAT_ICON[category];
+    if (icon) {
+        const lbl = Array.from(form.querySelectorAll('.form-section-label')).find(l => l.querySelector('i.' + icon));
+        const grid = lbl && lbl.nextElementSibling;
+        if (grid && grid.classList.contains('form-input-grid')) return grid;
+    }
+    let sec = form.querySelector('[data-adm-other]');
+    if (!sec) {
+        sec = document.createElement('div');
+        sec.setAttribute('data-adm-other', '');
+        sec.innerHTML = '<div class="form-section-label"><i class="fas fa-ellipsis"></i> <span>Additional Information</span></div><div class="form-input-grid"></div>';
+        const footer = form.querySelector('.modal-sticky-footer');
+        if (footer && footer.parentNode) footer.parentNode.insertBefore(sec, footer); else form.appendChild(sec);
+    }
+    return sec.querySelector('.form-input-grid');
+}
+
+/** Rename a built-in field's label; empty text restores the original (and its translation). */
+function _admSetLabel(group, text) {
+    const lab = group.querySelector('label');
+    if (!lab) return;
+    let target = lab.querySelector(':scope > span[data-i18n]');
+    if (!target && lab.hasAttribute('data-i18n')) target = lab;
+    if (!target && lab.dataset.admOrigText !== undefined) target = lab;
+    if (!target) return;
+    if (target.dataset.admOrigText === undefined) {
+        target.dataset.admOrigText = target.textContent;
+        target.dataset.admOrigI18n = target.getAttribute('data-i18n') || '';
+    }
+    if (text) {
+        target.textContent = text;
+        target.removeAttribute('data-i18n');          // stop the language switcher overwriting it
+    } else {
+        target.textContent = target.dataset.admOrigText;
+        if (target.dataset.admOrigI18n) target.setAttribute('data-i18n', target.dataset.admOrigI18n);
+    }
+}
+
+const _admOrigEls = new Map();
+let _admAppliedSig = null;
+
+/** Apply every Settings edit to the admission form. Cheap to call: it only rebuilds when the config changed. */
+function applyAdmissionFieldEdits(form) {
+    const sig = String((SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig) || '');
+    if (sig === _admAppliedSig) return;
+    _admAppliedSig = sig;
+    const S = getAdmissionFieldSettings();
+
+    // Keep what the user already typed into custom fields while the form is open.
+    const typed = {};
+    form.querySelectorAll('[data-adm-custom] [name]').forEach(el => { typed[el.name] = el.value; });
+    form.querySelectorAll('[data-adm-custom], [data-adm-other]').forEach(n => n.remove());
+
+    ADMISSION_TOGGLEABLE_FIELDS.forEach(key => {
+        const o = S.overrides[key] || {};
+        let el = form.querySelector('[name="' + key + '"]');
+        if (!el) return;
+        const group = el.closest('.form-input-group');
+        if (!group) return;
+
+        group.classList.toggle('adm-field-hidden', S.deleted.has(key));
+        _admSetLabel(group, o.label || '');
+
+        if (key === 'gender' || key === 'guardianRole') {
+            // Existing <select>: only its options change (the node stays, so page listeners keep working).
+            if (!_admOrigEls.has(key)) _admOrigEls.set(key, el.cloneNode(true));
+            const src = _admOrigEls.get(key);
+            const keep = el.value;
+            const opts = (o.type === 'dropdown' && o.config && o.config.options && o.config.options.length) ? o.config.options : null;
+            el.innerHTML = '';
+            if (opts) {
+                const ph = src.firstElementChild ? src.firstElementChild.cloneNode(true) : new Option('Select…', '');
+                el.appendChild(ph);
+                opts.forEach(v => el.appendChild(new Option(v, v)));
+            } else {
+                Array.from(src.children).forEach(c => el.appendChild(c.cloneNode(true)));
+            }
+            el.value = keep;
+            if (el.value !== keep) el.value = '';
+        } else if (key === 'fullName' || key === 'guardianName') {
+            if (!_admOrigEls.has(key)) _admOrigEls.set(key, el.cloneNode(true));
+            const type = o.type || 'string';
+            const needs = (o.type && o.type !== 'string') || Object.keys(o.config || {}).length > 0;
+            if (el.dataset.admMod || needs) {
+                const keep = el.value;
+                let fresh;
+                if (needs && (type === 'dropdown' || type === 'boolean')) {
+                    fresh = _admMakeControl({ key, type, config: o.config, required: false });
+                } else {
+                    fresh = _admOrigEls.get(key).cloneNode(true);
+                    if (needs) _admApplyTypeAttrs(fresh, type, o.config || {});
+                }
+                if (needs) fresh.dataset.admMod = '1'; else delete fresh.dataset.admMod;
+                el.replaceWith(fresh);
+                try { fresh.value = keep; } catch (e) { /* ignore */ }
+            }
+        }
+        // Every other built-in keeps its special behaviour (CNIC masks, phone rules, date logic…):
+        // only its name, mandatory switch and deletion apply.
+    });
+
+    ADM_CATEGORIES.forEach(cat => {
+        const fields = S.custom.filter(f => f.category === cat);
+        if (!fields.length) return;
+        const grid = _admGridForCategory(form, cat);
+        const anchor = grid.querySelector('#bform-upload-group');
+        fields.forEach(f => {
+            const g = _admBuildCustomGroup(f);
+            if (anchor) grid.insertBefore(g, anchor); else grid.appendChild(g);
+        });
+    });
+    Object.keys(typed).forEach(name => {
+        const el = form.querySelector('[name="' + name + '"]');
+        if (el && typed[name] !== '') el.value = typed[name];
+    });
+}
+
+/** Edit mode: fill the custom inputs from the stored student. */
+function populateAdmissionCustomValues(student) {
+    const form = document.getElementById('student-admission-form');
+    if (!form) return;
+    const vals = _admParseCustom(student && student.customFields);
+    getAdmissionFieldSettings().custom.forEach(f => {
+        const el = form.querySelector('[name="' + f.key + '"]');
+        if (!el) return;
+        el.value = vals[f.key] != null ? vals[f.key] : '';
+        if (el.tagName === 'SELECT' && el.value !== String(vals[f.key] == null ? '' : vals[f.key])) el.value = '';
+    });
+}
+
+/** Message for one custom value that breaks its field's rules, or '' when fine. */
+function _admValidateCustomValue(f, v) {
+    const cfg = f.config || {};
+    if (v === '') return f.required ? f.label + ' is required.' : '';
+    switch (f.type) {
+        case 'number':
+            if (!/^-?\d+$/.test(v)) return f.label + ' must be a whole number.';
+        // falls through
+        case 'decimal': {
+            const n = Number(v);
+            if (!isFinite(n)) return f.label + ' must be a number.';
+            if (cfg.min != null && n < cfg.min) return f.label + ' must be at least ' + cfg.min + '.';
+            if (cfg.max != null && n > cfg.max) return f.label + ' must be at most ' + cfg.max + '.';
+            return '';
+        }
+        case 'date':
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return f.label + ' must be a valid date.';
+            if (cfg.noFuture && v > _admToday()) return f.label + ' cannot be a future date.';
+            return '';
+        case 'email':
+            return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? '' : f.label + ' must be a valid email address.';
+        case 'phone':
+            return /^[0-9+\-\s()]{7,20}$/.test(v) ? '' : f.label + ' must be a valid phone number.';
+        case 'boolean':
+            return (v === 'Yes' || v === 'No') ? '' : f.label + ' must be Yes or No.';
+        case 'dropdown':
+            return (cfg.options || []).includes(v) ? '' : f.label + ': choose one of the listed options.';
+        default: {
+            const max = cfg.maxLength || (f.type === 'char' ? 1 : f.type === 'text' ? 1000 : 200);
+            return v.length > max ? f.label + ' is too long (max ' + max + ' characters).' : '';
+        }
+    }
+}
+
+/**
+ * On submit: validate the custom inputs, take them out of `studentData` and store them as
+ * studentData.customFields (merged over what the student already has, so values of fields
+ * that were since deleted in Settings are not lost). Returns { ok, error }.
+ */
+function collectAdmissionCustomValues(studentData, existing) {
+    const out = Object.assign({}, _admParseCustom(existing && existing.customFields));
+    for (const f of getAdmissionFieldSettings().custom) {
+        let v = studentData[f.key];
+        delete studentData[f.key];
+        v = v == null ? '' : String(v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+        const err = _admValidateCustomValue(f, v);
+        if (err) return { ok: false, error: err };
+        if (v === '') delete out[f.key]; else out[f.key] = v;
+    }
+    Object.keys(studentData).forEach(k => { if (k.indexOf('custom_') === 0) delete studentData[k]; });
+    studentData.customFields = out;
+    return { ok: true };
+}
+
+/** "Additional Information" block of the student profile (custom fields only). */
+function admCustomProfileHtml(s) {
+    const fields = getAdmissionFieldSettings().custom;
+    if (!fields.length) return '';
+    const vals = _admParseCustom(s && s.customFields);
+    const rows = fields.map(f => '<div class="detail-item"><label>' + SSX.esc(f.label) + '</label><span>' +
+        SSX.esc(vals[f.key] != null && vals[f.key] !== '' ? vals[f.key] : '—') + '</span></div>').join('');
+    return '<div class="profile-section-title">Additional Information</div><div class="profile-details-grid">' + rows + '</div>';
 }
 
 /** Read class configs: server cache first, then built-in defaults (no localStorage). */
@@ -2323,7 +2703,10 @@ if (certUploadInput) {
         // server-side (Student.java) so the Archive Center's "graduated"
         // roster survives a reload/resync instead of only living as long as
         // the tab stayed open.
-        'graduatedDate', 'graduatedYear', 'graduatedClass', 'graduatedSection'
+        'graduatedDate', 'graduatedYear', 'graduatedClass', 'graduatedSection',
+        // Values of the custom admission fields (Settings -> Admission Management).
+        // An object in memory, JSON text on the wire (Student.customFields).
+        'customFields'
     ];
 
     /**
@@ -2340,6 +2723,10 @@ if (certUploadInput) {
             } catch (e) {
                 student.hasSiblings = [];
             }
+        }
+        // customFields: JSON text from the server -> object (an empty value stays empty).
+        if (student && typeof student.customFields === 'string') {
+            student.customFields = _admParseCustom(student.customFields);
         }
         return student;
     }
@@ -2383,6 +2770,12 @@ if (certUploadInput) {
         // on the way out.
         if (Array.isArray(payload.hasSiblings)) {
             payload.hasSiblings = JSON.stringify(payload.hasSiblings);
+        }
+        // Same for the custom admission field values (object in memory, JSON text on the wire).
+        if (payload.customFields && typeof payload.customFields === 'object') {
+            payload.customFields = JSON.stringify(payload.customFields);
+        } else if (payload.customFields == null) {
+            delete payload.customFields;          // "not known on this tab" = leave the stored value alone
         }
 
         // Checkbox fields arrive as the string "on" (checked) or are simply
@@ -2554,6 +2947,12 @@ if (certUploadInput) {
                 if (f.certData && !s.certData) {
                     s.certData = f.certData;
                     changed = true;
+                }
+                // The lean /list roster has no custom admission field values — take them
+                // from the full record (never over something already known on this tab).
+                if (f.customFields && !(s.customFields && Object.keys(_admParseCustom(s.customFields)).length)) {
+                    const cf = _admParseCustom(f.customFields);
+                    if (Object.keys(cf).length) { s.customFields = cf; changed = true; }
                 }
             });
             studentMediaLoaded = true;
@@ -2964,6 +3363,19 @@ if (certUploadInput) {
         }
         Object.assign(studentData, admissionCheck.values);
 
+        // CUSTOM FIELDS (Settings -> Admission Management): validate their rules (required,
+        // dropdown option, min/max, max length, no-future-date…) and fold them into
+        // studentData.customFields. On an edit they are merged over the student's stored values.
+        {
+            const editId = (editIdHidden.value || '').trim();
+            const existingStudent = editId ? db.find(s => s.regNo === editId || s.id === editId) : null;
+            const customCheck = collectAdmissionCustomValues(studentData, existingStudent);
+            if (!customCheck.ok) {
+                showToast("Check the form", customCheck.error, "danger");
+                return;
+            }
+        }
+
         // ADMISSION CLASS — a brand-new student's selected class is saved as BOTH
         // the current class and the Admission Class. Editing never touches an
         // existing Admission Class (it is not a form field, so the saved value
@@ -3167,6 +3579,7 @@ if (certUploadInput) {
 
                     apiSaveStudent(studentData).then(saved => {
                         if (!saved) return;
+                        normalizeSiblingFieldsFromServer(saved);
                         const dbNow = getDatabase();
                         const idxNow = dbNow.findIndex(s => s.regNo === regNo || s.id === regNo);
                         if (idxNow === -1) return;
@@ -7064,6 +7477,9 @@ ${pagesHtml}
     closeModal('view-modal');
     closeModal('profile-modal');
 
+    // Make sure the form has the school's current field edits (custom fields…) before it is filled.
+    applyAdmissionRequiredConfig();
+
     // Reset the form so no stale values linger from a previous new-admission session
     admissionForm.reset();
 
@@ -7107,6 +7523,9 @@ ${pagesHtml}
     });
 
     syncFatherSection();
+
+    // Custom admission fields live in student.customFields, not on the student itself.
+    populateAdmissionCustomValues(student);
 
     // The Lifetime Discount checkbox only dims/enables the expiry-date field
     // via its 'change' listener — setting .checked programmatically above
@@ -7718,9 +8137,9 @@ ${pagesHtml}
                     <span class="hrk-id-badge" style="font-size:0.85rem;">${safeVal(s.regNo || s.id)}</span>
                 </div>
                 <div class="detail-item"><label>${TL('Roll Number (Class)')}</label><span>${safeVal(s.rollNo)}</span></div>
-                <div class="detail-item"><label>${TL('Class')}</label><span>${safeVal(s.studentClass)}</span></div>
-                <div class="detail-item"><label>${TL('Section')}</label><span>${safeVal(s.section)}</span></div>
-                <div class="detail-item"><label>${TL('Admission Date')}</label><span>${safeVal(s.admissionDate)}</span></div>
+                ${admWrapProfile('studentClass', `<div class="detail-item"><label>${admFieldLabel('studentClass', TL('Class'))}</label><span>${safeVal(s.studentClass)}</span></div>`)}
+                ${admWrapProfile('section', `<div class="detail-item"><label>${admFieldLabel('section', TL('Section'))}</label><span>${safeVal(s.section)}</span></div>`)}
+                ${admWrapProfile('admissionDate', `<div class="detail-item"><label>${admFieldLabel('admissionDate', TL('Admission Date'))}</label><span>${safeVal(s.admissionDate)}</span></div>`)}
                 ${siblingIdRow}
                 ${siblingOfRow}
                 ${hasSiblingsRows}
@@ -7728,12 +8147,12 @@ ${pagesHtml}
 
             <div class="profile-section-title">${TL('Personal Data')}</div>
             <div class="profile-details-grid">
-                <div class="detail-item"><label>${TL('Gender')}</label><span>${TV(safeVal(s.gender))}</span></div>
-                <div class="detail-item"><label>${TL('Date of Birth')}</label><span>${safeVal(s.dob)}</span></div>
+                ${admWrapProfile('gender', `<div class="detail-item"><label>${admFieldLabel('gender', TL('Gender'))}</label><span>${TV(safeVal(s.gender))}</span></div>`)}
+                ${admWrapProfile('dob', `<div class="detail-item"><label>${admFieldLabel('dob', TL('Date of Birth'))}</label><span>${safeVal(s.dob)}</span></div>`)}
                 <div class="detail-item"><label>${TL('Computed Age')}</label><span>${safeVal(s.age)}</span></div>
-                <div class="detail-item"><label>${TL('B-Form / CNIC')}</label><span>${safeVal(s.studentBform)}</span></div>
+                ${admWrapProfile('studentBform', `<div class="detail-item"><label>${admFieldLabel('studentBform', TL('B-Form / CNIC'))}</label><span>${safeVal(s.studentBform)}</span></div>`)}
                 <div class="detail-item full-width-detail"><label>${TL('Medical Conditions')}</label><span>${safeVal(s.medicalIssues)}</span></div>
-                <div class="detail-item"><label>${TL('Orphan Status')}</label><span>${TV(safeVal(s.orphanStatus))}</span></div>
+                ${admWrapProfile('orphanStatus', `<div class="detail-item"><label>${admFieldLabel('orphanStatus', TL('Orphan Status'))}</label><span>${TV(safeVal(s.orphanStatus))}</span></div>`)}
                 <div class="detail-item"><label>${TL('Previous School Attended')}</label><span>${safeVal(s.previousSchool)}</span></div>
                 <div class="detail-item"><label>${TL('Previous Class')}</label><span>${safeVal(s.previousClass)}</span></div>
                 <div class="detail-item"><label>${TL('Admission Class')}</label><span>${safeVal(s.admissionClass)}</span></div>
@@ -7741,15 +8160,17 @@ ${pagesHtml}
 
             <div class="profile-section-title">${TL('Guardian & Contact')}</div>
             <div class="profile-details-grid">
-                <div class="detail-item"><label>${TL('Guardian Name')}</label><span>${safeVal(s.guardianName)}</span></div>
-                <div class="detail-item"><label>${TL('Relation')}</label><span>${TV(safeVal(s.guardianRole))}</span></div>
-                <div class="detail-item"><label>${TL('Guardian CNIC')}</label><span>${safeVal(s.guardianCnic)}</span></div>
+                ${admWrapProfile('guardianName', `<div class="detail-item"><label>${admFieldLabel('guardianName', TL('Guardian Name'))}</label><span>${safeVal(s.guardianName)}</span></div>`)}
+                ${admWrapProfile('guardianRole', `<div class="detail-item"><label>${admFieldLabel('guardianRole', TL('Relation'))}</label><span>${TV(safeVal(s.guardianRole))}</span></div>`)}
+                ${admWrapProfile('guardianCnic', `<div class="detail-item"><label>${admFieldLabel('guardianCnic', TL('Guardian CNIC'))}</label><span>${safeVal(s.guardianCnic)}</span></div>`)}
                 <div class="detail-item"><label>${TL('Father Name')}</label><span>${safeVal(s.fatherFullName)}</span></div>
                 <div class="detail-item"><label>${TL('Father CNIC')}</label><span>${safeVal(s.fatherCnic)}</span></div>
-                <div class="detail-item"><label>${TL('Phone')}</label><span>${safeVal(s.phone1)}</span></div>
-                <div class="detail-item"><label><i class="fab fa-whatsapp" style="color:#25d366;"></i> ${TL('WhatsApp')}</label><span>${safeVal(s.phone2)}</span></div>
-                <div class="detail-item full-width-detail"><label>${TL('Permanent Address')}</label><span>${safeVal(s.permanentAddress)}</span></div>
+                ${admWrapProfile('phone1', `<div class="detail-item"><label>${admFieldLabel('phone1', TL('Phone'))}</label><span>${safeVal(s.phone1)}</span></div>`)}
+                ${admWrapProfile('phone2', `<div class="detail-item"><label><i class="fab fa-whatsapp" style="color:#25d366;"></i> ${admFieldLabel('phone2', TL('WhatsApp'))}</label><span>${safeVal(s.phone2)}</span></div>`)}
+                ${admWrapProfile('permanentAddress', `<div class="detail-item full-width-detail"><label>${admFieldLabel('permanentAddress', TL('Permanent Address'))}</label><span>${safeVal(s.permanentAddress)}</span></div>`)}
             </div>
+
+            ${admCustomProfileHtml(s)}
 
             <div class="profile-section-title">${TL('Finance & Transport')}</div>
             <div class="profile-details-grid">

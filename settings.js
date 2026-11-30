@@ -760,6 +760,7 @@ function loadSchoolInfo() {
   document.getElementById('school-website').value    = s.schoolWebsite   || '';
   document.getElementById('school-principal').value  = s.schoolPrincipal || '';
   document.getElementById('school-reg-no').value     = s.schoolRegNo     || '';
+  _admInitFromServer();
   renderAdmissionFields();
 }
 
@@ -820,8 +821,8 @@ const ADMISSION_ALL_KEYS = ADMISSION_FIELD_GROUPS.flatMap(g => g.fields.map(f =>
 // Everything below lives in this browser's localStorage. Nothing is sent to
 // the backend. Other pages can read the merged result with
 // window.getAdmissionFieldConfig().
-const ADMISSION_OVERRIDES_KEY = 'eduflow-admission-field-overrides'; // { key: {label,type} } for built-in fields
-const ADMISSION_CUSTOM_KEY    = 'eduflow-admission-custom-fields';   // [ {key,label,category,type,required} ]
+const ADMISSION_OVERRIDES_KEY = 'eduflow-admission-field-overrides'; // { key: {label,type,config} } for built-in fields
+const ADMISSION_CUSTOM_KEY    = 'eduflow-admission-custom-fields';   // [ {key,label,category,type,required,config} ]
 const ADMISSION_DELETED_KEY   = 'eduflow-admission-deleted-fields';  // [ built-in keys that were deleted ]
 const ADMISSION_MAX_CUSTOM    = 50;
 
@@ -842,7 +843,67 @@ const ADMISSION_FIELD_TYPES = [
   { value: 'date',    label: 'Date',                 icon: 'fa-calendar-day' },
   { value: 'email',   label: 'Email',                icon: 'fa-envelope' },
   { value: 'phone',   label: 'Phone',                icon: 'fa-phone' },
+  { value: 'dropdown', label: 'Dropdown (choose from a list)', icon: 'fa-list' },
 ];
+
+// Built-in fields whose type can be changed (the New Admission form supports it for these).
+const ADMISSION_TYPE_EDITABLE = ['fullName', 'gender', 'guardianName', 'guardianRole'];
+
+const ADMISSION_MAX_OPTIONS = 50;   // options per dropdown
+const ADMISSION_MAX_OPTION_LEN = 60;
+
+/** Type-specific settings ("config") kept next to each field:
+ *    dropdown       → { options: ['A','B',...] }
+ *    string / text  → { maxLength: n }
+ *    number/decimal → { min: n, max: n }
+ *    date           → { noFuture: true }
+ *  Anything that does not belong to the field's type is dropped. */
+function _admCleanConfig(type, cfg) {
+  cfg = cfg && typeof cfg === 'object' ? cfg : {};
+  const out = {};
+  const num = v => {
+    if (v === '' || v == null) return null;
+    const n = Number(v);
+    return isFinite(n) ? n : null;
+  };
+  if (type === 'dropdown') {
+    const seen = new Set();
+    const opts = [];
+    (Array.isArray(cfg.options) ? cfg.options : []).forEach(o => {
+      const s = String(o == null ? '' : o).replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim().slice(0, ADMISSION_MAX_OPTION_LEN);
+      if (!s || seen.has(s.toLowerCase())) return;
+      seen.add(s.toLowerCase());
+      opts.push(s);
+    });
+    out.options = opts.slice(0, ADMISSION_MAX_OPTIONS);
+  } else if (type === 'string' || type === 'text') {
+    const n = num(cfg.maxLength);
+    if (n != null && n >= 1) out.maxLength = Math.min(Math.floor(n), 5000);
+  } else if (type === 'number' || type === 'decimal') {
+    let mn = num(cfg.min), mx = num(cfg.max);
+    if (type === 'number') { if (mn != null) mn = Math.trunc(mn); if (mx != null) mx = Math.trunc(mx); }
+    if (mn != null) out.min = mn;
+    if (mx != null) out.max = mx;
+  } else if (type === 'date') {
+    if (cfg.noFuture === true) out.noFuture = true;
+  }
+  return out;
+}
+
+/** Short human text for a field's config, e.g. "4 options", "max 50 chars", "0 – 100". */
+function _admConfigSummary(type, cfg) {
+  cfg = cfg || {};
+  if (type === 'dropdown') {
+    const n = (cfg.options || []).length;
+    return n + ' option' + (n === 1 ? '' : 's');
+  }
+  if (cfg.maxLength) return 'max ' + cfg.maxLength + ' chars';
+  if (cfg.min != null && cfg.max != null) return cfg.min + ' – ' + cfg.max;
+  if (cfg.min != null) return '≥ ' + cfg.min;
+  if (cfg.max != null) return '≤ ' + cfg.max;
+  if (cfg.noFuture) return 'no future dates';
+  return '';
+}
 
 const ADMISSION_DEFAULT_TYPES = {
   admissionDate: 'date', studentClass: 'string', section: 'string',
@@ -875,8 +936,83 @@ function _admRead(key, fallback) {
 function _admWrite(key, value, isEmpty) {
   try {
     if (isEmpty) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value));
-    return true;
   } catch (e) { return false; }
+  if (!_admSyncMuted) _admScheduleSync();   // every edit is also stored on the server
+  return true;
+}
+
+// ── Backend sync (SchoolSettings.admissionFieldConfig) ─────────────────
+// The server holds the real copy, so every admin / device of the school sees the
+// same form. localStorage stays as a write-through cache, because other pages
+// (e.g. manage-students.js) read window.getAdmissionFieldConfig() synchronously.
+let _admSyncMuted = false;
+let _admSyncTimer = null;
+
+const apiSaveAdmissionFields = (blob) =>
+  apiRequest(_settingsUrl('/admission-fields'), { method: 'PUT', body: JSON.stringify({ config: blob }) });
+
+/** The three stored pieces as one JSON string (never blank, so "saved but empty" differs from "never saved"). */
+function _admBuildBlob() {
+  return JSON.stringify({
+    v: 1,
+    overrides: loadAdmissionOverrides(),
+    custom:    loadAdmissionCustomFields(),
+    deleted:   loadAdmissionDeleted(),
+  });
+}
+
+/** Server → local cache. Returns true when the server had a usable config. */
+function _admMirrorFromServer(raw) {
+  let cfg;
+  try { cfg = JSON.parse(raw); } catch (e) { return false; }
+  if (!cfg || typeof cfg !== 'object') return false;
+  _admSyncMuted = true;                       // mirroring must not echo back to the server
+  try {
+    const ov = cfg.overrides && typeof cfg.overrides === 'object' && !Array.isArray(cfg.overrides) ? cfg.overrides : {};
+    const cu = Array.isArray(cfg.custom) ? cfg.custom : [];
+    const de = Array.isArray(cfg.deleted) ? cfg.deleted : [];
+    _admWrite(ADMISSION_OVERRIDES_KEY, ov, !Object.keys(ov).length);
+    _admWrite(ADMISSION_CUSTOM_KEY,    cu, !cu.length);
+    _admWrite(ADMISSION_DELETED_KEY,   de, !de.length);
+  } finally { _admSyncMuted = false; }
+  return true;
+}
+
+/** Called when the Admission tab is built. Server wins; a school that only has
+ *  browser-local edits (made before this existed) gets them uploaded once. */
+function _admInitFromServer() {
+  if (!_serverSettings) return;               // server unreachable: keep working from the local cache
+  const raw = _serverSettings.admissionFieldConfig;
+  if (raw && String(raw).trim()) { _admMirrorFromServer(raw); return; }
+  const hasLocal = loadAdmissionCustomFields().length || loadAdmissionDeleted().length
+                || Object.keys(loadAdmissionOverrides()).length;
+  if (hasLocal) _admScheduleSync();
+}
+
+function _admScheduleSync() {
+  clearTimeout(_admSyncTimer);
+  _admSyncTimer = setTimeout(_admPushToServer, 300);
+}
+
+async function _admPushToServer() {
+  const blob = _admBuildBlob();
+  try {
+    let saved;
+    try {
+      saved = await apiSaveAdmissionFields(blob);
+    } catch (err) {
+      // Backend without the new route yet: fall back to a whole-row save (like the language save does).
+      if (!/\((404|405)\)/.test(String(err && err.message))) throw err;
+      const base = _serverSettings && typeof _serverSettings === 'object' ? _serverSettings : {};
+      const payload = Object.assign({}, base, { admissionFieldConfig: blob });
+      delete payload.id; delete payload.schoolId; delete payload.teacherPasswordHash;
+      saved = await apiSaveAll(payload);
+    }
+    if (saved && typeof saved === 'object') _serverSettings = saved;
+  } catch (err) {
+    console.error('[Settings] Could not save the admission fields to the server:', err);
+    if (typeof showToast === 'function') showToast('Admission field changes could not be saved to the server.', 'error');
+  }
 }
 
 // — edits to built-in fields —
@@ -888,7 +1024,8 @@ function loadAdmissionOverrides() {
     if (!ADMISSION_ALL_KEYS.includes(k) || !raw[k] || typeof raw[k] !== 'object') return;
     const label = typeof raw[k].label === 'string' ? raw[k].label.trim().slice(0, 60) : '';
     const type  = ADMISSION_FIELD_TYPES.some(t => t.value === raw[k].type) ? raw[k].type : '';
-    if (label || type) out[k] = { label, type };
+    const config = _admCleanConfig(type || ADMISSION_DEFAULT_TYPES[k] || 'string', raw[k].config);
+    if (label || type || Object.keys(config).length) out[k] = { label, type, config };
   });
   return out;
 }
@@ -908,11 +1045,13 @@ function loadAdmissionCustomFields() {
     const label = String(f.label || '').trim().slice(0, 60);
     if (!/^custom_[a-z0-9_]{1,50}$/.test(key) || seen.has(key) || !label) return;
     seen.add(key);
+    const type = ADMISSION_FIELD_TYPES.some(t => t.value === f.type) ? f.type : 'string';
     out.push({
       key, label,
       category: ADMISSION_CATEGORIES.some(c => c.id === f.category) ? f.category : 'Other',
-      type: ADMISSION_FIELD_TYPES.some(t => t.value === f.type) ? f.type : 'string',
+      type,
       required: f.required === true,
+      config: _admCleanConfig(type, f.config),
     });
   });
   return out.slice(0, ADMISSION_MAX_CUSTOM);
@@ -948,7 +1087,9 @@ function saveAdmissionDeleted(list) {
 }
 
 /** Active (not deleted) fields, built-in + custom, merged with every edit:
- *  [{ key, label, type, category, required, custom, edited, defaultLabel, defaultType }] */
+ *  [{ key, label, type, config, category, required, custom, edited, defaultLabel, defaultType }]
+ *  config.options (string[]) is set when type === 'dropdown' - the New Admission form
+ *  should render a <select> from it. */
 function getAdmissionFieldConfig() {
   const ov = loadAdmissionOverrides();
   const deleted = new Set(loadAdmissionDeleted());
@@ -959,14 +1100,16 @@ function getAdmissionFieldConfig() {
     if (deleted.has(f.key)) return;
     const o = ov[f.key] || {};
     const defaultType = ADMISSION_DEFAULT_TYPES[f.key] || 'string';
+    const type = o.type || defaultType;
     out.push({
-      key: f.key, label: o.label || f.label, type: o.type || defaultType,
+      key: f.key, label: o.label || f.label, type, config: _admCleanConfig(type, o.config),
       category: g.title, required: !optional.has(f.key), custom: false,
-      edited: !!(o.label || o.type), defaultLabel: f.label, defaultType, note: f.note || '',
+      edited: !!(o.label || o.type || (o.config && Object.keys(o.config).length)),
+      defaultLabel: f.label, defaultType, note: f.note || '',
     });
   }));
   loadAdmissionCustomFields().forEach(f => out.push({
-    key: f.key, label: f.label, type: f.type, category: f.category, required: f.required,
+    key: f.key, label: f.label, type: f.type, config: f.config || {}, category: f.category, required: f.required,
     custom: true, edited: false, defaultLabel: f.label, defaultType: f.type, note: '',
   }));
   return out;
@@ -1012,6 +1155,10 @@ function renderAdmissionFields() {
   const rowHtml = c => {
     const checked = (!c.custom && c.key in live) ? live[c.key] : c.required;
     const t = _admTypeInfo(c.type);
+    const summary = _admConfigSummary(c.type, c.config);
+    const optList = (c.type === 'dropdown' && c.config && c.config.options && c.config.options.length)
+      ? 'Options: ' + c.config.options.slice(0, 6).join(', ') + (c.config.options.length > 6 ? ' …' : '')
+      : '';
     return `
       <div class="adm-row" data-key="${_admEsc(c.key)}">
         <div class="adm-row-text">
@@ -1020,8 +1167,9 @@ function renderAdmissionFields() {
               : (c.edited ? '<span class="adm-edited" title="Customised in this browser">edited</span>' : '')}
           </div>
           ${c.note ? `<div class="adm-row-note">${_admEsc(c.note)}</div>` : ''}
+          ${optList ? `<div class="adm-row-note">${_admEsc(optList)}</div>` : ''}
         </div>
-        <span class="adm-type" title="Field type"><i class="fas ${t.icon}"></i> ${_admEsc(t.label.split(' (')[0])}</span>
+        <span class="adm-type" title="Field type"><i class="fas ${t.icon}"></i> ${_admEsc(t.label.split(' (')[0])}${summary ? ' · ' + _admEsc(summary) : ''}</span>
         <button type="button" class="adm-edit-btn" data-act="edit" data-key="${_admEsc(c.key)}" title="Edit field"><i class="fas fa-pen"></i></button>
         <button type="button" class="adm-edit-btn adm-del-btn" data-act="del" data-key="${_admEsc(c.key)}" title="Delete field"><i class="fas fa-trash"></i></button>
         <span class="adm-state"></span>
@@ -1097,6 +1245,7 @@ function _ensureAdmissionEditor() {
       <select id="adm-edit-type" class="adm-edit-input">
         ${ADMISSION_FIELD_TYPES.map(t => `<option value="${t.value}">${_admEsc(t.label)}</option>`).join('')}
       </select>
+      <div id="adm-edit-extra" class="adm-edit-extra"></div>
       <div id="adm-edit-req-wrap">
         <label class="adm-edit-lbl" for="adm-edit-req">Requirement</label>
         <select id="adm-edit-req" class="adm-edit-input">
@@ -1122,7 +1271,87 @@ function _ensureAdmissionEditor() {
     }
   });
   document.getElementById('adm-edit-cancel').addEventListener('click', closeAdmissionFieldEditor);
+  // The extra inputs follow the selected data type.
+  document.getElementById('adm-edit-type').addEventListener('change', e => {
+    _admCaptureExtra();
+    _admRenderExtra(e.target.value);
+  });
   return ov;
+}
+
+// ── Type-specific inputs ──────────────────────────────────────────────
+// _admEditDraft keeps every extra value typed so far, so switching the type
+// back and forth does not lose what was entered.
+let _admEditDraft = {};
+
+function _admCaptureExtra() {
+  const g = id => document.getElementById(id);
+  const d = _admEditDraft;
+  if (g('adm-cfg-options')) d.options  = g('adm-cfg-options').value.split(/\r?\n/);
+  if (g('adm-cfg-maxlen'))  d.maxLength = g('adm-cfg-maxlen').value;
+  if (g('adm-cfg-min'))     d.min = g('adm-cfg-min').value;
+  if (g('adm-cfg-max'))     d.max = g('adm-cfg-max').value;
+  if (g('adm-cfg-nofuture')) d.noFuture = g('adm-cfg-nofuture').checked;
+}
+
+function _admRenderExtra(type) {
+  const host = document.getElementById('adm-edit-extra');
+  if (!host) return;
+  const d = _admEditDraft;
+  const v = x => (x == null ? '' : _admEsc(x));
+  let html = '';
+  if (type === 'dropdown') {
+    const lines = Array.isArray(d.options) ? d.options.join('\n') : '';
+    html = `
+      <label class="adm-edit-lbl" for="adm-cfg-options">Dropdown options</label>
+      <textarea id="adm-cfg-options" class="adm-edit-input adm-edit-textarea" rows="5"
+        placeholder="One option per line&#10;e.g.&#10;Male&#10;Female&#10;Other">${_admEsc(lines)}</textarea>
+      <div class="adm-edit-hint" id="adm-cfg-options-count"></div>`;
+  } else if (type === 'string' || type === 'text') {
+    html = `
+      <label class="adm-edit-lbl" for="adm-cfg-maxlen">Maximum length (optional)</label>
+      <input type="number" id="adm-cfg-maxlen" class="adm-edit-input" min="1" max="5000" step="1"
+        placeholder="No limit" value="${v(d.maxLength)}">`;
+  } else if (type === 'number' || type === 'decimal') {
+    const step = type === 'number' ? '1' : 'any';
+    html = `
+      <div class="adm-edit-row2">
+        <div>
+          <label class="adm-edit-lbl" for="adm-cfg-min">Minimum (optional)</label>
+          <input type="number" id="adm-cfg-min" class="adm-edit-input" step="${step}" placeholder="None" value="${v(d.min)}">
+        </div>
+        <div>
+          <label class="adm-edit-lbl" for="adm-cfg-max">Maximum (optional)</label>
+          <input type="number" id="adm-cfg-max" class="adm-edit-input" step="${step}" placeholder="None" value="${v(d.max)}">
+        </div>
+      </div>`;
+  } else if (type === 'date') {
+    html = `
+      <label class="adm-edit-check">
+        <input type="checkbox" id="adm-cfg-nofuture" ${d.noFuture ? 'checked' : ''}>
+        <span>Do not allow future dates</span>
+      </label>`;
+  } else {
+    const msg = {
+      char: 'Accepts a single letter or character.',
+      boolean: 'Shown as a Yes / No choice.',
+      email: 'Checked as an email address.',
+      phone: 'Checked as a phone number.',
+    }[type] || 'No extra settings for this type.';
+    html = `<div class="adm-edit-hint"><i class="fas fa-circle-info"></i> ${_admEsc(msg)}</div>`;
+  }
+  host.innerHTML = html;
+
+  const ta = document.getElementById('adm-cfg-options');
+  if (ta) {
+    const upd = () => {
+      const n = _admCleanConfig('dropdown', { options: ta.value.split(/\r?\n/) }).options.length;
+      document.getElementById('adm-cfg-options-count').textContent =
+        n + ' option' + (n === 1 ? '' : 's') + ' · one per line, at least 2, up to ' + ADMISSION_MAX_OPTIONS;
+    };
+    ta.addEventListener('input', upd);
+    upd();
+  }
 }
 
 function closeAdmissionFieldEditor() {
@@ -1159,6 +1388,24 @@ function openAdmissionFieldEditor(key) {
   reqEl.value   = (!isAdd && c.required) ? 'mandatory' : 'optional';
   errEl.textContent = '';
 
+  // Start the type-specific inputs from this field's saved settings.
+  _admEditDraft = isAdd ? {} : Object.assign({}, c.config);
+  _admRenderExtra(typeEl.value);
+
+  // Built-in fields with special behaviour on the admission form (class, dates, CNIC and phone
+  // checks, orphan status…) keep their type: only their name can change. Custom fields and the
+  // four fields below take any type (Gender / Guardian Relation: Dropdown replaces their options).
+  const typeLocked = !isCustom && !ADMISSION_TYPE_EDITABLE.includes(key);
+  const typeLblEl = document.querySelector('label[for="adm-edit-type"]');
+  const extraEl   = document.getElementById('adm-edit-extra');
+  if (typeLblEl) typeLblEl.style.display = typeLocked ? 'none' : '';
+  typeEl.style.display = typeLocked ? 'none' : '';
+  if (extraEl) extraEl.style.display = typeLocked ? 'none' : '';
+  if (typeLocked) {
+    typeEl.value = c.defaultType;
+    document.getElementById('adm-edit-sub').textContent += ' · This field has built-in behaviour, so only its name can be changed.';
+  }
+
   // Fresh buttons on every open so handlers always point at this field.
   const apply = document.getElementById('adm-edit-apply');
   const reset = document.getElementById('adm-edit-reset');
@@ -1174,10 +1421,20 @@ function openAdmissionFieldEditor(key) {
     const dup = getAdmissionFieldConfig().find(x => x.key !== key && x.label.toLowerCase() === label.toLowerCase());
     if (dup) { errEl.textContent = '"' + dup.label + '" is already used by another field.'; return; }
 
+    _admCaptureExtra();
+    if (typeLocked) { typeEl.value = c.defaultType; _admEditDraft = {}; }
+    const config = _admCleanConfig(typeEl.value, _admEditDraft);
+    if (typeEl.value === 'dropdown' && config.options.length < 2) {
+      errEl.textContent = 'A dropdown needs at least 2 different options (one per line).'; return;
+    }
+    if (config.min != null && config.max != null && config.min > config.max) {
+      errEl.textContent = 'Minimum cannot be greater than maximum.'; return;
+    }
+
     let ok = true;
     if (isCustom) {
       const list = loadAdmissionCustomFields();
-      const data = { label, category: catEl.value, type: typeEl.value, required: reqEl.value === 'mandatory' };
+      const data = { label, category: catEl.value, type: typeEl.value, required: reqEl.value === 'mandatory', config };
       if (isAdd) list.push(Object.assign({ key: _admNewKey(label) }, data));
       else { const f = list.find(x => x.key === key); if (f) Object.assign(f, data); }
       ok = saveAdmissionCustomFields(list);
@@ -1186,8 +1443,9 @@ function openAdmissionFieldEditor(key) {
       const entry = {
         label: label !== c.defaultLabel ? label : '',
         type:  typeEl.value !== c.defaultType ? typeEl.value : '',
+        config,
       };
-      if (entry.label || entry.type) map[key] = entry; else delete map[key];
+      if (entry.label || entry.type || Object.keys(config).length) map[key] = entry; else delete map[key];
       ok = saveAdmissionOverrides(map);
     }
     if (!ok) { errEl.textContent = 'Could not save in this browser (storage blocked).'; return; }
@@ -1859,6 +2117,9 @@ async function saveAll() {
     schoolRegNo:     schoolInfo.regNo,
 
     admissionOptionalFields: collectAdmissionOptionalFields(),
+    // Only sent when the server row was loaded, so an unreachable server can never be
+    // overwritten with a stale browser copy.
+    ...(_serverSettings ? { admissionFieldConfig: _admBuildBlob() } : {}),
 
     lateFeeEnabled:     lateFee.enabled,
     lateFeeDeadlineDay: lateFee.deadlineDay,
