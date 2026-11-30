@@ -85,9 +85,22 @@
   // Class drives roll numbers, fees and class rosters, so it can never be removed.
   const NEVER_DELETE = ['studentClass'];
 
+  // Fields whose calculation can be switched between automatic and editable.
   const FEE_FIELDS = [
     { key: 'standardFee', label: 'Standard Tuition Fee', autoHint: 'Filled in from the class fee in Settings → Classes' },
     { key: 'netPayable',  label: 'Net Payable',          autoHint: 'Calculated from the fees, arrears and discounts' },
+  ];
+  // Every fee field of the form: each school can rename it (Tuition Fee, Monthly Fee, School Fee …)
+  // or hide the ones it does not charge. Same storage as the other fields: overrides[key].label + deleted[].
+  const FEE_LABELS = [
+    { key: 'standardFee',       label: 'Standard Tuition Fee' },
+    { key: 'admissionFee',      label: 'Admission Fee' },
+    { key: 'transportFee',      label: 'Transport Monthly Fee' },
+    { key: 'arrears',           label: 'Arrears' },
+    { key: 'tuitionDiscount',   label: 'Tuition Discount' },
+    { key: 'transportDiscount', label: 'Transport Discount' },
+    { key: 'siblingDiscount',   label: 'Sibling Discount' },
+    { key: 'netPayable',        label: 'Net Payable (First Month)' },
   ];
 
   const MAX_CUSTOM = 50, MAX_CATS = 15, MAX_OPTIONS = 50;
@@ -364,18 +377,30 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
 
     const feeHtml = `
       <div class="adm-ed-fees">
-        <div class="adm-ed-gtitle"><i class="fas fa-calculator"></i> Fee fields on the admission form</div>
-        ${FEE_FIELDS.map(f => `
-          <div class="adm-ed-row">
+        <div class="adm-ed-gtitle"><i class="fas fa-file-invoice-dollar"></i> Fee fields on the admission form</div>
+        <div class="adm-ed-row-note" style="margin:0 0 6px">Rename any fee (e.g. Tuition Fee → Monthly Fee or School Fee) or switch off the ones your school does not charge. A switched-off fee is hidden and counts as 0.</div>
+        ${FEE_LABELS.map(f => {
+          const calc = FEE_FIELDS.find(x => x.key === f.key);
+          const o = st.overrides[f.key] || {};
+          const on = !st.deleted.includes(f.key);
+          return `
+          <div class="adm-ed-row" data-feekey="${esc(f.key)}">
             <div class="adm-ed-row-text">
-              <div class="adm-ed-row-label">${esc(f.label)}</div>
-              <div class="adm-ed-row-note" data-hint="${esc(f.key)}"></div>
+              <input type="text" class="adm-ed-input" maxlength="60" autocomplete="off" data-feelabel="${esc(f.key)}"
+                     value="${esc(o.label || '')}" placeholder="${esc(f.label)}" aria-label="Name of ${esc(f.label)}">
+              ${calc ? `<div class="adm-ed-row-note" data-hint="${esc(f.key)}"></div>` : ''}
             </div>
-            <select class="adm-ed-input" style="width:auto;min-width:210px" data-fee="${esc(f.key)}" aria-label="${esc(f.label)}">
+            ${calc ? `<select class="adm-ed-input" style="width:auto;min-width:210px" data-fee="${esc(f.key)}" aria-label="${esc(f.label)} mode">
               <option value="auto">Automatic (calculated)</option>
               <option value="manual">Editable (user can change)</option>
-            </select>
-          </div>`).join('')}
+            </select>` : ''}
+            <span class="adm-ed-state ${on ? 'on' : 'off'}" style="${on ? 'color:#10b981;background:rgba(16,185,129,.12)' : ''}">${on ? 'Shown' : 'Hidden'}</span>
+            <label class="adm-ed-switch" title="Show / hide on the form">
+              <input type="checkbox" class="adm-ed-feeshow" data-key="${esc(f.key)}" ${on ? 'checked' : ''}>
+              <span class="adm-ed-slider"></span>
+            </label>
+          </div>`;
+        }).join('')}
       </div>`;
 
     const rowHtml = c => {
@@ -431,6 +456,25 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
       hint();
       sel.addEventListener('change', () => { st.feeModes[f.key] = sel.value; hint(); markDirty(); });
     });
+    // fee names + show/hide
+    host.querySelectorAll('input[data-feelabel]').forEach(inp => inp.addEventListener('input', () => {
+      const k = inp.dataset.feelabel;
+      const txt = cleanText(inp.value, 60);
+      const o = st.overrides[k] || (st.overrides[k] = {});
+      o.label = txt; o.type = o.type || ''; o.config = o.config || {};
+      if (!txt && !o.type && !Object.keys(o.config).length) delete st.overrides[k];   // back to the original name
+      markDirty();
+    }));
+    host.querySelectorAll('.adm-ed-feeshow').forEach(cb => cb.addEventListener('change', () => {
+      const k = cb.dataset.key;
+      st.deleted = st.deleted.filter(x => x !== k);
+      if (!cb.checked) st.deleted.push(k);
+      markDirty();
+      const s = cb.closest('.adm-ed-row').querySelector('.adm-ed-state');
+      s.textContent = cb.checked ? 'Shown' : 'Hidden';
+      s.className = 'adm-ed-state ' + (cb.checked ? 'on' : 'off');
+      s.style.cssText = cb.checked ? 'color:#10b981;background:rgba(16,185,129,.12)' : '';
+    }));
     // mandatory switches
     host.querySelectorAll('.adm-ed-toggle').forEach(cb => cb.addEventListener('change', () => {
       setRequired(cb.dataset.key, cb.checked);
@@ -731,7 +775,7 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
     FEE_FIELDS.forEach(f => { if (st.feeModes[f.key] === 'manual') feeModes[f.key] = 'manual'; });   // 'auto' is the default
     const blob = JSON.stringify({
       v: 1,
-      overrides: st.overrides,
+      overrides: Object.fromEntries(Object.entries(st.overrides).filter(([k, o]) => o && (o.label || o.type || Object.keys(o.config || {}).length))),
       custom: st.custom,
       deleted: st.deleted,
       categories: st.categories,

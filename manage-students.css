@@ -6719,3 +6719,10 @@ select option {
 .adm-custom-group select,
 .adm-custom-group textarea { width: 100%; }
 .adm-custom-group textarea { resize: vertical; min-height: 64px; }
+
+
+/* Number boxes: no up/down (+ / −) spin arrows anywhere on this page (admission / edit form,
+   other-fee rows, editor dialogs). Typing a value works exactly as before. */
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; margin: 0; display: none; }

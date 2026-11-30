@@ -340,6 +340,12 @@ const ADMISSION_TOGGLEABLE_FIELDS = [
     'phone1', 'phone2', 'permanentAddress', 'mailingAddress'
 ];
 
+/* Fee fields: the school can rename them (Tuition Fee / Monthly Fee / School Fee …) or hide the ones
+   it does not charge. They are never "mandatory" switches and keep their calculation. */
+const ADM_FEE_FIELD_KEYS = ['standardFee', 'admissionFee', 'transportFee', 'arrears',
+    'tuitionDiscount', 'transportDiscount', 'siblingDiscount', 'netPayable'];
+const ADM_RENAMEABLE_KEYS = ADMISSION_TOGGLEABLE_FIELDS.concat(ADM_FEE_FIELD_KEYS);
+
 function getAdmissionOptionalSet() {
     const raw = (SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionOptionalFields) || '';
     return new Set(String(raw).split(',').map(k => k.trim())
@@ -388,7 +394,7 @@ function applyAdmissionRequiredConfig() {
     // Tuition fee is auto-filled from the class; it can only be "required"
     // while Class is, otherwise a blank class would block saving.
     const fee = document.getElementById('fee-standard');
-    if (fee) fee.required = !optional.has('studentClass');
+    if (fee) fee.required = !optional.has('studentClass') && !getAdmissionFieldSettings().deleted.has('standardFee');
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -461,7 +467,7 @@ function getAdmissionFieldSettings() {
     if (cfg.overrides && typeof cfg.overrides === 'object' && !Array.isArray(cfg.overrides)) {
         Object.keys(cfg.overrides).forEach(k => {
             const o = cfg.overrides[k];
-            if (!ADMISSION_TOGGLEABLE_FIELDS.includes(k) || !o || typeof o !== 'object') return;
+            if (!ADM_RENAMEABLE_KEYS.includes(k) || !o || typeof o !== 'object') return;
             const type = ADM_FIELD_TYPES.includes(o.type) ? o.type : '';
             overrides[k] = {
                 label: typeof o.label === 'string' ? o.label.trim().slice(0, 60) : '',
@@ -471,7 +477,7 @@ function getAdmissionFieldSettings() {
         });
     }
     const deleted = new Set((Array.isArray(cfg.deleted) ? cfg.deleted : [])
-        .filter(k => ADMISSION_TOGGLEABLE_FIELDS.includes(k) && !ADM_NEVER_DELETE.includes(k)));
+        .filter(k => ADM_RENAMEABLE_KEYS.includes(k) && !ADM_NEVER_DELETE.includes(k)));
 
     const categories = [], catSeen = new Set(ADM_CATEGORIES.map(c => c.toLowerCase()));
     (Array.isArray(cfg.categories) ? cfg.categories : []).forEach(c => {
@@ -727,6 +733,16 @@ function applyAdmissionFieldEdits(form) {
         }
         // Every other built-in keeps its special behaviour (CNIC masks, phone rules, date logic…):
         // only its name, mandatory switch and deletion apply.
+    });
+
+    // Fee fields: rename the label / hide the row (the value stays 0 and the totals keep working).
+    ADM_FEE_FIELD_KEYS.forEach(key => {
+        const el = form.querySelector('[name="' + key + '"]');
+        const group = el && el.closest('.form-input-group');
+        if (!group) return;
+        const o = S.overrides[key] || {};
+        group.classList.toggle('adm-field-hidden', S.deleted.has(key));
+        _admSetLabel(group, o.label || '');
     });
 
     // Built-in sections first, then the school's own, then 'Other'; each school section sits in this order on the form.
@@ -4255,14 +4271,14 @@ if (certUploadInput) {
             <div class="section-label"><span class="num">4</span><span class="txt">Transport &amp; Fee Summary</span></div>
             <div class="row-4">
                 <div class="field"><span class="f-label">Transport:</span><span class="f-value">${esc(transportMode)} (${esc(transportType)})</span></div>
-                <div class="field"><span class="f-label">Transport Fee:</span><span class="f-value">${fmtRs(studentData.transportFee)}</span></div>
-                <div class="field"><span class="f-label">Standard Tuition Fee:</span><span class="f-value">${fmtRs(studentData.standardFee)}</span></div>
-                <div class="field"><span class="f-label">Admission Fee:</span><span class="f-value">${fmtRs(studentData.admissionFee)}</span></div>
+                <div class="field"><span class="f-label">${admFieldLabel('transportFee', 'Transport Fee')}:</span><span class="f-value">${fmtRs(studentData.transportFee)}</span></div>
+                <div class="field"><span class="f-label">${admFieldLabel('standardFee', 'Standard Tuition Fee')}:</span><span class="f-value">${fmtRs(studentData.standardFee)}</span></div>
+                <div class="field"><span class="f-label">${admFieldLabel('admissionFee', 'Admission Fee')}:</span><span class="f-value">${fmtRs(studentData.admissionFee)}</span></div>
             </div>
             <div class="fee-summary-row">
                 <span class="net-label">Total Discounts Applied: <span style="font-family:'Roboto Mono',monospace; color:var(--ink-900); font-weight:700;">${fmtRs(totalDiscount)}</span>${studentData.isLifetime ? ' &nbsp;·&nbsp; Lifetime' : (studentData.discountExpiry ? ` &nbsp;·&nbsp; Valid Until ${esc(studentData.discountExpiry)}` : '')}</span>
-                ${Number(studentData.arrears) > 0 ? `<span class="net-label">Arrears (Previous Dues): <span style="font-family:'Roboto Mono',monospace; color:var(--ink-900); font-weight:700;">${fmtRs(studentData.arrears)}</span></span>` : ''}
-                <span class="net-label">Net Payable (First Month): <span class="net-value">${fmtRs(studentData.netPayable)}</span></span>
+                ${Number(studentData.arrears) > 0 ? `<span class="net-label">${admFieldLabel('arrears', 'Arrears (Previous Dues)')}: <span style="font-family:'Roboto Mono',monospace; color:var(--ink-900); font-weight:700;">${fmtRs(studentData.arrears)}</span></span>` : ''}
+                <span class="net-label">${admFieldLabel('netPayable', 'Net Payable (First Month)')}: <span class="net-value">${fmtRs(studentData.netPayable)}</span></span>
             </div>
         </section>
         ${siblingsSectionHtml}
@@ -4623,15 +4639,15 @@ if (certUploadInput) {
         <section class="rec-section">
             <div class="rec-section-label"><span class="rec-ico"><i class="fas fa-sack-dollar"></i></span><span class="rec-txt">${TL('Finance & Transport')}</span></div>
             <div class="rec-field-grid">
-                <div class="rec-field"><span class="rec-flabel">${TL('Tuition Fee:')}</span><span class="rec-fvalue">${fmtRs(s.standardFee)}</span></div>
-                <div class="rec-field"><span class="rec-flabel">${TL('Admission Fee:')}</span><span class="rec-fvalue">${fmtRs(s.admissionFee || 0)}</span></div>
-                <div class="rec-field"><span class="rec-flabel">${TL('Transport Fee:')}</span><span class="rec-fvalue">${fmtRs(s.transportFee)}</span></div>
+                <div class="rec-field"><span class="rec-flabel">${admFieldLabel('standardFee', TL('Tuition Fee:'))}</span><span class="rec-fvalue">${fmtRs(s.standardFee)}</span></div>
+                <div class="rec-field"><span class="rec-flabel">${admFieldLabel('admissionFee', TL('Admission Fee:'))}</span><span class="rec-fvalue">${fmtRs(s.admissionFee || 0)}</span></div>
+                <div class="rec-field"><span class="rec-flabel">${admFieldLabel('transportFee', TL('Transport Fee:'))}</span><span class="rec-fvalue">${fmtRs(s.transportFee)}</span></div>
                 ${booksFee > 0 ? `<div class="rec-field"><span class="rec-flabel">${TL('Books Fee:')}</span><span class="rec-fvalue">${fmtRs(booksFee)}</span></div>` : ''}
                 ${otherFeeRowsHtml}
             </div>
             <div class="rec-fee-summary">
                 <span class="rec-net-label">Total Discount: <span class="disc-val">${fmtRs(totalDiscount)}</span></span>
-                <span class="rec-net-label">Net Payable: <span class="rec-net-value">${fmtRs(s.netPayable)}</span></span>
+                <span class="rec-net-label">${admFieldLabel('netPayable', 'Net Payable')}: <span class="rec-net-value">${fmtRs(s.netPayable)}</span></span>
             </div>
         </section>
         ${siblingHtml}
@@ -8275,15 +8291,15 @@ ${pagesHtml}
 
             <div class="profile-section-title">${TL('Finance & Transport')}</div>
             <div class="profile-details-grid">
-                <div class="detail-item"><label>${TL('Tuition Fee')}</label><span>Rs. ${safeVal(s.standardFee)}</span></div>
-                <div class="detail-item"><label>${TL('Admission Fee')}</label><span>Rs. ${safeVal(s.admissionFee) || '0'}</span></div>
-                <div class="detail-item"><label>${TL('Transport Fee')}</label><span>Rs. ${safeVal(s.transportFee)}</span></div>
+                <div class="detail-item"><label>${admFieldLabel('standardFee', TL('Tuition Fee'))}</label><span>Rs. ${safeVal(s.standardFee)}</span></div>
+                <div class="detail-item"><label>${admFieldLabel('admissionFee', TL('Admission Fee'))}</label><span>Rs. ${safeVal(s.admissionFee) || '0'}</span></div>
+                <div class="detail-item"><label>${admFieldLabel('transportFee', TL('Transport Fee'))}</label><span>Rs. ${safeVal(s.transportFee)}</span></div>
                 ${booksRow}
                 ${otherFeesRows}
                 ${admProfileRows(s, 'Finance & Transport')}
-                ${parseFloat(s.tuitionDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${TL('Tuition Discount')}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.tuitionDiscount).toFixed(0)}</span></div>` : ''}
-                ${parseFloat(s.transportDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${TL('Transport Discount')}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.transportDiscount).toFixed(0)}</span></div>` : ''}
-                ${parseFloat(s.siblingDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${TL('Sibling Discount')}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.siblingDiscount).toFixed(0)}</span></div>` : ''}
+                ${parseFloat(s.tuitionDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${admFieldLabel('tuitionDiscount', TL('Tuition Discount'))}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.tuitionDiscount).toFixed(0)}</span></div>` : ''}
+                ${parseFloat(s.transportDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${admFieldLabel('transportDiscount', TL('Transport Discount'))}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.transportDiscount).toFixed(0)}</span></div>` : ''}
+                ${parseFloat(s.siblingDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${admFieldLabel('siblingDiscount', TL('Sibling Discount'))}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.siblingDiscount).toFixed(0)}</span></div>` : ''}
                 ${booksDiscRow}
                 <div class="detail-item total-discount-item">
                     <label>${TL('Total Discount')}</label>
@@ -8291,7 +8307,7 @@ ${pagesHtml}
                 </div>
                 ${discountValidityRow}
                 <div class="detail-item net-payable-item">
-                    <label>${TL('Net Payable')}</label>
+                    <label>${admFieldLabel('netPayable', TL('Net Payable'))}</label>
                     <span class="net-payable-value">Rs. ${s.netPayable}</span>
                 </div>
             </div>
@@ -13213,3 +13229,21 @@ window.toggleVoOrphanFilter = function() {
     }
     renderViewOnlyTable();
 };
+
+/* ─────────────────────────────────────────────────────────────────────────
+   NUMBER INPUTS — no up/down (+ / −) stepping anywhere on this page
+   The browser's little spin arrows are hidden in manage-students.css; this also stops the
+   other two ways a number could change by accident: the ArrowUp / ArrowDown keys and
+   scrolling the mouse wheel while a number box is focused. Typing works as before.
+   Delegated on the document, so it covers the admission / edit form (same form), the
+   dynamically added "Other fees" rows, the Edit Admission Form editor and every dialog.
+   ───────────────────────────────────────────────────────────────────────── */
+(function () {
+    const isNum = el => el && el.tagName === 'INPUT' && el.type === 'number';
+    document.addEventListener('keydown', e => {
+        if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && isNum(e.target)) e.preventDefault();
+    }, true);
+    document.addEventListener('wheel', e => {
+        if (isNum(e.target) && document.activeElement === e.target) e.target.blur();
+    }, { capture: true, passive: true });
+})();
