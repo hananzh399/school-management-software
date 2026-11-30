@@ -10,7 +10,7 @@
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
 <script src="admin-i18n.js"></script>
-<link rel="stylesheet" href="settings.css?v=20261026">
+<link rel="stylesheet" href="settings.css?v=20261201">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -634,27 +634,38 @@
             <div class="var-hint" data-i18n="set.remindersGoOut">Reminders go out at 10:00 AM on the chosen days, only to parents whose fee is still unpaid. You can pick more than one day.</div>
           </div>
 
+          <div class="wa-defaults-bar">
+            <div>
+              <div class="toggle-label">Default message templates</div>
+              <div class="toggle-sub">Absent alert, fee voucher and fee reminder, for one student and for brothers/sisters, are ready-made. An empty box uses the default. To make text <b>bold</b> in WhatsApp put it between stars, e.g. <b>*{student}*</b>.</div>
+            </div>
+            <div class="wa-defaults-actions">
+              <button type="button" class="btn-outline" id="wa-load-defaults-btn"><i class="fas fa-wand-magic-sparkles"></i> <span>Load default templates</span></button>
+              <span id="wa-defaults-msg" class="timing-status"></span>
+            </div>
+          </div>
+
           <div class="variables-panel">
             <div class="var-item wa-wide">
-              <label for="wa-limit" data-i18n="set.dailyLimit">Daily sending limit (messages per day)</label>
+              <label for="wa-limit"data-i18n="set.dailyLimit">Daily sending limit (messages per day)</label>
               <input type="number" id="wa-limit" class="var-input" min="10" max="400" step="10" placeholder="Max 400" data-i18n-placeholder="set.noLimitPh">
               <div class="var-hint" data-i18n="set.dailyLimitHint">Up to 400 messages a day for each WhatsApp number (leave empty to use 400). A single message is sent immediately. Bulk messages (or several in a row) wait in a queue and go out slowly, with short rests between batches, at any time of day. Messages over the limit are never refused: they wait in the queue and go out automatically after the daily reset. With two WhatsApp numbers, the first number sends until its limit is reached and then the second one carries on. Each parent number receives at most 4 messages a day.</div>
               <div class="var-hint" id="wa-queue-info"></div>
             </div>
             <div class="var-item wa-wide">
               <label for="wa-absent-tpl" data-i18n="set.absentMessage">Absent message</label>
-              <textarea id="wa-absent-tpl" class="var-input" rows="3" maxlength="1000"></textarea>
-              <div class="var-hint" data-i18n="set.useAbsentVars">Use: {student} {class} {date} {school}</div>
+              <textarea id="wa-absent-tpl" class="var-input wa-tpl-box" rows="6" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {guardian} {student} {class} {date} {phone} {school}</div>
             </div>
             <div class="var-item wa-wide">
               <label for="wa-voucher-tpl" data-i18n="set.voucherMessage">Fee voucher message</label>
-              <textarea id="wa-voucher-tpl" class="var-input" rows="3" maxlength="1000"></textarea>
-              <div class="var-hint" data-i18n="set.useVoucherVars">Use: {student} {class} {amount} {balance} {month} {duedate} {school}</div>
+              <textarea id="wa-voucher-tpl" class="var-input wa-tpl-box" rows="12" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {guardian} {student} {class} {month} {tuition} {arrears} {fine} {other} {balance} (total payable) {duedate} {phone} {school}</div>
             </div>
             <div class="var-item wa-wide">
               <label for="wa-reminder-tpl" data-i18n="set.reminderMessage">Fee reminder message</label>
-              <textarea id="wa-reminder-tpl" class="var-input" rows="3" maxlength="1000"></textarea>
-              <div class="var-hint" data-i18n="set.useReminderVars">Use: {student} {class} {balance} {month} {duedate} {school}</div>
+              <textarea id="wa-reminder-tpl" class="var-input wa-tpl-box" rows="6" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {student} {class} {balance} (pending amount) {month} {duedate} {phone} {school}</div>
             </div>
           </div>
 
@@ -663,18 +674,18 @@
           <div class="variables-panel">
             <div class="var-item wa-wide">
               <label for="wa-absent-fam-tpl">Absent message — several children</label>
-              <textarea id="wa-absent-fam-tpl" class="var-input" rows="4" maxlength="1000"></textarea>
-              <div class="var-hint">Use: {children} (one line per child) {count} {student} {date} {school}</div>
+              <textarea id="wa-absent-fam-tpl" class="var-input wa-tpl-box" rows="7" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {guardian} {children} (one line per child) {count} {date} {phone} {school}</div>
             </div>
             <div class="var-item wa-wide">
               <label for="wa-voucher-fam-tpl">Fee voucher message — several children</label>
-              <textarea id="wa-voucher-fam-tpl" class="var-input" rows="4" maxlength="1000"></textarea>
-              <div class="var-hint">Use: {children} {count} {student} {amount} (family total) {balance} (family payable) {month} {duedate} {school}</div>
+              <textarea id="wa-voucher-fam-tpl" class="var-input wa-tpl-box" rows="9" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {guardian} {children} (each child's tuition, arrears, fine, other and subtotal) {count} {month} {balance} (grand total payable) {duedate} {phone} {school}</div>
             </div>
             <div class="var-item wa-wide">
               <label for="wa-reminder-fam-tpl">Fee reminder message — several children</label>
-              <textarea id="wa-reminder-fam-tpl" class="var-input" rows="4" maxlength="1000"></textarea>
-              <div class="var-hint">Use: {children} (only children who still owe) {count} {student} {balance} (family total pending) {month} {duedate} {school}</div>
+              <textarea id="wa-reminder-fam-tpl" class="var-input wa-tpl-box" rows="7" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {children} (one line per child who still owes, with the amount) {count} {balance} (family total pending) {month} {duedate} {phone} {school}</div>
             </div>
           </div>
           <div class="timing-actions">
@@ -785,6 +796,7 @@
 <script src="settings.js?v=20261027"></script>
 <script src="whatsapp-settings.js"></script>
 <script src="wa-codes.js?v=1"></script>
+<script src="wa-default-templates.js?v=3"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
 </body>

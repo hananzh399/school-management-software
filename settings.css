@@ -1329,3 +1329,17 @@ select option { background: var(--bg-secondary); color: var(--text-primary); }
 .timing-notify { margin: 0 24px 20px; }
 .timing-notify .switch-row { margin-top: 0; }
 .timing-badge .fas { font-size: 12px; }
+
+/* ── WhatsApp default templates bar ─────────────────────── */
+.wa-defaults-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--accent-light);
+}
+.wa-defaults-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.wa-tpl-box { font-family: 'Inter', sans-serif; line-height: 1.55; white-space: pre-wrap; }
