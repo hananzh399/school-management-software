@@ -364,6 +364,7 @@ function applyAdmissionRequiredConfig() {
     // Settings -> Admission Management: renamed / retyped / deleted built-in fields and
     // custom fields. Done first so the required flags below land on the final elements.
     applyAdmissionFieldEdits(form);
+    applyAdmissionFeeModes();
     const optional = getAdmissionOptionalSet();
 
     ADMISSION_TOGGLEABLE_FIELDS.forEach(key => {
@@ -414,7 +415,14 @@ const ADM_CAT_ICON = {
     'Guardian Information': 'fa-users', 'Contact & Documentation': 'fa-phone-alt',
     'Fees & Payments': 'fa-file-invoice-dollar'
 };
-const ADM_CATEGORIES = Object.keys(ADM_CAT_ICON).concat(['Other']);
+const ADM_CATEGORIES = Object.keys(ADM_CAT_ICON).concat(['Other']);   // built-in sections; the school can add its own (ids 'cat_…')
+/** Where a built-in category's custom fields show on the student profile (the heading it shares). */
+const ADM_PROFILE_CATS = {
+    'Academic Information': ['Academic & System'],
+    'Personal Data':        ['Personal Information'],
+    'Guardian & Contact':   ['Guardian Information', 'Contact & Documentation'],
+    'Finance & Transport':  ['Fees & Payments']
+};
 
 /** Same rules as settings.js _admCleanConfig(): keep only what belongs to the type. */
 function _admsCleanConfig(type, cfg) {
@@ -465,6 +473,16 @@ function getAdmissionFieldSettings() {
     const deleted = new Set((Array.isArray(cfg.deleted) ? cfg.deleted : [])
         .filter(k => ADMISSION_TOGGLEABLE_FIELDS.includes(k) && !ADM_NEVER_DELETE.includes(k)));
 
+    const categories = [], catSeen = new Set(ADM_CATEGORIES.map(c => c.toLowerCase()));
+    (Array.isArray(cfg.categories) ? cfg.categories : []).forEach(c => {
+        if (!c || typeof c !== 'object') return;
+        const id = String(c.id || ''), title = String(c.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (!/^cat_[a-z0-9_]{1,40}$/.test(id) || !title || catSeen.has(id) || catSeen.has(title.toLowerCase())) return;
+        catSeen.add(id); catSeen.add(title.toLowerCase());
+        categories.push({ id, title });
+    });
+    const validCats = ADM_CATEGORIES.concat(categories.map(c => c.id));
+
     const custom = [], seen = new Set();
     (Array.isArray(cfg.custom) ? cfg.custom : []).forEach(f => {
         if (!f || typeof f !== 'object') return;
@@ -474,12 +492,33 @@ function getAdmissionFieldSettings() {
         const type = ADM_FIELD_TYPES.includes(f.type) ? f.type : 'string';
         custom.push({
             key, label, type,
-            category: ADM_CATEGORIES.includes(f.category) ? f.category : 'Other',
+            category: validCats.includes(f.category) ? f.category : 'Other',
             required: f.required === true,
             config: _admsCleanConfig(type, f.config)
         });
     });
-    return { overrides, deleted, custom: custom.slice(0, 50) };
+    return { overrides, deleted, categories, custom: custom.slice(0, 50) };
+}
+
+/** 'auto' (calculated, read-only) or 'manual' (the user may type) for Standard Tuition Fee / Net Payable. */
+function admFeeMode(key) {
+    let cfg = null;
+    const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+    if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+    const m = cfg && cfg.feeModes && typeof cfg.feeModes === 'object' ? cfg.feeModes[key] : null;
+    return m === 'manual' ? 'manual' : 'auto';
+}
+/** Make the two fee inputs read-only (auto) or editable (manual) to match Settings. */
+function applyAdmissionFeeModes() {
+    [['fee-standard', 'standardFee', 'Select class first'], ['fee-net-total', 'netPayable', '']].forEach(([id, key, autoHint]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const manual = admFeeMode(key) === 'manual';
+        el.readOnly = !manual;
+        el.classList.toggle('input-readonly', !manual);
+        if (id === 'fee-standard') el.placeholder = manual ? 'Enter fee (class fee is filled in)' : autoHint;
+        if (!manual) delete el.dataset.admManual;     // back to calculated
+    });
 }
 
 /** Label for a built-in field: the school's renamed label, else `fallback` (already translated/escaped). */
@@ -565,18 +604,21 @@ function _admBuildCustomGroup(f) {
 }
 
 /** The grid of the form section a category belongs to ('Other' gets its own section). */
-function _admGridForCategory(form, category) {
+function _admGridForCategory(form, category, S) {
     const icon = ADM_CAT_ICON[category];
     if (icon) {
         const lbl = Array.from(form.querySelectorAll('.form-section-label')).find(l => l.querySelector('i.' + icon));
         const grid = lbl && lbl.nextElementSibling;
         if (grid && grid.classList.contains('form-input-grid')) return grid;
     }
-    let sec = form.querySelector('[data-adm-other]');
+    const mine = (S && S.categories || []).find(c => c.id === category);
+    let sec = Array.from(form.querySelectorAll('[data-adm-other]')).find(n => n.getAttribute('data-adm-other') === category);
     if (!sec) {
+        // A school-made category (or 'Other') gets its own section, built with textContent so names stay inert text.
         sec = document.createElement('div');
-        sec.setAttribute('data-adm-other', '');
-        sec.innerHTML = '<div class="form-section-label"><i class="fas fa-ellipsis"></i> <span>Additional Information</span></div><div class="form-input-grid"></div>';
+        sec.setAttribute('data-adm-other', category);
+        sec.innerHTML = '<div class="form-section-label"><i class="fas ' + (mine ? 'fa-layer-group' : 'fa-ellipsis') + '"></i> <span></span></div><div class="form-input-grid"></div>';
+        sec.querySelector('.form-section-label span').textContent = mine ? mine.title : 'Additional Information';
         const footer = form.querySelector('.modal-sticky-footer');
         if (footer && footer.parentNode) footer.parentNode.insertBefore(sec, footer); else form.appendChild(sec);
     }
@@ -667,10 +709,12 @@ function applyAdmissionFieldEdits(form) {
         // only its name, mandatory switch and deletion apply.
     });
 
-    ADM_CATEGORIES.forEach(cat => {
+    // Built-in sections first, then the school's own, then 'Other'; each school section sits in this order on the form.
+    const order = ADM_CATEGORIES.slice(0, -1).concat(S.categories.map(c => c.id), ['Other']);
+    order.forEach(cat => {
         const fields = S.custom.filter(f => f.category === cat);
         if (!fields.length) return;
-        const grid = _admGridForCategory(form, cat);
+        const grid = _admGridForCategory(form, cat, S);
         const anchor = grid.querySelector('#bform-upload-group');
         fields.forEach(f => {
             const g = _admBuildCustomGroup(f);
@@ -751,13 +795,24 @@ function collectAdmissionCustomValues(studentData, existing) {
 }
 
 /** "Additional Information" block of the student profile (custom fields only). */
-function admCustomProfileHtml(s) {
-    const fields = getAdmissionFieldSettings().custom;
+/** Rows (detail items) of the custom fields that belong to the given categories. */
+function admCustomRows(s, cats) {
+    const fields = getAdmissionFieldSettings().custom.filter(f => cats.includes(f.category));
     if (!fields.length) return '';
     const vals = _admParseCustom(s && s.customFields);
-    const rows = fields.map(f => '<div class="detail-item"><label>' + SSX.esc(f.label) + '</label><span>' +
-        SSX.esc(vals[f.key] != null && vals[f.key] !== '' ? vals[f.key] : '—') + '</span></div>').join('');
-    return '<div class="profile-section-title">Additional Information</div><div class="profile-details-grid">' + rows + '</div>';
+    return fields.map(f => '<div class="detail-item"><label>' + SSX.esc(f.label) + '</label><span>' +
+        SSX.esc(vals[f.key] != null && vals[f.key] !== '' ? vals[f.key] : '\u2014') + '</span></div>').join('');
+}
+/** Rows for the profile section with this heading (a built-in section: its categories' custom fields). */
+function admProfileRows(s, heading) {
+    return admCustomRows(s, ADM_PROFILE_CATS[heading] || []);
+}
+/** Own sections for the school's categories, plus 'Other' as "Additional Information". */
+function admCustomProfileHtml(s) {
+    const S = getAdmissionFieldSettings();
+    const blocks = S.categories.map(c => [c.title, admCustomRows(s, [c.id])]).concat([['Additional Information', admCustomRows(s, ['Other'])]]);
+    return blocks.filter(b => b[1]).map(b =>
+        '<div class="profile-section-title">' + SSX.esc(b[0]) + '</div><div class="profile-details-grid">' + b[1] + '</div>').join('');
 }
 
 /** Read class configs: server cache first, then built-in defaults (no localStorage). */
@@ -1394,7 +1449,7 @@ function voGetRecordIssues(s) {
     };
     [['standardFee', 'Tuition Fee'], ['admissionFee', 'Admission Fee'], ['transportFee', 'Transport Fee'],
      ['tuitionDiscount', 'Tuition Discount'], ['transportDiscount', 'Transport Discount'],
-     ['siblingDiscount', 'Sibling Discount'], ['arrears', 'Arrears']].forEach(([k, label]) => {
+     ['siblingDiscount', 'Sibling Discount'], ['arrears', 'Arrears'], ['netPayable', 'Net Payable']].forEach(([k, label]) => {
         const n = amount(k);
         if (n !== null && (isNaN(n) || n < 0)) flag(k, label, 'is not a valid amount');
     });
@@ -1825,6 +1880,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (!isEdit) {
                 admissionForm.reset();
+                if (netTotalInput) delete netTotalInput.dataset.admManual;
                 editIdHidden.value = "";
                 previewImg.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJQAAACUCAYAAAB1Va3RAAAACXBIWXMAAAsTAAALEwEAmpwYAAADu0lEQVR4nO3dy0pUYRSG4f9mZpYjSclS0DSIIAsZonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXonmZInoXInoXf6S/8AvW7ZicAAAAASUVORK5CYII=";
                 // BUGFIX -- a stale uploadedPath from a previously-open student
@@ -1986,7 +2042,16 @@ document.addEventListener('DOMContentLoaded', () => {
         // NOTE: Books fee and Other fees are intentionally excluded from the
         // database net total — they appear only on the voucher at print time.
         const netTotal = (standard + admission + monthlyTrans) - (tDisc + trDisc + sibDisc);
-        if (netTotalInput) netTotalInput.value = Math.max(0, netTotal).toFixed(0);
+        // Settings → "Net Payable: editable": once the user has typed (or an existing value was loaded),
+        // the figure is theirs and is no longer recalculated.
+        if (netTotalInput && !(admFeeMode('netPayable') === 'manual' && netTotalInput.dataset.admManual === '1')) {
+            netTotalInput.value = Math.max(0, netTotal).toFixed(0);
+        }
+    }
+    if (netTotalInput) {
+        netTotalInput.addEventListener('input', () => {
+            if (admFeeMode('netPayable') === 'manual') netTotalInput.dataset.admManual = '1';
+        });
     }
 
     [feeStandard, feeAdmission, feeTuitionDisc, feeTransDisc, feeSiblingDisc, transportFeeInput, feeBooks, feeBooksDisc].forEach(el => {
@@ -7613,7 +7678,14 @@ ${pagesHtml}
     document.getElementById('form-submit-btn').innerText  = 'Save Changes';
 
     ageInput.value = calculateAge(student.dob);
+    // Editable Net Payable: keep the stored figure instead of recomputing it over it.
+    if (netTotalInput) {
+        if (admFeeMode('netPayable') === 'manual' && student.netPayable != null && student.netPayable !== '') {
+            netTotalInput.dataset.admManual = '1';
+        } else delete netTotalInput.dataset.admManual;
+    }
     performFinancialAudit();
+    if (netTotalInput && netTotalInput.dataset.admManual === '1') netTotalInput.value = student.netPayable;
 
     const modal = document.getElementById('student-modal');
     modal.style.display = 'block';
@@ -8143,6 +8215,7 @@ ${pagesHtml}
                 ${siblingIdRow}
                 ${siblingOfRow}
                 ${hasSiblingsRows}
+                ${admProfileRows(s, 'Academic Information')}
             </div>
 
             <div class="profile-section-title">${TL('Personal Data')}</div>
@@ -8156,6 +8229,7 @@ ${pagesHtml}
                 <div class="detail-item"><label>${TL('Previous School Attended')}</label><span>${safeVal(s.previousSchool)}</span></div>
                 <div class="detail-item"><label>${TL('Previous Class')}</label><span>${safeVal(s.previousClass)}</span></div>
                 <div class="detail-item"><label>${TL('Admission Class')}</label><span>${safeVal(s.admissionClass)}</span></div>
+                ${admProfileRows(s, 'Personal Data')}
             </div>
 
             <div class="profile-section-title">${TL('Guardian & Contact')}</div>
@@ -8168,6 +8242,7 @@ ${pagesHtml}
                 ${admWrapProfile('phone1', `<div class="detail-item"><label>${admFieldLabel('phone1', TL('Phone'))}</label><span>${safeVal(s.phone1)}</span></div>`)}
                 ${admWrapProfile('phone2', `<div class="detail-item"><label><i class="fab fa-whatsapp" style="color:#25d366;"></i> ${admFieldLabel('phone2', TL('WhatsApp'))}</label><span>${safeVal(s.phone2)}</span></div>`)}
                 ${admWrapProfile('permanentAddress', `<div class="detail-item full-width-detail"><label>${admFieldLabel('permanentAddress', TL('Permanent Address'))}</label><span>${safeVal(s.permanentAddress)}</span></div>`)}
+                ${admProfileRows(s, 'Guardian & Contact')}
             </div>
 
             ${admCustomProfileHtml(s)}
@@ -8179,6 +8254,7 @@ ${pagesHtml}
                 <div class="detail-item"><label>${TL('Transport Fee')}</label><span>Rs. ${safeVal(s.transportFee)}</span></div>
                 ${booksRow}
                 ${otherFeesRows}
+                ${admProfileRows(s, 'Finance & Transport')}
                 ${parseFloat(s.tuitionDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${TL('Tuition Discount')}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.tuitionDiscount).toFixed(0)}</span></div>` : ''}
                 ${parseFloat(s.transportDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${TL('Transport Discount')}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.transportDiscount).toFixed(0)}</span></div>` : ''}
                 ${parseFloat(s.siblingDiscount||0) > 0 ? `<div class="detail-item discount-item"><label><i class="fas fa-tag" style="color:#d97706;margin-right:4px;"></i>${TL('Sibling Discount')}</label><span style="color:#d97706;">− Rs. ${parseFloat(s.siblingDiscount).toFixed(0)}</span></div>` : ''}
