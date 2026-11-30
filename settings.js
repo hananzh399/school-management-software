@@ -513,7 +513,7 @@ function switchTab(name, btn) {
 }
 
 // ═══════════════════════════════════════════════
-//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #latefee, #variables, #attendance-timing, #teacherlogin)
+//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #latefee, #variables, #attendance-timing, #teacherlogin, #admission)
 //  Used by the dashboard setup card so its buttons land on the right tab.
 // ═══════════════════════════════════════════════
 function openTabFromHash() {
