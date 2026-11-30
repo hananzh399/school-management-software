@@ -816,31 +816,397 @@ const ADMISSION_FIELD_GROUPS = [
 ];
 const ADMISSION_ALL_KEYS = ADMISSION_FIELD_GROUPS.flatMap(g => g.fields.map(f => f.key));
 
+// ── Field edits, custom fields & deleted fields — FRONTEND ONLY ────────
+// Everything below lives in this browser's localStorage. Nothing is sent to
+// the backend. Other pages can read the merged result with
+// window.getAdmissionFieldConfig().
+const ADMISSION_OVERRIDES_KEY = 'eduflow-admission-field-overrides'; // { key: {label,type} } for built-in fields
+const ADMISSION_CUSTOM_KEY    = 'eduflow-admission-custom-fields';   // [ {key,label,category,type,required} ]
+const ADMISSION_DELETED_KEY   = 'eduflow-admission-deleted-fields';  // [ built-in keys that were deleted ]
+const ADMISSION_MAX_CUSTOM    = 50;
+
+const ADMISSION_CATEGORIES = ADMISSION_FIELD_GROUPS
+  .map(g => ({ id: g.title, title: g.title, icon: g.icon }))
+  .concat([
+    { id: 'Fees & Payments', title: 'Fees & Payments', icon: 'fa-money-bill-wave' },
+    { id: 'Other',           title: 'Other',           icon: 'fa-ellipsis' },
+  ]);
+
+const ADMISSION_FIELD_TYPES = [
+  { value: 'string',  label: 'String (text)',        icon: 'fa-font' },
+  { value: 'char',    label: 'Char (single letter)', icon: 'fa-a' },
+  { value: 'text',    label: 'Long text',            icon: 'fa-align-left' },
+  { value: 'number',  label: 'Number (integer)',     icon: 'fa-hashtag' },
+  { value: 'decimal', label: 'Decimal',              icon: 'fa-percent' },
+  { value: 'boolean', label: 'Boolean (Yes / No)',   icon: 'fa-toggle-on' },
+  { value: 'date',    label: 'Date',                 icon: 'fa-calendar-day' },
+  { value: 'email',   label: 'Email',                icon: 'fa-envelope' },
+  { value: 'phone',   label: 'Phone',                icon: 'fa-phone' },
+];
+
+const ADMISSION_DEFAULT_TYPES = {
+  admissionDate: 'date', studentClass: 'string', section: 'string',
+  fullName: 'string', gender: 'string', dob: 'date', studentBform: 'string', orphanStatus: 'boolean',
+  guardianName: 'string', guardianRole: 'string', guardianCnic: 'string',
+  phone1: 'phone', phone2: 'phone', permanentAddress: 'text', mailingAddress: 'text',
+};
+
+function _admEsc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function _admTypeInfo(value) {
+  return ADMISSION_FIELD_TYPES.find(t => t.value === value) || ADMISSION_FIELD_TYPES[0];
+}
+function _admCategoryInfo(id) {
+  return ADMISSION_CATEGORIES.find(c => c.id === id) || ADMISSION_CATEGORIES[ADMISSION_CATEGORIES.length - 1];
+}
+function _admFieldDef(key) {
+  for (const g of ADMISSION_FIELD_GROUPS) {
+    const f = g.fields.find(x => x.key === key);
+    if (f) return f;
+  }
+  return null;
+}
+function _admRead(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; }
+  catch (e) { return fallback; }
+}
+function _admWrite(key, value, isEmpty) {
+  try {
+    if (isEmpty) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (e) { return false; }
+}
+
+// — edits to built-in fields —
+function loadAdmissionOverrides() {
+  const raw = _admRead(ADMISSION_OVERRIDES_KEY, {});
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  Object.keys(raw).forEach(k => {
+    if (!ADMISSION_ALL_KEYS.includes(k) || !raw[k] || typeof raw[k] !== 'object') return;
+    const label = typeof raw[k].label === 'string' ? raw[k].label.trim().slice(0, 60) : '';
+    const type  = ADMISSION_FIELD_TYPES.some(t => t.value === raw[k].type) ? raw[k].type : '';
+    if (label || type) out[k] = { label, type };
+  });
+  return out;
+}
+function saveAdmissionOverrides(map) {
+  return _admWrite(ADMISSION_OVERRIDES_KEY, map, !Object.keys(map).length);
+}
+
+// — custom fields —
+function loadAdmissionCustomFields() {
+  const raw = _admRead(ADMISSION_CUSTOM_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  raw.forEach(f => {
+    if (!f || typeof f !== 'object') return;
+    const key = String(f.key || '');
+    const label = String(f.label || '').trim().slice(0, 60);
+    if (!/^custom_[a-z0-9_]{1,50}$/.test(key) || seen.has(key) || !label) return;
+    seen.add(key);
+    out.push({
+      key, label,
+      category: ADMISSION_CATEGORIES.some(c => c.id === f.category) ? f.category : 'Other',
+      type: ADMISSION_FIELD_TYPES.some(t => t.value === f.type) ? f.type : 'string',
+      required: f.required === true,
+    });
+  });
+  return out.slice(0, ADMISSION_MAX_CUSTOM);
+}
+function saveAdmissionCustomFields(list) {
+  return _admWrite(ADMISSION_CUSTOM_KEY, list, !list.length);
+}
+function _admNewKey(label) {
+  const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'field';
+  const used = new Set(loadAdmissionCustomFields().map(f => f.key));
+  let key = 'custom_' + slug, i = 0;
+  while (used.has(key)) { i++; key = 'custom_' + slug + '_' + i; }
+  return key;
+}
+/** Custom fields are frontend-only, so their mandatory switch is stored straight away. */
+function persistAdmissionCustomRequired() {
+  const state = {};
+  document.querySelectorAll('#admission-fields-list .adm-toggle').forEach(cb => {
+    if (cb.dataset.key.indexOf('custom_') === 0) state[cb.dataset.key] = cb.checked;
+  });
+  const list = loadAdmissionCustomFields();
+  list.forEach(f => { if (f.key in state) f.required = state[f.key]; });
+  saveAdmissionCustomFields(list);
+}
+
+// — deleted built-in fields —
+function loadAdmissionDeleted() {
+  const raw = _admRead(ADMISSION_DELETED_KEY, []);
+  return Array.isArray(raw) ? raw.filter(k => ADMISSION_ALL_KEYS.includes(k)) : [];
+}
+function saveAdmissionDeleted(list) {
+  return _admWrite(ADMISSION_DELETED_KEY, list, !list.length);
+}
+
+/** Active (not deleted) fields, built-in + custom, merged with every edit:
+ *  [{ key, label, type, category, required, custom, edited, defaultLabel, defaultType }] */
+function getAdmissionFieldConfig() {
+  const ov = loadAdmissionOverrides();
+  const deleted = new Set(loadAdmissionDeleted());
+  const optional = new Set(String((_serverSettings || {}).admissionOptionalFields || '')
+    .split(',').map(k => k.trim()).filter(Boolean));
+  const out = [];
+  ADMISSION_FIELD_GROUPS.forEach(g => g.fields.forEach(f => {
+    if (deleted.has(f.key)) return;
+    const o = ov[f.key] || {};
+    const defaultType = ADMISSION_DEFAULT_TYPES[f.key] || 'string';
+    out.push({
+      key: f.key, label: o.label || f.label, type: o.type || defaultType,
+      category: g.title, required: !optional.has(f.key), custom: false,
+      edited: !!(o.label || o.type), defaultLabel: f.label, defaultType, note: f.note || '',
+    });
+  }));
+  loadAdmissionCustomFields().forEach(f => out.push({
+    key: f.key, label: f.label, type: f.type, category: f.category, required: f.required,
+    custom: true, edited: false, defaultLabel: f.label, defaultType: f.type, note: '',
+  }));
+  return out;
+}
+window.getAdmissionFieldConfig = getAdmissionFieldConfig;
+
+function _ensureAdmissionToolbar(deletedCount) {
+  const bulk = document.querySelector('#admission-fields-card .adm-bulk');
+  if (!bulk) return;
+  let add = document.getElementById('adm-add-btn');
+  if (!add) {
+    add = document.createElement('button');
+    add.type = 'button'; add.id = 'adm-add-btn'; add.className = 'adm-bulk-btn adm-add-btn';
+    add.innerHTML = '<i class="fas fa-plus"></i> <span>Add Field</span>';
+    add.addEventListener('click', () => openAdmissionFieldEditor(null));
+    bulk.insertBefore(add, bulk.firstChild);
+  }
+  let rs = document.getElementById('adm-restore-btn');
+  if (!rs) {
+    rs = document.createElement('button');
+    rs.type = 'button'; rs.id = 'adm-restore-btn'; rs.className = 'adm-bulk-btn';
+    rs.innerHTML = '<i class="fas fa-rotate-left"></i> <span></span>';
+    rs.addEventListener('click', () => {
+      saveAdmissionDeleted([]);
+      renderAdmissionFields();
+      if (typeof showToast === 'function') showToast('Deleted fields restored.', 'success');
+    });
+    bulk.appendChild(rs);
+  }
+  rs.style.display = deletedCount ? '' : 'none';
+  rs.querySelector('span').textContent = 'Restore deleted (' + deletedCount + ')';
+}
+
 function renderAdmissionFields() {
   const host = document.getElementById('admission-fields-list');
   if (!host) return;
-  const optional = new Set(String((_serverSettings || {}).admissionOptionalFields || '')
-    .split(',').map(k => k.trim()).filter(Boolean));
+  // Keep unsaved toggle changes of built-in fields when we only re-render after an edit.
+  const live = {};
+  host.querySelectorAll('.adm-toggle').forEach(cb => { live[cb.dataset.key] = cb.checked; });
+  const cfg = getAdmissionFieldConfig();
+  _ensureAdmissionToolbar(loadAdmissionDeleted().length);
 
-  host.innerHTML = ADMISSION_FIELD_GROUPS.map(g => `
-    <div class="adm-group">
-      <div class="adm-group-title"><i class="fas ${g.icon}"></i> ${g.title}</div>
-      ${g.fields.map(f => `
-        <div class="adm-row" data-key="${f.key}">
-          <div class="adm-row-text">
-            <div class="adm-row-label">${f.label} <span class="adm-star">*</span></div>
-            ${f.note ? `<div class="adm-row-note">${f.note}</div>` : ''}
+  const rowHtml = c => {
+    const checked = (!c.custom && c.key in live) ? live[c.key] : c.required;
+    const t = _admTypeInfo(c.type);
+    return `
+      <div class="adm-row" data-key="${_admEsc(c.key)}">
+        <div class="adm-row-text">
+          <div class="adm-row-label">${_admEsc(c.label)} <span class="adm-star">*</span>
+            ${c.custom ? '<span class="adm-edited adm-custom" title="Custom field">custom</span>'
+              : (c.edited ? '<span class="adm-edited" title="Customised in this browser">edited</span>' : '')}
           </div>
-          <span class="adm-state"></span>
-          <label class="toggle-switch" title="Mandatory on/off">
-            <input type="checkbox" class="adm-toggle" data-key="${f.key}" ${optional.has(f.key) ? '' : 'checked'}>
-            <span class="toggle-slider"></span>
-          </label>
-        </div>`).join('')}
-    </div>`).join('');
+          ${c.note ? `<div class="adm-row-note">${_admEsc(c.note)}</div>` : ''}
+        </div>
+        <span class="adm-type" title="Field type"><i class="fas ${t.icon}"></i> ${_admEsc(t.label.split(' (')[0])}</span>
+        <button type="button" class="adm-edit-btn" data-act="edit" data-key="${_admEsc(c.key)}" title="Edit field"><i class="fas fa-pen"></i></button>
+        <button type="button" class="adm-edit-btn adm-del-btn" data-act="del" data-key="${_admEsc(c.key)}" title="Delete field"><i class="fas fa-trash"></i></button>
+        <span class="adm-state"></span>
+        <label class="toggle-switch" title="Mandatory on/off">
+          <input type="checkbox" class="adm-toggle" data-key="${_admEsc(c.key)}" ${checked ? 'checked' : ''}>
+          <span class="toggle-slider"></span>
+        </label>
+      </div>`;
+  };
 
-  host.querySelectorAll('.adm-toggle').forEach(cb => cb.addEventListener('change', refreshAdmissionRowStates));
+  host.innerHTML = ADMISSION_CATEGORIES.map(cat => {
+    const rows = cfg.filter(f => f.category === cat.id);
+    if (!rows.length) return '';
+    return `
+    <div class="adm-group">
+      <div class="adm-group-title"><i class="fas ${cat.icon}"></i> ${_admEsc(cat.title)}</div>
+      ${rows.map(rowHtml).join('')}
+    </div>`;
+  }).join('') || '<div class="adm-empty">No fields. Use “Add Field”, or “Restore deleted” to bring the original fields back.</div>';
+
+  host.querySelectorAll('.adm-toggle').forEach(cb => cb.addEventListener('change', () => {
+    refreshAdmissionRowStates();
+    if (cb.dataset.key.indexOf('custom_') === 0) persistAdmissionCustomRequired();
+  }));
+  host.querySelectorAll('.adm-edit-btn').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.act === 'del') deleteAdmissionField(b.dataset.key);
+    else openAdmissionFieldEditor(b.dataset.key);
+  }));
   refreshAdmissionRowStates();
+}
+
+async function deleteAdmissionField(key) {
+  const f = getAdmissionFieldConfig().find(x => x.key === key);
+  if (!f) return;
+  const ok = await showConfirmDialog(
+    f.custom
+      ? 'Delete the custom field "' + f.label + '"? This cannot be undone.'
+      : 'Remove "' + f.label + '" from the admission fields? You can bring it back with "Restore deleted".',
+    { title: 'Delete Field', confirmLabel: 'Delete' }
+  );
+  if (!ok) return;
+  if (f.custom) {
+    saveAdmissionCustomFields(loadAdmissionCustomFields().filter(x => x.key !== key));
+  } else {
+    const del = loadAdmissionDeleted();
+    if (!del.includes(key)) del.push(key);
+    saveAdmissionDeleted(del);
+  }
+  renderAdmissionFields();
+  if (typeof showToast === 'function') showToast('Field deleted.', 'success');
+}
+
+// ── Add / Edit dialog ─────────────────────────────────────────────────
+function _ensureAdmissionEditor() {
+  let ov = document.getElementById('adm-edit-modal');
+  if (ov) return ov;
+  ov = document.createElement('div');
+  ov.className = 'modal-overlay';
+  ov.id = 'adm-edit-modal';
+  ov.innerHTML = `
+    <div class="modal-box adm-edit-box" role="dialog" aria-modal="true" aria-labelledby="adm-edit-title">
+      <h3 id="adm-edit-title">Edit Field</h3>
+      <p class="adm-edit-sub" id="adm-edit-sub"></p>
+      <label class="adm-edit-lbl" for="adm-edit-label">Field name</label>
+      <input type="text" id="adm-edit-label" class="adm-edit-input" maxlength="60" autocomplete="off">
+      <div id="adm-edit-cat-wrap">
+        <label class="adm-edit-lbl" for="adm-edit-cat">Category</label>
+        <select id="adm-edit-cat" class="adm-edit-input">
+          ${ADMISSION_CATEGORIES.map(c => `<option value="${_admEsc(c.id)}">${_admEsc(c.title)}</option>`).join('')}
+        </select>
+      </div>
+      <label class="adm-edit-lbl" for="adm-edit-type">Data type</label>
+      <select id="adm-edit-type" class="adm-edit-input">
+        ${ADMISSION_FIELD_TYPES.map(t => `<option value="${t.value}">${_admEsc(t.label)}</option>`).join('')}
+      </select>
+      <div id="adm-edit-req-wrap">
+        <label class="adm-edit-lbl" for="adm-edit-req">Requirement</label>
+        <select id="adm-edit-req" class="adm-edit-input">
+          <option value="optional">Optional</option>
+          <option value="mandatory">Mandatory</option>
+        </select>
+      </div>
+      <div class="adm-edit-err" id="adm-edit-err"></div>
+      <div class="adm-edit-note"><i class="fas fa-circle-info"></i> Saved in this browser only &mdash; the server is not changed.</div>
+      <div class="modal-actions adm-edit-actions">
+        <button type="button" class="btn-cancel" id="adm-edit-reset">Reset</button>
+        <button type="button" class="btn-cancel" id="adm-edit-cancel">Cancel</button>
+        <button type="button" class="btn-primary" id="adm-edit-apply"><i class="fas fa-check"></i> <span>Apply</span></button>
+      </div>
+    </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov) closeAdmissionFieldEditor(); });
+  document.addEventListener('keydown', e => {
+    if (!ov.classList.contains('active')) return;
+    if (e.key === 'Escape') closeAdmissionFieldEditor();
+    if (e.key === 'Enter' && e.target.id === 'adm-edit-label') {
+      e.preventDefault(); document.getElementById('adm-edit-apply').click();
+    }
+  });
+  document.getElementById('adm-edit-cancel').addEventListener('click', closeAdmissionFieldEditor);
+  return ov;
+}
+
+function closeAdmissionFieldEditor() {
+  const ov = document.getElementById('adm-edit-modal');
+  if (ov) ov.classList.remove('active');
+}
+
+/** key = null → add a new custom field; otherwise edit that field. */
+function openAdmissionFieldEditor(key) {
+  const isAdd = !key;
+  const c = isAdd ? null : getAdmissionFieldConfig().find(x => x.key === key);
+  if (!isAdd && !c) return;
+  if (isAdd && loadAdmissionCustomFields().length >= ADMISSION_MAX_CUSTOM) {
+    if (typeof showToast === 'function') showToast('Custom field limit reached (' + ADMISSION_MAX_CUSTOM + ').', 'error');
+    return;
+  }
+  const isCustom = isAdd || c.custom;
+  const ov = _ensureAdmissionEditor();
+  const labelEl = document.getElementById('adm-edit-label');
+  const catEl   = document.getElementById('adm-edit-cat');
+  const typeEl  = document.getElementById('adm-edit-type');
+  const reqEl   = document.getElementById('adm-edit-req');
+  const errEl   = document.getElementById('adm-edit-err');
+
+  document.getElementById('adm-edit-title').textContent = isAdd ? 'Add Field' : 'Edit Field';
+  document.getElementById('adm-edit-sub').textContent = isAdd
+    ? 'Create a new field for the New Admission form.'
+    : (c.custom ? 'Custom field' : 'Original: ' + c.defaultLabel + ' · ' + _admTypeInfo(c.defaultType).label);
+  document.getElementById('adm-edit-cat-wrap').style.display = isCustom ? '' : 'none';
+  document.getElementById('adm-edit-req-wrap').style.display = isCustom ? '' : 'none';
+  labelEl.value = isAdd ? '' : c.label;
+  catEl.value   = isAdd ? 'Personal Information' : c.category;
+  typeEl.value  = isAdd ? 'string' : c.type;
+  reqEl.value   = (!isAdd && c.required) ? 'mandatory' : 'optional';
+  errEl.textContent = '';
+
+  // Fresh buttons on every open so handlers always point at this field.
+  const apply = document.getElementById('adm-edit-apply');
+  const reset = document.getElementById('adm-edit-reset');
+  const apply2 = apply.cloneNode(true); apply.replaceWith(apply2);
+  const reset2 = reset.cloneNode(true); reset.replaceWith(reset2);
+  apply2.querySelector('span').textContent = isAdd ? 'Add Field' : 'Apply';
+  reset2.style.display = (!isAdd && !c.custom) ? '' : 'none';
+
+  apply2.addEventListener('click', () => {
+    const label = labelEl.value.replace(/[\u0000-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+    if (!label) { errEl.textContent = 'Field name cannot be empty.'; return; }
+    if (label.length > 60) { errEl.textContent = 'Field name is too long (max 60).'; return; }
+    const dup = getAdmissionFieldConfig().find(x => x.key !== key && x.label.toLowerCase() === label.toLowerCase());
+    if (dup) { errEl.textContent = '"' + dup.label + '" is already used by another field.'; return; }
+
+    let ok = true;
+    if (isCustom) {
+      const list = loadAdmissionCustomFields();
+      const data = { label, category: catEl.value, type: typeEl.value, required: reqEl.value === 'mandatory' };
+      if (isAdd) list.push(Object.assign({ key: _admNewKey(label) }, data));
+      else { const f = list.find(x => x.key === key); if (f) Object.assign(f, data); }
+      ok = saveAdmissionCustomFields(list);
+    } else {
+      const map = loadAdmissionOverrides();
+      const entry = {
+        label: label !== c.defaultLabel ? label : '',
+        type:  typeEl.value !== c.defaultType ? typeEl.value : '',
+      };
+      if (entry.label || entry.type) map[key] = entry; else delete map[key];
+      ok = saveAdmissionOverrides(map);
+    }
+    if (!ok) { errEl.textContent = 'Could not save in this browser (storage blocked).'; return; }
+    closeAdmissionFieldEditor();
+    renderAdmissionFields();
+    if (typeof showToast === 'function') showToast(isAdd ? 'Field added.' : 'Field updated.', 'success');
+  });
+
+  reset2.addEventListener('click', () => {
+    const map = loadAdmissionOverrides();
+    delete map[key];
+    saveAdmissionOverrides(map);
+    closeAdmissionFieldEditor();
+    renderAdmissionFields();
+    if (typeof showToast === 'function') showToast('Field reset to default.', 'success');
+  });
+
+  ov.classList.add('active');
+  setTimeout(() => { labelEl.focus(); labelEl.select(); }, 30);
 }
 
 function refreshAdmissionRowStates() {
@@ -856,14 +1222,25 @@ function refreshAdmissionRowStates() {
 function setAllAdmissionFields(required) {
   document.querySelectorAll('#admission-fields-list .adm-toggle').forEach(cb => { cb.checked = required; });
   refreshAdmissionRowStates();
+  persistAdmissionCustomRequired();
 }
 
-/** Comma-separated keys of the fields switched OFF (optional). */
+/** Comma-separated keys of the built-in fields switched OFF (optional).
+ *  Custom fields are frontend-only and never sent. Built-in fields that were
+ *  deleted here keep whatever the server already has for them. */
 function collectAdmissionOptionalFields() {
-  const toggles = document.querySelectorAll('#admission-fields-list .adm-toggle');
-  // Panel not rendered yet → keep whatever the server already has.
-  if (!toggles.length) return String((_serverSettings || {}).admissionOptionalFields || '');
-  return Array.from(toggles).filter(cb => !cb.checked).map(cb => cb.dataset.key).join(',');
+  const server = String((_serverSettings || {}).admissionOptionalFields || '')
+    .split(',').map(k => k.trim()).filter(Boolean);
+  const rendered = new Set();
+  const off = [];
+  document.querySelectorAll('#admission-fields-list .adm-toggle').forEach(cb => {
+    const k = cb.dataset.key;
+    if (k.indexOf('custom_') === 0) return;
+    rendered.add(k);
+    if (!cb.checked) off.push(k);
+  });
+  server.forEach(k => { if (!rendered.has(k) && !off.includes(k)) off.push(k); });
+  return off.join(',');
 }
 
 // ═══════════════════════════════════════════════
@@ -1542,6 +1919,12 @@ async function resetSettings() {
     const fresh = await apiResetSettings();
     _serverSettings = fresh;
     _mirrorServerSettingsToLocalStorage(fresh);
+
+    try {
+      localStorage.removeItem(ADMISSION_OVERRIDES_KEY);
+      localStorage.removeItem(ADMISSION_CUSTOM_KEY);
+      localStorage.removeItem(ADMISSION_DELETED_KEY);
+    } catch (e) { /* ignore */ }
 
     loadClasses();
     loadLateFee();

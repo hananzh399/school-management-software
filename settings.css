@@ -1366,3 +1366,45 @@ select option { background: var(--bg-secondary); color: var(--text-primary); }
   padding: 14px 24px 20px; font-size: 12.5px; color: var(--text-muted);
   display: flex; gap: 8px; align-items: flex-start;
 }
+
+/* ── ADMISSION: EDIT FIELD (rename + type) ───────────────── */
+.adm-type {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 20px;
+  color: var(--text-muted); border: 1px solid var(--border);
+}
+.adm-type i { font-size: 10px; opacity: .8; }
+.adm-edit-btn {
+  width: 32px; height: 32px; flex-shrink: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 10px; border: 1px solid var(--border); background: transparent;
+  color: var(--text-muted); font-size: 12px; transition: background .2s, border-color .2s, color .2s;
+}
+.adm-edit-btn:hover { background: var(--green-light); border-color: var(--green); color: var(--green); }
+.adm-edited {
+  margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 20px;
+  color: var(--orange); background: var(--orange-light); vertical-align: middle;
+}
+.adm-edit-box { max-width: 420px; text-align: left; }
+.adm-edit-box h3 { margin-bottom: 4px; }
+.adm-edit-sub { margin-bottom: 16px !important; }
+.adm-edit-lbl { display: block; font-size: 12px; font-weight: 700; color: var(--text-muted); margin: 12px 0 6px; }
+.adm-edit-input {
+  width: 100%; padding: 10px 12px; border-radius: 10px; font: 500 14px 'Inter', sans-serif;
+  color: var(--text-main); background: var(--bg-input); border: 1px solid var(--border); outline: none;
+}
+.adm-edit-input:focus { border-color: var(--green); }
+.adm-edit-err { min-height: 18px; margin-top: 8px; font-size: 12.5px; color: var(--red); }
+.adm-edit-note { font-size: 12px; color: var(--text-muted); margin: 4px 0 18px; display: flex; gap: 6px; }
+.adm-edit-actions { justify-content: flex-end; }
+@media (max-width: 600px) {
+  .adm-row { flex-wrap: wrap; }
+  .adm-row-text { flex-basis: 100%; }
+}
+
+/* ── ADMISSION: ADD / DELETE FIELDS ──────────────────────── */
+.adm-add-btn { color: #fff; background: var(--green); border-color: var(--green); }
+.adm-add-btn:hover { background: var(--green-dark); border-color: var(--green-dark); }
+.adm-del-btn:hover { background: var(--red-light); border-color: var(--red); color: var(--red); }
+.adm-custom { color: var(--purple); background: var(--purple-light); }
+.adm-empty { padding: 28px 8px; text-align: center; font-size: 13px; color: var(--text-muted); }
