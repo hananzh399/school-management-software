@@ -119,9 +119,6 @@
       <button class="tab-btn" onclick="switchTab('teacherlogin', this)">
         <i class="fas fa-user-lock"></i> <span data-i18n="set.tabTeacherLogin">Teacher Login</span>
       </button>
-      <button class="tab-btn" onclick="switchTab('admission', this)">
-        <i class="fas fa-user-plus"></i> Admission Management
-      </button>
     </div>
 
     <!-- ═══════════════════ TAB: SCHOOL INFO ═══════════════════ -->
@@ -233,28 +230,6 @@
             </div>
           </div>
 
-        </div>
-      </div>
-    </div>
-
-    <!-- ═══════════════════ TAB: ADMISSION MANAGEMENT ═══════════════════ -->
-    <div class="tab-panel" id="tab-admission">
-      <!-- ── New Admission: mandatory-field switches ── -->
-      <div class="section-card" id="admission-fields-card">
-        <div class="section-header">
-          <div class="section-header-info">
-            <h2><i class="fas fa-user-plus"></i> <span data-i18n="set.admissionTitle">New Admission &mdash; Mandatory Fields</span></h2>
-            <p><span data-i18n="set.admSwitch">Switch the red</span> <span class="adm-star">*</span> <span data-i18n="set.admSwitchTail">on or off. A field that is switched off becomes optional in</span> <b data-i18n="set.admInStudentMgmt">Student Management</b> <span data-i18n="set.admImport">(new admission, edit and import).</span></p>
-          </div>
-          <div class="adm-bulk">
-            <button type="button" class="adm-bulk-btn" onclick="setAllAdmissionFields(true)"><i class="fas fa-check-double"></i> <span data-i18n="set.allRequired">All required</span></button>
-            <button type="button" class="adm-bulk-btn" onclick="setAllAdmissionFields(false)"><i class="fas fa-ban"></i> <span data-i18n="set.allOptional">All optional</span></button>
-          </div>
-        </div>
-        <div id="admission-fields-list" class="adm-fields-list"></div>
-        <div class="adm-footnote">
-          <i class="fas fa-circle-info"></i>
-          <span data-i18n="set.admFootnote">Roll Number, Age and Tuition Fee are filled in by the system, so they are not listed. Click</span> <b data-i18n="common.saveAll">Save All</b> <span data-i18n="set.toApply">to apply.</span>
         </div>
       </div>
     </div>

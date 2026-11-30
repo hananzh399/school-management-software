@@ -531,6 +531,26 @@ function admWrapProfile(key, html) {
     return getAdmissionFieldSettings().deleted.has(key) ? '' : html;
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+   "EDIT ADMISSION FORM" EDITOR — hooks (the editor itself is admission-form-editor.js)
+   The button at the top of the admission form opens that editor. It reads the current
+   field setup through these functions and, once the user presses Save Changes, hands the
+   updated settings row back through setRow() so the form redraws immediately.
+   ───────────────────────────────────────────────────────────────────────── */
+window.ssAdmissionHooks = {
+    settings:    () => getAdmissionFieldSettings(),
+    optional:    () => getAdmissionOptionalSet(),
+    feeMode:     key => admFeeMode(key),
+    cleanConfig: (type, cfg) => _admsCleanConfig(type, cfg),
+    getRow:      () => (SCHOOL_INFO_CACHE && typeof SCHOOL_INFO_CACHE === 'object') ? SCHOOL_INFO_CACHE : {},
+    setRow:      row => {
+        SCHOOL_INFO_CACHE = (row && typeof row === 'object') ? row : {};
+        applyAdmissionRequiredConfig();
+    },
+    apiBase:     () => SETTINGS_API_BASE,
+    schoolId:    () => getCurrentSchoolId()
+};
+
 function _admParseCustom(v) {
     if (v && typeof v === 'object') return v;
     if (typeof v === 'string' && v.trim()) { try { const o = JSON.parse(v); return o && typeof o === 'object' ? o : {}; } catch (e) { /* fall through */ } }
@@ -1725,6 +1745,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const feeTuitionDisc   = document.getElementById('fee-discount-tuition');
     const feeTransDisc     = document.getElementById('fee-discount-transport');
     const feeSiblingDisc   = document.getElementById('fee-discount-sibling');
+    const feeArrears       = document.getElementById('fee-arrears');
     const transportFeeInput= document.querySelector('input[name="transportFee"]');
     const netTotalInput    = document.getElementById('fee-net-total');
 
@@ -2039,9 +2060,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const trDisc       = v(feeTransDisc);
         const sibDisc      = v(feeSiblingDisc);
         const monthlyTrans = v(transportFeeInput);
+        // Arrears (previous dues) are money the student still owes, so they
+        // are part of what is payable. They used to be left out, which made
+        // Net Payable ignore the Arrears box completely. Never negative.
+        const arrears      = Math.max(0, v(feeArrears));
         // NOTE: Books fee and Other fees are intentionally excluded from the
         // database net total — they appear only on the voucher at print time.
-        const netTotal = (standard + admission + monthlyTrans) - (tDisc + trDisc + sibDisc);
+        const netTotal = (standard + admission + monthlyTrans + arrears) - (tDisc + trDisc + sibDisc);
         // Settings → "Net Payable: editable": once the user has typed (or an existing value was loaded),
         // the figure is theirs and is no longer recalculated.
         if (netTotalInput && !(admFeeMode('netPayable') === 'manual' && netTotalInput.dataset.admManual === '1')) {
@@ -2054,7 +2079,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    [feeStandard, feeAdmission, feeTuitionDisc, feeTransDisc, feeSiblingDisc, transportFeeInput, feeBooks, feeBooksDisc].forEach(el => {
+    [feeStandard, feeAdmission, feeArrears, feeTuitionDisc, feeTransDisc, feeSiblingDisc, transportFeeInput, feeBooks, feeBooksDisc].forEach(el => {
         if (el) el.addEventListener('input', performFinancialAudit);
     });
 
@@ -4236,6 +4261,7 @@ if (certUploadInput) {
             </div>
             <div class="fee-summary-row">
                 <span class="net-label">Total Discounts Applied: <span style="font-family:'Roboto Mono',monospace; color:var(--ink-900); font-weight:700;">${fmtRs(totalDiscount)}</span>${studentData.isLifetime ? ' &nbsp;·&nbsp; Lifetime' : (studentData.discountExpiry ? ` &nbsp;·&nbsp; Valid Until ${esc(studentData.discountExpiry)}` : '')}</span>
+                ${Number(studentData.arrears) > 0 ? `<span class="net-label">Arrears (Previous Dues): <span style="font-family:'Roboto Mono',monospace; color:var(--ink-900); font-weight:700;">${fmtRs(studentData.arrears)}</span></span>` : ''}
                 <span class="net-label">Net Payable (First Month): <span class="net-value">${fmtRs(studentData.netPayable)}</span></span>
             </div>
         </section>
@@ -7195,10 +7221,10 @@ ${pagesHtml}
 
             if (updateFees && classChanged) {
                 // Same maths as the admission/edit form's performFinancialAudit():
-                // net = (standard + admission + transport) - (tuition + transport + sibling discounts)
+                // net = (standard + admission + transport + arrears) - (tuition + transport + sibling discounts)
                 const num = v => parseFloat(v) || 0;
                 s.standardFee = getStandardFeeForClass(destClass);
-                const net = (num(s.standardFee) + num(s.admissionFee) + num(s.transportFee))
+                const net = (num(s.standardFee) + num(s.admissionFee) + num(s.transportFee) + Math.max(0, num(s.arrears)))
                           - (num(s.tuitionDiscount) + num(s.transportDiscount) + num(s.siblingDiscount));
                 s.netPayable = Math.max(0, net).toFixed(0);
                 // Annual fund is also set per class in Settings.
@@ -12578,7 +12604,7 @@ function _impBuildNewStudent(vals, cls, section, todayIso) {
         rollNo: vals.rollNo || '', regNo: vals.regNo || '',
         status: 'active', isLifetime: false
     };
-    s.netPayable = Math.max(0, (s.standardFee + s.admissionFee + s.transportFee)
+    s.netPayable = Math.max(0, (s.standardFee + s.admissionFee + s.transportFee + (Number(s.arrears) || 0))
                              - (s.tuitionDiscount + s.transportDiscount + s.siblingDiscount));
     return s;
 }
@@ -12835,9 +12861,9 @@ function buildImportPlan() {
         if (u.section) changes.section = u.section;
         const merged = Object.assign({}, u.existing, changes);
         if (changes.dob) changes.age = _impAgeFromDob(changes.dob);
-        if (['standardFee', 'admissionFee', 'transportFee', 'tuitionDiscount', 'transportDiscount', 'siblingDiscount'].some(k => k in changes)) {
+        if (['standardFee', 'admissionFee', 'transportFee', 'arrears', 'tuitionDiscount', 'transportDiscount', 'siblingDiscount'].some(k => k in changes)) {
             const n = k => Number(merged[k]) || 0;
-            changes.netPayable = Math.max(0, (n('standardFee') + n('admissionFee') + n('transportFee')) - (n('tuitionDiscount') + n('transportDiscount') + n('siblingDiscount')));
+            changes.netPayable = Math.max(0, (n('standardFee') + n('admissionFee') + n('transportFee') + Math.max(0, n('arrears'))) - (n('tuitionDiscount') + n('transportDiscount') + n('siblingDiscount')));
         }
         u.changes = changes;
     });

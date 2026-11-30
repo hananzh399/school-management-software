@@ -584,7 +584,7 @@
         var nf2 = changed[norm(st.studentClass)];
         if (nf2 == null || (st.standardFee != null && Number(st.standardFee) === nf2)) continue;
         st.standardFee = nf2;
-        st.netPayable = Math.max(0, nf2 + amt(st.admissionFee) + amt(st.transportFee) - amt(st.tuitionDiscount) - amt(st.transportDiscount) - amt(st.siblingDiscount));
+        st.netPayable = Math.max(0, nf2 + amt(st.admissionFee) + amt(st.transportFee) + Math.max(0, amt(st.arrears)) - amt(st.tuitionDiscount) - amt(st.transportDiscount) - amt(st.siblingDiscount));
         await c.db.run('UPDATE students SET json = ?, dirty = 1, updated_at = ? WHERE id = ?', [JSON.stringify(st), Date.now(), rows[i].id]);
       }
     }
@@ -614,6 +614,32 @@
       return fail(400, 'bad_language', 'Language must be "en" or "ur".');
     }
     var next = pickFields({ language: want }, SETTINGS_LANGUAGE, await settingsLoad(c.db, c.sc));
+    await settingsStore(c.db, next);
+    return json(200, next);
+  }
+
+  /* PUT /api/settings/{schoolId}/admission-fields -> the New Admission form's field edits
+     (renamed / added / removed fields, sections, fee modes) plus the built-in mandatory
+     switches, saved together from Student Management > "Edit Admission Form".
+     Same checks as SchoolSettingsController#saveAdmissionFields. */
+  async function settingsAdmissionFields(c) {
+    var g = settingsGuard(c); if (g) return g;
+    var locked = lockError(c.sc, 'settings'); if (locked) return locked;
+    var inc = c.body && typeof c.body === 'object' ? c.body : {};
+    var raw = inc.config == null ? '' : String(inc.config);
+    if (!raw.trim()) return fail(400, 'bad_config', 'config is required.');
+    if (raw.length > 200000) return fail(400, 'bad_config', 'Admission field configuration is too large.');
+    var parsed = null;
+    try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return fail(400, 'bad_config', 'Admission field configuration must be a JSON object.');
+    }
+    var next = Object.assign({}, await settingsLoad(c.db, c.sc), { admissionFieldConfig: JSON.stringify(parsed) });
+    if (inc.optionalFields != null) {
+      var opt = String(inc.optionalFields).trim();
+      if (!/^[A-Za-z0-9_,]{0,1000}$/.test(opt)) return fail(400, 'bad_optional', 'optionalFields is not a valid key list.');
+      next.admissionOptionalFields = opt;
+    }
     await settingsStore(c.db, next);
     return json(200, next);
   }
@@ -1545,6 +1571,7 @@
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)$/,                  fn: settingsSave,   body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/timing$/,          fn: settingsTiming, body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/language$/,        fn: settingsLanguage, body: true },
+    { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/admission-fields$/, fn: settingsAdmissionFields, body: true },
     { m: 'GET',    re: /^\/api\/settings\/([^/]+)\/classes$/,         fn: settingsClasses },
     { m: 'POST',   re: /^\/api\/settings\/([^/]+)\/reset$/,           fn: settingsReset },
     { m: 'PUT',    re: /^\/api\/finance\/(staff-bonus)$/,                fn: bonusPut,         body: true },

@@ -458,6 +458,14 @@
             <form id="student-admission-form" class="modal-body-scroll">
                 <input type="hidden" id="edit-student-id" name="_editRegNo">
 
+                <!-- EDIT ADMISSION FORM: rename / add / remove fields and set which are mandatory (admission-form-editor.js) -->
+                <div class="adm-ed-topbar" id="adm-ed-topbar">
+                    <button type="button" class="adm-ed-open-btn" id="adm-ed-open-btn" onclick="openAdmissionFormEditor()">
+                        <i class="fas fa-sliders"></i> <span data-i18n="stu.editAdmissionForm">Edit Admission Form</span>
+                    </button>
+                    <span class="adm-ed-topbar-hint" data-i18n="stu.editAdmissionFormHint">Rename, add or remove fields and choose which ones are mandatory.</span>
+                </div>
+
                 <!-- SECTION: STUDENT PHOTO -->
                 <div class="image-upload-wrapper">
                     <div class="image-preview-circle">
@@ -1727,6 +1735,7 @@
     <script src="shared-data.js"></script>
     <script src="id-photo-align.js"></script>
     <script src="manage-students.js"></script>
+    <script src="admission-form-editor.js?v=1"></script>
 <script src="setup-check.js?v=20261027b"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
