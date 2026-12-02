@@ -5677,7 +5677,7 @@ async function autoSettleFinesIfFullyPaid(student, monthKey) {
    fee table uses (GET /status-all/{month} for each billed month) plus the
    saved voucher snapshots (fee / arrears split) and the student's payments.
    ============================================================================ */
-const FR_MAX_MONTHS = 12;   // the record keeps one year of history
+const FR_MAX_MONTHS = 12;   // only used when there is no session to bound the record
 let _frMonthCache = {};          // monthKey -> { at, map: Map(regNo -> ledger row) }
 let _frStudents = [];            // students shown in the list pane
 let _frRecords = new Map();      // studentId -> built record
@@ -5688,13 +5688,39 @@ function _frNum(v) { return Number(v) || 0; }
 function _frMoney(n) { return 'Rs. ' + Math.round(_frNum(n)).toLocaleString(); }
 function _frDateLabel(d) { return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }); }
 
-/** Billed months (oldest -> newest): every month with a saved voucher + the current month. */
+/**
+ * Months the record covers (oldest -> newest).
+ * With a current session: EVERY month of that session, from its first month
+ * up to the latest billed month (the fee month or the newest voucher,
+ * whichever is later) - months after that cannot hold data yet, so they are
+ * not fetched. A month nobody was billed in is simply skipped when each
+ * student's rows are built, so the record is complete without any gaps
+ * depending on which months happen to have a saved voucher.
+ * Without a session it falls back to the old behaviour (billed months + the
+ * current month, last FR_MAX_MONTHS).
+ */
 function _frMonthKeys() {
-    const set = new Set([getCurrentFeeMonthKey()]);
+    const cur = getCurrentFeeMonthKey();
+    const set = new Set([cur]);
     getGeneratedVouchers().forEach(r => {
         if (r && /^\d{4}-\d{2}$/.test(r.monthKey || '')) set.add(r.monthKey);
     });
-    return filterMonthKeysToSession(Array.from(set).sort()).slice(-FR_MAX_MONTHS);
+    const billed = Array.from(set).sort();
+
+    const range = getCurrentSessionRange();
+    if (range) {
+        const from = _sessionMonthIndex(range.start), to = _sessionMonthIndex(range.end);
+        if (from !== null && to !== null && to >= from) {
+            const last = billed[billed.length - 1];
+            const keys = [];
+            for (let i = from; i <= to; i++) {
+                const k = _sessionKeyFromIndex(i);
+                if (k <= last) keys.push(k);
+            }
+            if (keys.length) return keys;
+        }
+    }
+    return filterMonthKeysToSession(billed).slice(-FR_MAX_MONTHS);
 }
 
 async function _frFetchMonth(monthKey, force) {
@@ -5724,11 +5750,29 @@ function _frPaidTs(row) {
     return isNaN(t) ? 0 : t;
 }
 
-function _frPaidLabel(row) {
+/**
+ * Latest date a payment for this month was taken, from the device's local
+ * payment list. student.feePayments is NOT saved on the server, so this is
+ * only a fallback for when the ledger row carries no date.
+ */
+function _frLocalPaidTs(student, monthKey) {
+    const ts = (Array.isArray(student && student.feePayments) ? student.feePayments : [])
+        .filter(p => p && p.monthKey === monthKey && p.method !== 'discount' && _frNum(p.amount) > 0)
+        .map(p => new Date(p.date).getTime())
+        .filter(t => !isNaN(t));
+    return ts.length ? Math.max(...ts) : 0;
+}
+
+/**
+ * "Paid on" text for one month. Order: the ledger's own payDate, then the
+ * ledger's lastTransactionDate, then the newest local payment. If money was
+ * paid but no source knows when, say so instead of leaving a bare dash.
+ */
+function _frPaidLabel(row, localTs) {
     if (!row || _frNum(row.paidAmount) <= 0) return '—';
     if (row.payDate) return String(row.payDate);
-    const ts = _frPaidTs(row);
-    return ts ? _frDateLabel(new Date(ts)) : '—';
+    const ts = _frPaidTs(row) || localTs || 0;
+    return ts ? _frDateLabel(new Date(ts)) : 'Date not recorded';
 }
 
 /** Builds one student's month-by-month rows and totals. */
@@ -5759,7 +5803,8 @@ function _frBuildRecord(student, months, maps) {
         rows.push({
             monthKey, label: feeMonthDisplayLabel(monthKey, 'en-US', 'short'),
             fee, arrears, fine, discount, payable, paid, balance, status,
-            paidOn: _frPaidLabel(led), paidTs: _frPaidTs(led),
+            paidOn: _frPaidLabel(led, _frLocalPaidTs(student, monthKey)),
+            paidTs: _frPaidTs(led) || (paid > 0 ? _frLocalPaidTs(student, monthKey) : 0),
             newCharge: Math.max(0, payable - prevBalance)
         });
         prevBalance = balance;
@@ -5800,6 +5845,12 @@ function closeFeeRecordModal() {
 }
 
 function _frFeeMonthLabelNow() { return getCurrentFeeMonthLabel(); }
+function _frSessionSubtitle() {
+    const sess = (typeof _currentSessionCache !== 'undefined') ? _currentSessionCache : null;
+    return sess
+        ? 'Every student \u00b7 session ' + sessionTitleOf(sess) + ' \u00b7 up to ' + _frFeeMonthLabelNow()
+        : 'Every student \u00b7 up to ' + _frFeeMonthLabelNow();
+}
 
 /* ---- Pane 1: all students in the open class / All Classes ---- */
 async function openFeeRecordList() {
@@ -5808,7 +5859,7 @@ async function openFeeRecordList() {
     const token = ++_frLoadToken;
     _frOpenedFromList = true;
 
-    _frShowModal(`Fee Record — ${feeClassTitle(scope)}`, 'Every student \u00b7 last 12 months up to ' + _frFeeMonthLabelNow());
+    _frShowModal(`Fee Record — ${feeClassTitle(scope)}`, _frSessionSubtitle());
     document.getElementById('fr-list-pane').style.display = 'block';
     document.getElementById('fr-detail-pane').style.display = 'none';
     document.getElementById('fr-search-input').value = '';
@@ -5891,7 +5942,7 @@ function backToFeeRecordList() {
     document.getElementById('fr-detail-pane').style.display = 'none';
     document.getElementById('fr-list-pane').style.display = 'block';
     document.getElementById('fr-title').textContent = `Fee Record — ${feeClassTitle(currentFeeClassName)}`;
-    document.getElementById('fr-subtitle').textContent = 'Every student \u00b7 last 12 months up to ' + _frFeeMonthLabelNow();
+    document.getElementById('fr-subtitle').textContent = _frSessionSubtitle();
 }
 
 function openFeeRecordDetail(studentId) {
@@ -5964,27 +6015,49 @@ function _frRenderDetail(rec) {
             </tr>`).join('')
         : `<tr><td colspan="10" class="fr-empty">No fee has been billed to this student yet.</td></tr>`;
 
-    const pays = (Array.isArray(s.feePayments) ? s.feePayments : [])
-        .filter(p => p && _frNum(p.amount) !== 0)
-        // keep only the same one-year window as the month table
-        .filter(p => {
-            if (!rec.firstMonth) return true;
-            if (/^\d{4}-\d{2}$/.test(p.monthKey || '')) return p.monthKey >= rec.firstMonth;
-            const t = new Date(p.date).getTime();
-            const from = new Date(Number(rec.firstMonth.slice(0, 4)), Number(rec.firstMonth.slice(5, 7)) - 1, 1).getTime();
-            return isNaN(t) || t >= from;
-        })
-        .slice()
+    // Payments of the whole record window (the session). The local list is
+    // device-only, so any amount the server ledger says was paid but that
+    // list does not account for is added back as a ledger line - otherwise a
+    // refreshed page or a second device would show an empty history.
+    const allLocal = (Array.isArray(s.feePayments) ? s.feePayments : []).filter(p => p && _frNum(p.amount) !== 0);
+    const inWindow = p => {
+        if (!rec.firstMonth) return true;
+        if (/^\d{4}-\d{2}$/.test(p.monthKey || '')) return p.monthKey >= rec.firstMonth;
+        const t = new Date(p.date).getTime();
+        const from = new Date(Number(rec.firstMonth.slice(0, 4)), Number(rec.firstMonth.slice(5, 7)) - 1, 1).getTime();
+        return isNaN(t) || t >= from;
+    };
+    const ledgerTsFor = mk => { const r = rec.rows.find(x => x.monthKey === mk); return r ? r.paidTs : 0; };
+
+    const fromLedger = [];
+    rec.rows.forEach(r => {
+        if (r.paid <= 0) return;
+        const localSum = allLocal
+            .filter(p => p.monthKey === r.monthKey && p.method !== 'discount')
+            .reduce((t, p) => t + _frNum(p.amount), 0);
+        const gap = r.paid - localSum;
+        if (gap > 0.5) {
+            fromLedger.push({
+                date: r.paidTs ? new Date(r.paidTs).toISOString() : '',
+                monthKey: r.monthKey, amount: gap, feeType: 'Fee', method: '',
+                notes: localSum > 0 ? 'Earlier payment(s), from the ledger' : 'From the ledger'
+            });
+        }
+    });
+
+    const pays = allLocal.filter(inWindow).concat(fromLedger)
         .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
     document.getElementById('fr-payments-body').innerHTML = pays.length
         ? pays.map(p => {
-            const d = new Date(p.date);
+            let d = new Date(p.date);
+            // A payment with no usable date borrows its month's ledger date.
+            if (isNaN(d.getTime())) { const ts = ledgerTsFor(p.monthKey); if (ts) d = new Date(ts); }
             const isDiscount = p.method === 'discount';
             const monthLbl = /^\d{4}-\d{2}$/.test(p.monthKey || '')
                 ? feeMonthDisplayLabel(p.monthKey, 'en-US', 'short') : (p.monthLabel || p.monthKey || '—');
             return `
                 <tr>
-                    <td>${isNaN(d.getTime()) ? '—' : _frDateLabel(d)}</td>
+                    <td>${isNaN(d.getTime()) ? 'Date not recorded' : _frDateLabel(d)}</td>
                     <td>${escapeHtml(monthLbl)}</td>
                     <td style="font-weight:700;color:${isDiscount ? '#b45309' : '#16a34a'};">${_frMoney(p.amount)}</td>
                     <td>${isDiscount ? 'Discount' : escapeHtml(p.feeType || 'Fee')}</td>
