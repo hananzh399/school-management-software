@@ -262,6 +262,17 @@
           </div>
         </div>
 
+        <div class="variables-panel" style="padding: 24px; margin-bottom: 16px;">
+          <div class="var-item">
+            <label data-i18n="set.billingCutoff">Billing Month Cutoff Day</label>
+            <div class="input-prefix-wrap">
+              <input type="number" id="billing-cutoff-day" class="var-input" value="25" min="0" max="31">
+              <span class="input-suffix" data-i18n="set.ofEveryMonth">of every month</span>
+            </div>
+            <div class="var-hint" data-i18n="set.billingCutoffHint">Vouchers generated before this day are for the current month; on or after it they are for next month. "Move to Next Month" is allowed from this day. Enter 0 to turn this rule off.</div>
+          </div>
+        </div>
+
         <div class="latefee-toggle-bar">
           <div>
             <div class="toggle-label" data-i18n="set.lateFeeEnabledLbl">Late Fee Enabled</div>

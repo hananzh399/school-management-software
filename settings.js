@@ -26,6 +26,7 @@ const DEFAULT_CLASSES = [
 const DEFAULT_LATEFEE = {
   enabled:     true,
   deadlineDay: 10,
+  billingCutoffDay: 25,
   type:        'fixed',
   amount:      200,
   grace:       0,
@@ -788,6 +789,7 @@ function loadLateFee() {
   const saved = {
     enabled:     s.lateFeeEnabled !== false,
     deadlineDay: s.lateFeeDeadlineDay ?? DEFAULT_LATEFEE.deadlineDay,
+    billingCutoffDay: s.billingCutoffDay ?? DEFAULT_LATEFEE.billingCutoffDay,
     type:        s.lateFeeType        ?? DEFAULT_LATEFEE.type,
     amount:      s.lateFeeAmount      ?? DEFAULT_LATEFEE.amount,
     grace:       s.lateFeeGrace       ?? DEFAULT_LATEFEE.grace,
@@ -797,6 +799,7 @@ function loadLateFee() {
 
   document.getElementById('latefee-enabled').checked    = saved.enabled;
   document.getElementById('latefee-deadline-day').value = saved.deadlineDay;
+  document.getElementById('billing-cutoff-day').value   = saved.billingCutoffDay;
   document.getElementById('latefee-type').value         = saved.type;
   document.getElementById('latefee-amount').value       = saved.amount;
   document.getElementById('latefee-grace').value        = saved.grace;
@@ -1329,6 +1332,10 @@ async function saveAll() {
   const lateFee = {
     enabled:     document.getElementById('latefee-enabled').checked,
     deadlineDay: parseInt(document.getElementById('latefee-deadline-day').value, 10) || 0,
+    billingCutoffDay: (() => {
+      const v = parseInt(document.getElementById('billing-cutoff-day').value, 10);
+      return Number.isFinite(v) ? Math.min(Math.max(v, 0), 31) : DEFAULT_LATEFEE.billingCutoffDay;
+    })(),
     type:        document.getElementById('latefee-type').value,
     amount:      parseFloat(document.getElementById('latefee-amount').value) || 0,
     grace:       parseInt(document.getElementById('latefee-grace').value, 10) || 0,
@@ -1401,6 +1408,7 @@ async function saveAll() {
 
     lateFeeEnabled:     lateFee.enabled,
     lateFeeDeadlineDay: lateFee.deadlineDay,
+    billingCutoffDay:   lateFee.billingCutoffDay,
     lateFeeType:        lateFee.type,
     lateFeeAmount:      lateFee.amount,
     lateFeeGrace:       lateFee.grace,

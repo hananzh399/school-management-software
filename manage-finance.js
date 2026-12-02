@@ -768,6 +768,7 @@ async function refreshLatefeeConfigCache() {
         grace: settings.lateFeeGrace,
         repeatEnabled: settings.lateFeeRepeatEnabled,
         intervalDays: settings.lateFeeIntervalDays,
+        billingCutoffDay: settings.billingCutoffDay,
     };
 }
 async function _fetchSchoolSettings() {
@@ -2573,7 +2574,13 @@ function getVoucherSettings() {
     const lateFineVal  = Number.isFinite(rawAmount) && rawAmount >= 0 ? rawAmount : 200;
     const enabled      = loaded && cfg.enabled !== false;
 
+    // Billing-month cutoff day (Settings > Fee & Fines). 0 = rule off. Never
+    // saved -> 25. Clamped to the month's length where it is used.
+    const rawCutoff = parseInt(cfg.billingCutoffDay, 10);
+    const billingCutoffDay = Number.isFinite(rawCutoff) ? Math.min(Math.max(rawCutoff, 0), 31) : 25;
+
     return {
+        billingCutoffDay:   billingCutoffDay,
         dueDayOfMonth:      deadlineDay,
         // Grace days are added ON TOP of the deadline, so the fine only kicks
         // in after (deadlineDay + grace).  The voucher shows both dates.
@@ -4189,19 +4196,21 @@ function computeFeeBreakdown(s) {
         ? (vs.lateFineFixedAmount > 0 ? vs.lateFineFixedAmount : Math.round(voucherTotal * (vs.lateFinePercent / 100)))
         : 0;
 
-    // Due date: the configured due day, in the calendar month right AFTER the
-    // fee month. `feeMonth` is 1-indexed here and is used directly as a
-    // 0-indexed JS month, which is exactly "the next month" (a September
-    // voucher, feeMonth=9, lands in October, index 9). It follows the stored
-    // fee month, not today's date, so it is unaffected by when the admin
-    // presses "Move to Next Month".
-    const dueDate = new Date(feeYear, feeMonth, vs.dueDayOfMonth);
-    const graceExpiryDate = new Date(feeYear, feeMonth, vs.expiryDayOfMonth);
+    // Due date: the configured due day, in the month the voucher is NAMED
+    // after (stored fee month + the school's label offset). A voucher that
+    // says "December" is therefore due on December <due day>, whichever
+    // school generated it or when. School A: stored Nov, offset 1 -> Dec;
+    // School B: stored Dec, offset 0 -> Dec. `feeMonth` is 1-indexed, so
+    // `feeMonth - 1` is the stored month as a 0-indexed JS month. Follows
+    // the stored fee month, not today's date.
+    const dueMonthIdx = (feeMonth - 1) + getFeeMonthLabelOffset();
+    const dueDate = new Date(feeYear, dueMonthIdx, vs.dueDayOfMonth);
+    const graceExpiryDate = new Date(feeYear, dueMonthIdx, vs.expiryDayOfMonth);
     // BUGFIX — "after the due date the data gets mixed": Settings says fees
     // paid AFTER day (deadline + grace) are fined, so that last day is still
     // on time all the way to 23:59:59. Comparing against 00:00 of that day
     // started charging the fine a whole day early.
-    const graceEndOfDay = new Date(feeYear, feeMonth, vs.expiryDayOfMonth, 23, 59, 59, 999);
+    const graceEndOfDay = new Date(feeYear, dueMonthIdx, vs.expiryDayOfMonth, 23, 59, 59, 999);
 
     // FEATURE — repeating late fine. First fine applies the day after the
     // deadline (+grace); then the same fine is added again every N days
@@ -4209,7 +4218,7 @@ function computeFeeBreakdown(s) {
     // With repeat OFF this is exactly the old single fine (count = 1).
     let lateFineCount = 1;
     if (lateFeeBase > 0 && vs.lateFineRepeat) {
-        const monthEnd = new Date(feeYear, feeMonth + 1, 0, 23, 59, 59, 999);
+        const monthEnd = new Date(feeYear, dueMonthIdx + 1, 0, 23, 59, 59, 999);
         const effNow = Math.min(today.getTime(), monthEnd.getTime());
         const daysLate = Math.floor((effNow - graceEndOfDay.getTime()) / 86400000) + 1;
         if (daysLate >= 1) lateFineCount = 1 + Math.floor((daysLate - 1) / vs.lateFineIntervalDays);
@@ -5095,6 +5104,69 @@ function getCurrentCalendarMonthKey() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
+/* ---------------------------------------------------------------------------
+   BILLING-MONTH CUTOFF RULE (Settings > Fee & Fines > Billing Month Cutoff Day)
+   A voucher batch is NAMED after a month (stored fee month + label offset).
+   Which month today's batch should be named after:
+     - before the cutoff day  -> this calendar month
+     - on/after the cutoff    -> next calendar month
+   Generate is only allowed when the fee month's name equals that target;
+   Move to Next Month is only allowed when it brings the name up to (never
+   past) the target. Cutoff 0 turns the whole rule off. Month "indexes" below
+   are year*12 + zeroBasedMonth so month maths never needs string parsing.
+   --------------------------------------------------------------------------- */
+function _monthKeyToIndex(key) {
+    const [y, m] = String(key).split('-').map(Number);
+    return y * 12 + (m - 1);
+}
+function _indexToLabel(idx) {
+    return new Date(Math.floor(idx / 12), idx % 12, 1)
+        .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+function _indexToMonthKey(idx) {
+    return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, '0')}`;
+}
+/** Index of the month the current fee month's vouchers are named after. */
+function getBillingMonthIndex() {
+    return _monthKeyToIndex(getCurrentFeeMonthKey()) + getFeeMonthLabelOffset();
+}
+/** Index of the month a batch generated TODAY should be named after, or null when the rule is off. */
+function getTargetBillingMonthIndex(now) {
+    now = now || new Date();
+    const cutoff = getVoucherSettings().billingCutoffDay;
+    if (!cutoff) return null;
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const idx = now.getFullYear() * 12 + now.getMonth();
+    return now.getDate() >= Math.min(cutoff, lastDay) ? idx + 1 : idx;
+}
+/** Used by every Generate entry point. Shows an error and returns false when the fee month is wrong for today. */
+function checkGenerateMonthAllowed() {
+    const target = getTargetBillingMonthIndex();
+    if (target === null) return true;
+    const billing = getBillingMonthIndex();
+    if (billing === target) return true;
+    if (billing < target) {
+        showFinanceToast(`Vouchers generated today are for ${_indexToLabel(target)}, but the fee month is still ${_indexToLabel(billing)}. Tap "Move to Next Month" first.`, 'error');
+    } else {
+        showFinanceToast(`The fee month (${_indexToLabel(billing)}) is already ahead of the calendar. Vouchers generated today should be for ${_indexToLabel(target)}.`, 'error');
+    }
+    return false;
+}
+/** Used by Move to Next Month. Returns true only when moving one month forward stays within the target. */
+function checkMoveMonthAllowed() {
+    const target = getTargetBillingMonthIndex();
+    if (target === null) return true;
+    const billing = getBillingMonthIndex();
+    if (billing + 1 <= target) return true;
+    const cutoff = getVoucherSettings().billingCutoffDay;
+    if (billing === target) {
+        showFinanceToast(`Moving to the next month is allowed from day ${cutoff} of the month. The fee month is ${_indexToLabel(billing)}.`, 'error');
+    } else {
+        showFinanceToast(`The fee month (${_indexToLabel(billing)}) is already ahead of the calendar. Moving again would skip a month.`, 'error');
+    }
+    return false;
+}
+
 function getCurrentFeeMonthKey() {
     // The stored billing month is the ONLY source of truth. It changes when
     // (and only when) an admin presses "Move to Next Month" — on any date,
@@ -5205,10 +5277,15 @@ function ensureFeeMonthInitialized() {
     if (getFeeMonthOverride()) return;
     const calendarKey = getCurrentCalendarMonthKey();
     const [y, m] = calendarKey.split('-').map(Number);
+    // A brand-new school starts on the month a batch generated today belongs
+    // to (next month after the cutoff day), so it is never blocked from its
+    // first Generate. Cutoff rule off -> plain calendar month, as before.
+    const targetIdx = getTargetBillingMonthIndex();
+    const startKey = targetIdx === null ? calendarKey : _indexToMonthKey(targetIdx);
     const list = getGeneratedVouchers().slice();
     list.push({
         key: FEE_MONTH_STATE_KEY,
-        activeMonthKey: calendarKey,
+        activeMonthKey: startKey,
         updatedAt: new Date(y, m - 1, 1).toISOString(),
         autoInitialized: true
     });
@@ -5247,6 +5324,9 @@ async function resetFeesForNextMonth() {
     const currentLabel = getCurrentFeeMonthLabel();
     const nextKey = _nextMonthKeyAfter(currentKey);
     const nextLabel = _monthKeyLabel(nextKey);
+
+    // Cutoff rule: only from the cutoff day, and never two months ahead.
+    if (!checkMoveMonthAllowed()) return;
 
     // Session link: never step past the current session's last month without
     // either starting the next session or creating it first.
@@ -8137,6 +8217,7 @@ function confirmVoucherPreview() {
 
 /** Global "Generate Monthly Fees" button — scans every class in the school. */
 function handleGenerateMonthlyGlobalClick() {
+    if (!checkGenerateMonthAllowed()) return;
     const pending = getPendingStudentsSchoolWide();
     showVoucherGenerationPreview(pending, 'global', 'Entire School');
 }
@@ -8144,12 +8225,14 @@ function handleGenerateMonthlyGlobalClick() {
 /** Class-level "Generate Monthly Fee" button. */
 function handleGenerateClassClick() {
     if (!currentFeeClassName) return;
+    if (!checkGenerateMonthAllowed()) return;
     const pending = getPendingStudentsForClass(currentFeeClassName);
     showVoucherGenerationPreview(pending, 'class', feeClassTitle(currentFeeClassName));
 }
 
 /** Per-student "Generate Voucher" button in the student list. */
 function handleGenerateSingleVoucher(studentId, fullName) {
+    if (!checkGenerateMonthAllowed()) return;
     const students = getRealStudents();
     const student = findStudentExact(students, studentId, fullName);
     if (!student) { showFinanceToast('Student not found.', 'error'); return; }

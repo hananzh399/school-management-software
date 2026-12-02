@@ -508,7 +508,7 @@
   // ───────────── settings (school info, class fees, late fee, pay variables, attendance timing) ─────────────
   var SETTINGS_DEFAULTS = {
     schoolName: null, schoolAddress: null, schoolPhone: null, schoolPhoneAlt: null, schoolEmail: null, schoolWebsite: null, schoolPrincipal: null, schoolRegNo: null,
-    lateFeeEnabled: true, lateFeeDeadlineDay: 10, lateFeeType: 'fixed', lateFeeAmount: 200, lateFeeGrace: 0,
+    lateFeeEnabled: true, lateFeeDeadlineDay: 10, lateFeeType: 'fixed', lateFeeAmount: 200, lateFeeGrace: 0, billingCutoffDay: 25,
     payPenaltyType: 'percent', payPenaltyValue: 3, payBonus: 1000,
     autosave1Hour: 10, autosave1Minute: 0, autosave1Meridiem: 'AM', autosave1Enabled: true,
     autosave2Hour: 2, autosave2Minute: 0, autosave2Meridiem: 'PM', autosave2Enabled: true,
@@ -516,7 +516,7 @@
     language: 'en'                       // admin portal language: 'en' | 'ur'
   };
   var SETTINGS_INFO = ['schoolName', 'schoolAddress', 'schoolPhone', 'schoolPhoneAlt', 'schoolEmail', 'schoolWebsite', 'schoolPrincipal', 'schoolRegNo',
-                       'lateFeeEnabled', 'lateFeeDeadlineDay', 'lateFeeType', 'lateFeeAmount', 'lateFeeGrace', 'lateFeeRepeatEnabled', 'lateFeeIntervalDays',
+                       'lateFeeEnabled', 'lateFeeDeadlineDay', 'lateFeeType', 'lateFeeAmount', 'lateFeeGrace', 'lateFeeRepeatEnabled', 'lateFeeIntervalDays', 'billingCutoffDay',
                        'payPenaltyType', 'payPenaltyValue', 'payBonus'];
   var SETTINGS_LANGUAGE = ['language'];
   var SETTINGS_TIMING = ['autosave1Hour', 'autosave1Minute', 'autosave1Meridiem', 'autosave1Enabled', 'autosave2Hour', 'autosave2Minute', 'autosave2Meridiem', 'autosave2Enabled', 'dailyAbsentNotify'];
