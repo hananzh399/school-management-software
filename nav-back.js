@@ -48,6 +48,7 @@
 
   var GUARD = '__ssGuard';
   var guardActive = false;      // we believe the current history entry is our guard
+  var guardHref = '';           // the page address while our guard is on the history stack
   var ignorePop = 0;            // popstate events caused by our own history.back()
   var skipUntil = new WeakMap(); // controls that did nothing when pressed: do not press them again for a while
   var syncTimer = 0, busyUntil = 0;
@@ -108,7 +109,7 @@
     clearTimeout(syncTimer); syncTimer = 0;
     var open = !!top();
     if (open && !guardActive) {
-      try { history.pushState((function () { var o = {}; o[GUARD] = 1; return o; })(), ''); guardActive = true; } catch (e) { /* ignore */ }
+      try { history.pushState((function () { var o = {}; o[GUARD] = 1; return o; })(), ''); guardActive = true; guardHref = location.href; } catch (e) { /* ignore */ }
     } else if (!open && guardActive) {
       guardActive = false;
       if (history.state && history.state[GUARD]) { ignorePop++; try { history.back(); } catch (e) { ignorePop--; } }
@@ -146,6 +147,10 @@
     if (ignorePop > 0) { ignorePop--; return; }
     if (!guardActive) return;                              // somebody else's navigation (e.g. #hash)
     if (history.state && history.state[GUARD]) return;     // still on the guard: not our Back
+    // The user's Back keeps the same address (the guard was pushed without changing it). A different address
+    // means the page itself moved (a #hash link such as opening a paper card): that is NOT a Back press, and
+    // pressing the on-screen Back arrow here is what threw people out to the main page.
+    if (location.href !== guardHref) { guardActive = false; syncSoon(150); return; }
     guardActive = false;                                   // the guard was just consumed by the user's Back
     if (back()) { syncSoon(150); }                         // after the control did its job, re-arm if still open
   });
