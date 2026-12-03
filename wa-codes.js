@@ -18,6 +18,7 @@
     { heading: 'Class',         code: 'stClass' },
     { heading: 'Section',       code: 'stSection' },
     { heading: 'Guardian Name', code: 'grdName' },
+    { heading: 'School Phone',  code: 'schPhone' },
     { heading: 'Reg. Number',   code: 'regNo' },
     { heading: 'Date (today)',  code: 'date' }
   ];
@@ -55,7 +56,7 @@
   ];
 
   var SAMPLES = {
-    student: 'Dear %[grdName]%,*{nL}*Your child %[stName]% (Class %[stClass]%-%[stSection]%, Reg# %[regNo]%) was absent on %[date]%.'
+    student: 'Dear %[grdName]%,*{nL}*Your child %[stName]% (Class %[stClass]%-%[stSection]%, Reg# %[regNo]%) was absent on %[date]%. Call %[schPhone]% for queries.'
   };
 
   function codesFor(sets) {
