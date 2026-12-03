@@ -364,7 +364,8 @@
     const opts = (list, val, blank) => (blank != null ? '<option value="">' + esc(T(blank)) + "</option>" : "") + list.map(x => '<option value="' + esc(x) + '"' + (x === val ? " selected" : "") + ">" + esc(T(x)) + "</option>").join("");
     const field = (label, ctl, cls) => '<div class="ex-f' + (cls ? " " + cls : "") + '"><label>' + label + "</label>" + ctl + "</div>";
     const isAbs = m => /^a(b|bs|bsent)?$/i.test(String(m).trim());
-    const isNum = m => String(m).trim() !== "" && m != null && isFinite(m);
+    const isNum = m => m != null && /^\d+(\.\d+)?$/.test(String(m).trim());          // plain decimal only (no hex / 1e3 / negatives)
+    const okMark = (m, total) => isNum(m) && +m >= 0 && +m <= total + 1e-9 && /^\d+(\.\d{1,2})?$/.test(String(m).trim());   // same rule as the server
     const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
     const empty = (icon, t, s) => '<div class="ex-empty"><i class="fas fa-' + icon + '"></i><b>' + t + "</b>" + (s || "") + "</div>";
     const link = (href, text) => '<a class="ex-link" href="' + SSX.url(href) + '">' + text + "</a>";
@@ -496,8 +497,9 @@
     /* Queue a change (the newest write to a resource replaces an older queued one) and try to send it now. */
     function pend(method, path, body) {
         if (!school.schoolId) return;
-        SYNC.queue = SYNC.queue.filter(o => o.path !== path);
-        SYNC.queue.push({ sid: school.schoolId, method, path, body });
+        const at = SYNC.queue.findIndex(o => o.path === path), op = { sid: school.schoolId, method, path, body };
+        if (at >= 0 && SYNC.queue[at].method === method) SYNC.queue[at] = op;     // replace in place: order is kept
+        else { SYNC.queue = SYNC.queue.filter(o => o.path !== path); SYNC.queue.push(op); }
         saveQ(); flush();
     }
     function dropQ(path) { SYNC.queue = SYNC.queue.filter(o => o.path !== path); saveQ(); }
@@ -511,6 +513,15 @@
                 try { r = await rawCall(op.method, op.path, op.body); }
                 catch (e) { warnOnce(T("Offline - your changes are kept on this device and will sync automatically.")); break; }
                 if (r.ok || (r.status === 404 && op.method === "DELETE")) { SYNC.queue = SYNC.queue.filter(o => o !== op); saveQ(); continue; }
+                if (r.status === 404 && op.method === "PUT" && /^\/results\//.test(op.path) && !op.retried) {
+                    const pid = op.path.slice(9), pp = db.papers.find(x => x.id === pid);
+                    if (pp) {
+                        op.retried = true;
+                        if (!SYNC.queue.some(o => o.path === "/papers/" + pid)) SYNC.queue.unshift({ sid: school.schoolId, method: "PUT", path: "/papers/" + pid, body: pp });
+                        else { SYNC.queue = SYNC.queue.filter(o => o !== op); SYNC.queue.push(op); }
+                        saveQ(); continue;
+                    }
+                }
                 if (r.status === 401 || r.status === 429 || r.status >= 500) { warnOnce(r.status === 401 ? T("Your session expired - log in again to sync your changes.") : T("The server is busy - will retry shortly.")); break; }
                 let m = "The server rejected a change (HTTP " + r.status + ").";
                 try { const j = await r.json(); m = j.message || j.error || m; } catch (e) { /* keep default */ }
@@ -537,6 +548,7 @@
         db.papers = boot.papers || []; db.results = boot.results || {}; db.datesheet = boot.datesheet || [];
         if (boot.grading && Array.isArray(boot.grading.scale)) db.grading = { scale: boot.grading.scale }; else delete db.grading;
         db.srvSchool = sid;
+        if (RS && !RS.dirty) RS = null;                       // rebuild the open sheet from the fresh server copy
         applyGrading(); save();
     }
     window.addEventListener("online", flush);
@@ -1639,16 +1651,16 @@
         m = String(m == null ? "" : m).trim();
         if (m === "") return { pct: "", grade: "", res: "—", cls: "" };
         if (isAbs(m)) return { pct: "", grade: T("Abs"), res: "Absent", cls: "warn" };
-        if (!isNum(m) || +m < 0 || +m > RS.total) return { pct: "", grade: "", res: T("Invalid"), cls: "bad" };
+        if (!okMark(m, RS.total)) return { pct: "", grade: "", res: T("Invalid"), cls: "bad" };
         const pct = +m / RS.total * 100, ok = isPass(pct);
         return { pct: pct.toFixed(1) + "%", grade: gradeOf(pct).grade, res: ok ? T("Pass") : T("Fail"), cls: ok ? "ok" : "bad" };
     }
     function vSheet(id) {
         const paper = db.papers.find(p => p.id === id);
-        if (!paper) { location.hash = "#results"; return; }
+        if (!paper) { RS = null; toast(T("That paper is no longer available."), 1); location.hash = "#results"; return; }
         if (!RS || RS.paper.id !== id) {
             const ex = db.results[id];
-            RS = { paper, total: ex ? ex.total : paper.total, marks: ex ? Object.assign({}, ex.marks) : {}, status: ex ? ex.status : "new", tab: "manual" };
+            RS = { paper, total: ex ? ex.total : paper.total, marks: ex ? Object.assign({}, ex.marks) : {}, status: ex ? ex.status : "new", tab: "manual", dirty: false };
         }
         RS.paper = paper;
         const ro = sheetRows(), locked = RS.status === "published";
@@ -1667,20 +1679,21 @@
         bindReload();
         if (ro.length) { drawRows(ro, locked); sum(ro); }
         $$("[data-tab]").forEach(b => b.addEventListener("click", () => { RS.tab = b.dataset.tab; $$("[data-tab]").forEach(x => x.classList.toggle("on", x === b)); $("#ru-drop-wrap").hidden = RS.tab !== "upload"; }));
-        const tot = $("#ru-total"); tot.addEventListener("input", () => { RS.total = +tot.value || 1; $$("#ru-body tr").forEach(refreshRow); sum(ro); });
+        const tot = $("#ru-total"); tot.addEventListener("input", () => { RS.total = +tot.value || 1; RS.dirty = true; $$("#ru-body tr").forEach(refreshRow); sum(ro); });
         $("#ru-tpl").addEventListener("click", () => download("marks-" + paper.cls.replace(/\s+/g, "") + "-" + paper.subj.replace(/\s+/g, "") + ".csv", "roll_no,reg_no,name,marks\n" + ro.map(s => [s.roll, s.reg, s.name, RS.marks[s.reg] || ""].map(csvCell).join(",")).join("\n")));
         $("#ru-print").addEventListener("click", () => printSheet(ro));
         const drop = $("#ru-drop"), file = $("#ru-file");
         if (drop) {
             drop.addEventListener("click", () => file.click());
-            file.addEventListener("change", () => readFile(file.files[0], ro));
+            file.addEventListener("click", e => e.stopPropagation());           // the input sits inside the box: do not re-open the picker
+            file.addEventListener("change", () => { const f = file.files[0]; file.value = ""; readFile(f, ro); });
             ["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
             ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
             drop.addEventListener("drop", e => readFile(e.dataTransfer.files[0], ro));
         }
         const d = $("#ru-draft"); if (d) d.addEventListener("click", () => persist("draft", ro));
         const p = $("#ru-pub"); if (p) p.addEventListener("click", () => publish(ro));
-        const u = $("#ru-unpub"); if (u) u.addEventListener("click", () => { persist("draft", ro, true); vSheet(id); toast(T("Results unpublished. Parents who already received them keep them until you withdraw them in Send to Parents.")); });
+        const u = $("#ru-unpub"); if (u) u.addEventListener("click", () => { if (!persist("draft", ro, true)) return; vSheet(id); toast(T("Results unpublished. Parents who already received them keep them until you withdraw them in Send to Parents.")); });
         const sp = $("#ru-parents"); if (sp) sp.addEventListener("click", () => { location.hash = "#parents/" + paper.id; });
     }
     function drawRows(ro, locked) {
@@ -1688,8 +1701,8 @@
             '</td><td><input class="ex-cell" data-m="' + esc(s.reg) + '" value="' + esc(RS.marks[s.reg] || "") + '"' + (locked ? " disabled" : "") + ' inputmode="decimal" autocomplete="off"></td><td data-c="pct"></td><td data-c="grade"></td><td data-c="res"></td></tr>').join("");
         $$("#ru-body tr").forEach(refreshRow);
         $$("[data-m]").forEach((inp, i, all) => {
-            inp.addEventListener("input", () => { RS.marks[inp.dataset.m] = inp.value.trim(); refreshRow(inp.closest("tr")); sum(ro); });
-            inp.addEventListener("keydown", e => { if (e.key === T("Enter")) { e.preventDefault(); const n = all[i + 1]; if (n) { n.focus(); n.select(); } } });
+            inp.addEventListener("input", () => { RS.marks[inp.dataset.m] = inp.value.trim(); RS.dirty = true; refreshRow(inp.closest("tr")); sum(ro); });
+            inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const n = all[i + 1]; if (n) { n.focus(); n.select(); } } });
         });
     }
     function refreshRow(tr) {
@@ -1743,8 +1756,8 @@
                 const alt = (ci.roll >= 0 ? c[ci.roll] : "").toLowerCase();
                 const s = ro.find(x => x.reg.toLowerCase() === key || (x.roll && x.roll.toLowerCase() === key) || (alt && x.roll && x.roll.toLowerCase() === alt));
                 if (!s) { miss++; return; }
-                if (!(isAbs(m) || (isNum(m) && +m >= 0 && +m <= RS.total))) { bad++; return; }
-                RS.marks[s.reg] = isAbs(m) ? "A" : String(+m); ok++;
+                if (!(isAbs(m) || okMark(m, RS.total))) { bad++; return; }
+                RS.marks[s.reg] = isAbs(m) ? "A" : String(+m); ok++; RS.dirty = true;
             });
             RS.tab = "manual"; vSheet(RS.paper.id);
             toast(ok + " marks imported" + (miss ? " · " + miss + " not in this class (skipped)" : "") + (bad ? " · " + bad + " invalid (skipped)" : "") + ".", ok === 0 || bad > 0);
@@ -1752,17 +1765,20 @@
         rd.readAsText(f);
     }
     function persist(status, ro, quiet) {
+        const badRows = ro.filter(s => calc(RS.marks[s.reg]).res === T("Invalid")).length;
+        if (badRows) { toast(badRows + " row(s) have invalid marks (above the maximum, negative or more than 2 decimals). Fix them first.", 1); return false; }
         const marks = {}; ro.forEach(s => { const v = RS.marks[s.reg]; if (v != null && String(v).trim() !== "") marks[s.reg] = String(v).trim(); });
-        db.results[RS.paper.id] = { total: RS.total, marks, status, at: Date.now() }; RS.status = status; save();
+        db.results[RS.paper.id] = { total: RS.total, marks, status, at: Date.now() }; RS.status = status; RS.dirty = false; save();
         pend("PUT", "/results/" + RS.paper.id, { total: RS.total, marks, status });
         if (!quiet) { toast(T("Draft saved.")); vSheet(RS.paper.id); }
+        return true;
     }
     function publish(ro) {
         const vals = ro.map(s => RS.marks[s.reg]), bad = vals.filter(m => calc(m).res === T("Invalid")).length, entered = vals.filter(m => m != null && String(m).trim() !== "").length, blank = ro.length - entered;
         if (bad) return toast(bad + " row(s) have invalid marks (more than the maximum or not a number).", 1);
         if (!entered) return toast(T("Enter at least one mark before publishing."), 1);
         openModal("<h3>Publish results?</h3><p class='ex-modal-p'><b>" + esc(RS.paper.title) + "</b><br>" + entered + " of " + ro.length + " students have marks" + (blank ? "; <b>" + blank + " still blank</b>" : "") + ". Published results feed Report Cards and Result Analysis. <b>Parents do not see them until you send them</b> from Send to Parents.</p><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='pub-ok'>Publish</button></div>", s => {
-            $("#pub-ok", s).addEventListener("click", () => { persist("published", ro, true); closeModal(); vSheet(RS.paper.id); toast(T("Results published. Parents see them only after you send them.")); });
+            $("#pub-ok", s).addEventListener("click", () => { if (!persist("published", ro, true)) { closeModal(); return; } closeModal(); vSheet(RS.paper.id); toast(T("Results published. Parents see them only after you send them.")); });
         });
     }
     function printSheet(ro) {
@@ -1834,17 +1850,29 @@
     function termData(term, cls, withDrafts) {
         const by = {};
         db.papers.filter(p => p.term === term && p.cls === cls && db.results[p.id] && (withDrafts || db.results[p.id].status === "published")).forEach(p => {
-            const r = db.results[p.id], k = p.subj.toLowerCase(), cur = by[k];
+            const r = db.results[p.id], k = p.subj.toLowerCase() + "|" + (p.section || ""), cur = by[k];
             if (!cur || r.at > cur.r.at) by[k] = { p, r };
+        });
+        return Object.keys(by).map(k => by[k]).sort((a, b) => a.p.subj.localeCompare(b.p.subj) || String(a.p.section || "").localeCompare(String(b.p.section || "")));
+    }
+    const r1 = n => Math.round((+n + Number.EPSILON) * 100) / 100;     // 0.1 + 0.2 must print as 0.3
+    /* one entry per subject for THIS student: the newest paper of that subject that has a mark for them */
+    function pickFor(s, data) {
+        const by = {};
+        data.forEach(e => {
+            const m = e.r.marks && e.r.marks[s.reg]; if (m == null || String(m).trim() === "") return;
+            const k = e.p.subj.toLowerCase(), cur = by[k];
+            if (!cur || e.r.at > cur.r.at) by[k] = e;
         });
         return Object.keys(by).map(k => by[k]).sort((a, b) => a.p.subj.localeCompare(b.p.subj));
     }
     function cardOf(s, data) {
         const subs = []; let got = 0, out = 0;
-        data.forEach(({ p, r }) => {
+        pickFor(s, data).forEach(({ p, r }) => {
             const m = r.marks[s.reg]; if (m == null || m === "") return;
+            if (!isAbs(m) && !isNum(m)) return;
             if (isAbs(m)) { subs.push({ s: p.subj, total: r.total, abs: true }); return; }
-            const mk = +m, pct = mk / r.total * 100; got += mk; out += r.total;
+            const mk = +m, pct = mk / r.total * 100; got = r1(got + mk); out = r1(out + r.total);
             subs.push({ s: p.subj, m: mk, total: r.total, pct, g: gradeOf(pct).grade });
         });
         const pct = out ? got / out * 100 : 0;
@@ -1856,7 +1884,7 @@
             "<dl><dt>Name</dt><dd>" + esc(s.name) + "</dd><dt>Roll No</dt><dd>" + esc(s.roll || "—") + "</dd><dt>Father</dt><dd>" + esc(s.father || "—") + "</dd><dt>Reg No</dt><dd>" + esc(s.reg) + "</dd><dt>Class</dt><dd>" + esc(clsLabel(s.cls, s.section)) + "</dd><dt>Position</dt><dd>" + (pos ? pos + " of " + count : "—") + "</dd></dl>" +
             '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th></tr></thead><tbody>' +
             d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : x.m) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : x.g) + "</td></tr>").join("") +
-            '</tbody></table><div class="sum"><span>Total: ' + d.got + " / " + d.out + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + SSX.esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
+            '</tbody></table><div class="sum"><span>Total: ' + r1(d.got) + " / " + r1(d.out) + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + SSX.esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
     }
     function rankMap(ro, data) {
         const scored = ro.map(s => { const d = cardOf(s, data); return { reg: s.reg, pct: d.pct, has: d.out > 0 }; }).filter(x => x.has).sort((a, b) => b.pct - a.pct);
@@ -1869,7 +1897,7 @@
         if (!ro.some(s => s.reg === CARD.reg)) CARD.reg = ro[0] ? ro[0].reg : "";
         const st = ro.find(s => s.reg === CARD.reg), rk = rankMap(ro, data);
         const any = data.length > 0, marked = ro.filter(s => cardOf(s, data).subs.length);
-        const chips = data.map(({ p }) => '<span class="ex-chip ok">' + esc(p.subj) + "</span>").join(" "), drafts = termData(db.prefs.term, db.prefs.cls, true).length - data.length;
+        const chips = Array.from(new Set(data.map(({ p }) => p.subj))).map(n => '<span class="ex-chip ok">' + esc(n) + "</span>").join(" "), drafts = Math.max(0, termData(db.prefs.term, db.prefs.cls, true).length - data.length);
         ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Built automatically from published results."), '<a class="ex-btn ghost" href="#parents"><i class="fas fa-people-roof"></i> Send to parents</a><button class="ex-btn ghost" id="rc-all"><i class="fas fa-layer-group"></i> ' + (CARD.all ? "Single view" : "All students (" + marked.length + ")") + '</button><button class="ex-btn" id="rc-print"' + (any && marked.length ? "" : " disabled") + '><i class="fas fa-print"></i> Print ' + (CARD.all ? "all" : "card") + "</button>") + dataBanner() +
             '<div class="ex-panel">' + termClassBar(CARD.all ? "" : field(T("Student"), '<select id="rc-st">' + ro.map(s => '<option value="' + esc(s.reg) + '"' + (s.reg === CARD.reg ? " selected" : "") + ">" + esc((s.roll ? s.roll + " — " : "") + s.name) + "</option>").join("") + "</select>")) +
             (any ? '<p class="ex-note" style="margin-top:12px"><b>Subjects included:</b> ' + chips + "</p>" : "") +
@@ -1893,11 +1921,13 @@
         ensurePrefs();
         const data = termData(db.prefs.term, db.prefs.cls), ro = studentsOf(db.prefs.cls), per = [], stu = {}, dist = {};
         SCALE.forEach(g => { dist[g.grade] = 0; });
-        data.forEach(({ p, r }) => {
-            const ms = ro.filter(s => r.marks[s.reg] != null && isNum(r.marks[s.reg]) && +r.marks[s.reg] <= r.total).map(s => ({ reg: s.reg, name: s.name, m: +r.marks[s.reg] }));
+        const counted = {};
+        data.slice().sort((a, b) => b.r.at - a.r.at).forEach(({ p, r }) => {
+            const ms = ro.filter(s => !counted[s.reg + "|" + p.subj.toLowerCase()] && r.marks[s.reg] != null && isNum(r.marks[s.reg]) && +r.marks[s.reg] <= r.total).map(s => ({ reg: s.reg, name: s.name, m: +r.marks[s.reg] }));
+            ms.forEach(x => { counted[x.reg + "|" + p.subj.toLowerCase()] = 1; });
             if (!ms.length) return;
             const avg = ms.reduce((a, b) => a + b.m, 0) / ms.length / r.total * 100, pass = ms.filter(x => isPass(x.m / r.total * 100)).length;
-            per.push({ s: p.subj, avg, pass: Math.round(pass / ms.length * 100) });
+            per.push({ s: p.subj + (p.section ? " (" + p.section + ")" : ""), avg, pass: Math.round(pass / ms.length * 100) });
             ms.forEach(x => { const pc = x.m / r.total * 100; dist[gradeOf(pc).grade]++; const o = stu[x.reg] || (stu[x.reg] = { name: x.name, got: 0, out: 0, fails: [] }); o.got += x.m; o.out += r.total; if (!isPass(pc)) o.fails.push(p.subj); });
         });
         const list = Object.values(stu).map(o => Object.assign(o, { pct: o.got / o.out * 100 })).sort((a, b) => b.pct - a.pct);
@@ -2283,7 +2313,25 @@
     Promise.all([
         loadLive().catch(e => { LIVE.loading = false; LIVE.error = "Could not load live data (" + e.message + ")."; }),
         loadServer().catch(() => { toast(T("Could not reach the exam server - showing the copy saved on this device."), true); })
-    ]).then(route);
+    ]).then(() => { if (!sheetBusy()) route(); });
+
+    /* auto-refresh.js reloads the whole page when a page has no softRefresh(). On this screen that threw
+       away the marks being entered and sent the user back (it also fired when the app came back from the
+       file picker, before the CSV was read). Refresh the data quietly instead, and never while editing. */
+    let refreshing = false;
+    window.softRefresh = function () {
+        if (refreshing || sheetBusy()) return;
+        refreshing = true;
+        Promise.all([loadLive().catch(() => {}), loadServer().catch(() => {})])
+            .then(() => { if (!sheetBusy()) route(); })
+            .then(() => { refreshing = false; }, () => { refreshing = false; });
+    };
+    function sheetBusy() {
+        const a = document.activeElement;
+        return !!((RS && RS.dirty && /^#results\//.test(location.hash)) || (a && a.classList && a.classList.contains("ex-cell")) || !$("#ex-modal").hidden);
+    }
+    // a CSV dropped outside the drop box would make the browser open the file and leave the page
+    ["dragover", "drop"].forEach(ev => window.addEventListener(ev, e => { if (e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0) e.preventDefault(); }));
 
     /* ------------------------------------------------------------
        BACKEND: ExamController (/api/exams)
