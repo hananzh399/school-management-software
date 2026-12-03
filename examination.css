@@ -410,3 +410,14 @@
 #pg-paper .qbox { outline: 1px dashed transparent; min-width: 48px; min-height: 28px; }
 #pg-paper .qbox:hover { outline-color: #17716A; }
 #pg-paper .qrs { position: absolute; right: -5px; bottom: -5px; width: 12px; height: 12px; background: #fff; border: 2px solid #17716A; border-radius: 3px; box-sizing: border-box; cursor: nwse-resize; touch-action: none; z-index: 3; }
+
+/* Report Cards: student search results */
+.ex-stulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:340px;overflow-y:auto;padding:2px}
+.ex-stu{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--border-subtle);background:var(--bg-secondary);color:var(--text-primary);font:500 13px 'Inter',sans-serif;cursor:pointer;transition:border-color .15s,background .15s}
+.ex-stu b{font-weight:700;line-height:1.25}
+.ex-stu small{color:var(--text-secondary);font-size:11.5px;line-height:1.3}
+.ex-stu .ex-chip{margin-top:4px}
+.ex-stu:hover{border-color:var(--accent-teaching-light,#17716A)}
+.ex-stu.on{border-color:var(--accent-teaching-light,#17716A);background:var(--accent-teaching-glow,rgba(23,113,106,.15))}
+[dir="rtl"] .ex-stu{text-align:right;align-items:flex-end}
+@media (max-width:560px){.ex-stulist{grid-template-columns:1fr 1fr;max-height:300px}}

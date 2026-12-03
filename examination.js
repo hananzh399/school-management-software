@@ -664,14 +664,19 @@
 `;
     (function injectDocCss() { const st = document.createElement("style"); st.id = "ex-doc-css"; st.textContent = DOC_CSS; document.head.appendChild(st); })();
 
-    function printDoc(title, bodyHtml, landscape) {
+    function printDoc(title, bodyHtml, fileBase, o) {   // fileBase / o are only used when the picture is shared instead
+        if (inApp()) {   // the Android app's WebView has no print dialog: hand over the picture (print it from the share sheet / gallery)
+            toast(T("Printing is not available inside the app — sharing it as a picture instead."));
+            return shareDoc(title, bodyHtml, fileBase || title, o);
+        }
+        if (mobileWeb()) return printInPage(title, bodyHtml);
         $$("iframe.ex-print-frame").forEach(f => f.remove());
         const f = document.createElement("iframe");
         f.className = "ex-print-frame"; f.setAttribute("aria-hidden", "true");
         document.body.appendChild(f);
         const d = f.contentWindow.document;
         d.open();
-        d.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>@page{size:A4" + (landscape ? " landscape" : "") + ";margin:13mm}html,body{margin:0;padding:0;background:#fff}" + DOC_CSS + "</style></head><body>" + bodyHtml + "</body></html>");
+        d.write("<!doctype html><html><head><meta charset='utf-8'><title>" + esc(title) + "</title><style>@page{size:A4;margin:13mm}html,body{margin:0;padding:0;background:#fff}" + DOC_CSS + "</style></head><body>" + bodyHtml + "</body></html>");
         d.close();
         let fired = false;
         const go = () => {
@@ -684,7 +689,77 @@
         if (!imgs.length) setTimeout(go, 150);
         else { let n = imgs.length; imgs.forEach(i => { const done = () => { if (--n <= 0) setTimeout(go, 50); }; i.onload = i.onerror = done; }); setTimeout(go, 2500); }
     }
+    /* Phone browsers (Chrome on Android, Safari on iPhone) often print the whole page instead of a hidden
+       iframe, so there the document is printed from the page itself with every other element hidden. */
+    const mobileWeb = () => { try { return (navigator.maxTouchPoints || 0) > 0 && window.matchMedia("(max-width: 1024px)").matches; } catch (e) { return false; } };
+    function printInPage(title, bodyHtml) {
+        $$("#ex-print-host").forEach(x => x.remove());
+        if (!$("#ex-print-css")) {
+            const st = document.createElement("style"); st.id = "ex-print-css";
+            st.textContent = "@media screen{#ex-print-host{display:none!important}}@media print{@page{size:A4;margin:13mm}html,body{background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important;display:block!important;padding:0!important;margin:0!important}body.ex-printing>*:not(#ex-print-host){display:none!important}#ex-print-host{display:block!important;color:#111;background:#fff}#ex-print-host,#ex-print-host *{visibility:visible!important}}";
+            document.head.appendChild(st);
+        }
+        const host = document.createElement("div"); host.id = "ex-print-host"; host.innerHTML = bodyHtml;
+        document.body.appendChild(host); document.body.classList.add("ex-printing");
+        const was = document.title; document.title = title;
+        const done = () => { window.removeEventListener("afterprint", done); document.body.classList.remove("ex-printing"); document.title = was; host.remove(); };
+        window.addEventListener("afterprint", done);
+        waitImgs(host).then(() => setTimeout(() => { try { window.print(); } catch (e) { toast(T("Printing is blocked by the browser."), 1); done(); } }, 120));
+    }
     const docHead = (sub) => '<div class="doc-head">' + (school.logo ? '<img src="' + esc(school.logo) + '" alt="">' : "") + "<div><h1>" + esc(school.name || "School") + "</h1></div></div>" + (sub ? '<div class="sub">' + sub + "</div>" : "");
+
+    /* ============================================================
+       SHARE AS PICTURE — the same A4 document, drawn to a PNG and handed to the share sheet
+       (Android app: native share / WhatsApp, phones: Web Share, desktop: download). See share-image.js.
+       ============================================================ */
+    const inApp = () => { try { return !!(window.SoftSchoolShare && window.SoftSchoolShare.isNative && window.SoftSchoolShare.isNative()); } catch (e) { return false; } };
+    let H2C = null;
+    function loadH2C() {
+        if (window.html2canvas) return Promise.resolve(window.html2canvas);
+        if (!H2C) H2C = new Promise((res, rej) => {
+            const s = document.createElement("script");
+            s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+            s.onload = () => window.html2canvas ? res(window.html2canvas) : rej(new Error("html2canvas"));
+            s.onerror = () => { H2C = null; s.remove(); rej(new Error(T("Could not load the picture maker — check the internet connection."))); };
+            document.head.appendChild(s);
+        });
+        return H2C;
+    }
+    const waitImgs = root => Promise.race([
+        Promise.all(Array.from(root.querySelectorAll("img")).filter(i => !i.complete).map(i => new Promise(r => { i.onload = i.onerror = r; }))),
+        new Promise(r => setTimeout(r, 5000))
+    ]);
+    async function shareDoc(title, bodyHtml, fileBase, o) {
+        if (shareDoc.busy) return;
+        shareDoc.busy = true; o = o || {};
+        toast(T("Preparing picture…"));
+        const host = document.createElement("div");
+        // 184 mm = the printable width of A4 with 13 mm margins, so pictures / shapes sit where they print
+        host.style.cssText = "position:fixed;left:-10000px;top:0;width:184mm;padding:10mm;background:#fff;color:#111;direction:ltr;text-align:left;z-index:-1;box-sizing:content-box";
+        host.innerHTML = bodyHtml;
+        $$(".pg-break", host).forEach(x => { x.style.marginBottom = "18px"; });
+        document.body.appendChild(host);
+        try {
+            const h2c = await loadH2C();
+            await waitImgs(host);
+            const h = Math.max(1, host.offsetHeight), scale = Math.max(.6, Math.min(2, 30000 / h, 12000000 / (h * host.offsetWidth)));
+            const canvas = await h2c(host, { scale, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: Math.max(document.documentElement.clientWidth, host.offsetWidth + 40) });
+            const blob = await new Promise(r => { try { canvas.toBlob(r, "image/png"); } catch (e) { r(null); } });
+            if (!blob) throw new Error(T("Could not make the picture."));
+            const name = String(fileBase || title || "document").replace(/[\\/:*?"<>|#&'\s]+/g, "-").replace(/-+/g, "-").slice(0, 90) + ".png";
+            if (window.SoftSchoolShare) {
+                const r = await window.SoftSchoolShare.shareBlob(blob, name, { title, text: o.text || title });
+                if (r === "shared") toast(T("Picture shared."));
+                else if (r === "saved") toast(T("Picture downloaded."));
+            } else {
+                const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+                document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+                toast(T("Picture downloaded."));
+            }
+        } catch (e) {
+            toast((e && e.message) || T("Could not make the picture."), 1);
+        } finally { host.remove(); shareDoc.busy = false; }
+    }
 
     /* ============================================================
        HUB
@@ -779,7 +854,7 @@
     function paperHtml(p, edit) {
         const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         let h = docHead(T(p.term) + " " + T("Examination") + " " + (p.date ? p.date.slice(0, 4) : new Date().getFullYear())) +
-            '<div class="meta"><span>' + T("Subject") + ": " + esc(p.subj || "—") + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section) || "—") + "</span><span>" + T("Time") + ": " + (+p.mins || 0) + " " + T("mins") + "</span><span>" + T("Max Marks") + ": " + paperTotal(p) + "</span></div>" +
+            '<div class="meta"><span>' + T("Subject") + ": " + esc(p.subj || "—") + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section) || "—") + "</span><span>" + T("Time") + ": " + (+p.mins || 0) + " " + T("mins") + "</span><span>" + T("Max Marks").replace(/\s*[:：]\s*$/, "") + ": " + paperTotal(p) + "</span></div>" +
             '<div class="stu"><span>' + T("Name") + ':</span><span style="flex:.55">' + T("Roll No") + ':</span><span style="flex:.55">' + T("Date") + ': ' + fmt(p.date) + "</span></div>" +
             (p.instr.trim() ? '<div class="note">' + esc(p.instr) + "</div>" : "");
         let any = false;
@@ -1103,7 +1178,7 @@
         freshRoot();   // new node => no duplicate listeners when the view is re-rendered
         const root = ROOT();
         root.innerHTML = head("file-pen", "Paper <span>Generation</span>", T("Set up the paper, write your questions inside each section, then print."),
-            '<button class="ex-btn ghost" id="pg-import" title="Scan a printed paper (PDF) into sections, marks and pictures"><i class="fas fa-file-import"></i> Import PDF</button><input type="file" id="pg-pdf" accept="application/pdf,.pdf" hidden><input type="file" id="pg-imgfile" accept="image/*" hidden><button class="ex-btn ghost" id="pg-reset"><i class="fas fa-file-circle-plus"></i> New</button><button class="ex-btn ghost" id="pg-save"><i class="fas fa-floppy-disk"></i> Save</button><button class="ex-btn" id="pg-print"><i class="fas fa-print"></i> Print</button>') +
+            '<button class="ex-btn ghost" id="pg-import" title="Scan a printed paper (PDF) into sections, marks and pictures"><i class="fas fa-file-import"></i> Import PDF</button><input type="file" id="pg-pdf" accept="application/pdf,.pdf" hidden><input type="file" id="pg-imgfile" accept="image/*" hidden><button class="ex-btn ghost" id="pg-reset"><i class="fas fa-file-circle-plus"></i> New</button><button class="ex-btn ghost" id="pg-save"><i class="fas fa-floppy-disk"></i> Save</button><button class="ex-btn ghost" id="pg-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn" id="pg-print"><i class="fas fa-print"></i> Print</button>') +
             dataBanner() + subjectList() +
             '<div class="ex-split pg-split"><div class="ex-col-left">' +
             '<div class="ex-panel"><h3><span class="ex-step">1</span> Paper Setup</h3><div class="ex-grid">' +
@@ -1169,6 +1244,11 @@
             await preloadImgs(P);
             printDoc(P.title || defTitle(P), '<div class="doc">' + paperHtml(P) + "</div>");
         });
+        $("#pg-share").addEventListener("click", async () => {
+            if (!paperQs(P)) return toast("Write at least one question before sharing.", 1);
+            await preloadImgs(P);
+            shareDoc(P.title || defTitle(P), '<div class="doc">' + paperHtml(P) + "</div>", "paper-" + (P.subj || "") + "-" + P.cls);
+        });
         $("#pg-save").addEventListener("click", async ev => {
             if (!P.cls) return toast(T("Choose a class."), 1);
             if (!P.subj.trim()) return toast(T("Enter the subject."), 1);
@@ -1233,13 +1313,14 @@
         const b = $("#pg-saved"); if (!b) return;
         b.innerHTML = db.papers.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Title</th><th>Class</th><th>Subject</th><th>Marks</th><th>Saved</th><th></th></tr></thead><tbody>' +
             db.papers.map(p => "<tr><td><b>" + esc(p.title) + "</b>" + (P && P.id === p.id ? ' <span class="ex-chip info">editing</span>' : "") + "</td><td>" + esc(clsLabel(p.cls, p.section)) + "</td><td>" + esc(p.subj) + "</td><td>" + SSX.esc(p.total) + "</td><td>" + new Date(p.at).toLocaleDateString("en-GB") +
-                '</td><td class="ex-rowact"><button class="ex-btn sm ghost" data-open="' + SSX.esc(p.id) + '"><i class="fas fa-pen"></i> Edit</button><button class="ex-icon-btn" data-dup="' + SSX.esc(p.id) + '" title="Duplicate"><i class="fas fa-copy"></i></button><button class="ex-icon-btn" data-prn="' + SSX.esc(p.id) + '" title="Print"><i class="fas fa-print"></i></button><button class="ex-icon-btn del" data-del="' + SSX.esc(p.id) + '" title="Delete"><i class="fas fa-trash"></i></button></td></tr>').join("") + "</tbody></table></div>"
+                '</td><td class="ex-rowact"><button class="ex-btn sm ghost" data-open="' + SSX.esc(p.id) + '"><i class="fas fa-pen"></i> Edit</button><button class="ex-icon-btn" data-dup="' + SSX.esc(p.id) + '" title="Duplicate"><i class="fas fa-copy"></i></button><button class="ex-icon-btn" data-prn="' + SSX.esc(p.id) + '" title="Print"><i class="fas fa-print"></i></button><button class="ex-icon-btn" data-shr="' + SSX.esc(p.id) + '" title="Share picture"><i class="fas fa-share-nodes"></i></button><button class="ex-icon-btn del" data-del="' + SSX.esc(p.id) + '" title="Delete"><i class="fas fa-trash"></i></button></td></tr>').join("") + "</tbody></table></div>"
             : empty("folder-open", T("No saved papers yet"), "Press Save to keep a paper here and use it in Result Upload.");
         const get = id => db.papers.find(q => q.id === id);
         const toP = (p, copy) => ({ id: copy ? null : p.id, term: p.term, cls: p.cls, section: p.section || "", subj: copy ? p.subj : p.subj, date: p.date, mins: p.mins, title: copy ? "" : (p.title === defTitle(p) ? "" : p.title), instr: p.instr, sections: JSON.parse(JSON.stringify(p.sections)), items: JSON.parse(JSON.stringify(p.items || (db.layouts && db.layouts[p.id]) || [])) });
         $$("[data-open]", b).forEach(x => x.addEventListener("click", () => { const p = get(x.dataset.open); if (p) { P = toP(p); keep(); vPaper(); window.scrollTo(0, 0); } }));
         $$("[data-dup]", b).forEach(x => x.addEventListener("click", () => { const p = get(x.dataset.dup); if (p) { P = toP(p, true); keep(); vPaper(); window.scrollTo(0, 0); toast("Copy opened — save it to keep it."); } }));
         $$("[data-prn]", b).forEach(x => x.addEventListener("click", async () => { const p = get(x.dataset.prn); if (!p) return; const tp = toP(p); await preloadImgs(tp); printDoc(p.title, '<div class="doc">' + paperHtml(tp) + "</div>"); }));
+        $$("[data-shr]", b).forEach(x => x.addEventListener("click", async () => { const p = get(x.dataset.shr); if (!p) return; const tp = toP(p); await preloadImgs(tp); shareDoc(p.title, '<div class="doc">' + paperHtml(tp) + "</div>", "paper-" + p.subj + "-" + p.cls); }));
         $$("[data-del]", b).forEach(x => x.addEventListener("click", () => {
             const p = get(x.dataset.del); if (!p) return;
             confirmBox("Delete this paper?", "<b>" + esc(p.title) + "</b>" + (db.results[p.id] ? " and the marks uploaded for it" : "") + " will be removed permanently.", T("Delete"), () => {
@@ -1665,7 +1746,7 @@
         RS.paper = paper;
         const ro = sheetRows(), locked = RS.status === "published";
         ROOT().innerHTML = head("file-arrow-up", esc(paper.title), esc(paper.term) + " · " + esc(clsLabel(paper.cls, paper.section)) + " · " + esc(paper.subj),
-            '<a class="ex-btn ghost" href="#results"><i class="fas fa-list"></i> All papers</a><button class="ex-btn ghost" id="ru-tpl"><i class="fas fa-download"></i> CSV Template</button><button class="ex-btn ghost" id="ru-print"><i class="fas fa-print"></i> Print</button>' +
+            '<a class="ex-btn ghost" href="#results"><i class="fas fa-list"></i> All papers</a><button class="ex-btn ghost" id="ru-tpl"><i class="fas fa-download"></i> CSV Template</button><button class="ex-btn ghost" id="ru-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn ghost" id="ru-print"><i class="fas fa-print"></i> Print</button>' +
             (locked ? '<button class="ex-btn ghost" id="ru-unpub"><i class="fas fa-lock-open"></i> Unpublish</button><button class="ex-btn" id="ru-parents"><i class="fas fa-people-roof"></i> Send to parents</button>' : '<button class="ex-btn ghost" id="ru-draft"><i class="fas fa-floppy-disk"></i> Save Draft</button><button class="ex-btn" id="ru-pub"><i class="fas fa-paper-plane"></i> Publish</button>')) +
             dataBanner() +
             '<div class="ex-panel"><div class="ex-grid">' + field(T("Paper"), '<input value="' + esc(paper.subj) + '" disabled>') + field(T("Class"), '<input value="' + esc(clsLabel(paper.cls, paper.section)) + '" disabled>') +
@@ -1682,6 +1763,7 @@
         const tot = $("#ru-total"); tot.addEventListener("input", () => { RS.total = +tot.value || 1; RS.dirty = true; $$("#ru-body tr").forEach(refreshRow); sum(ro); });
         $("#ru-tpl").addEventListener("click", () => download("marks-" + paper.cls.replace(/\s+/g, "") + "-" + paper.subj.replace(/\s+/g, "") + ".csv", "roll_no,reg_no,name,marks\n" + ro.map(s => [s.roll, s.reg, s.name, RS.marks[s.reg] || ""].map(csvCell).join(",")).join("\n")));
         $("#ru-print").addEventListener("click", () => printSheet(ro));
+        $("#ru-share").addEventListener("click", () => printSheet(ro, true));
         const drop = $("#ru-drop"), file = $("#ru-file");
         if (drop) {
             drop.addEventListener("click", () => file.click());
@@ -1781,12 +1863,12 @@
             $("#pub-ok", s).addEventListener("click", () => { if (!persist("published", ro, true)) { closeModal(); return; } closeModal(); vSheet(RS.paper.id); toast(T("Results published. Parents see them only after you send them.")); });
         });
     }
-    function printSheet(ro) {
+    function printSheet(ro, share) {
         const p = RS.paper;
-        printDoc("Marks — " + p.title, '<div class="doc">' + docHead("Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
+        (share ? shareDoc : printDoc)("Marks — " + p.title, '<div class="doc">' + docHead("Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
             '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th></tr></thead><tbody>' +
             ro.map((s, i) => { const m = RS.marks[s.reg], c = calc(m); return '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(s.roll || "") + "</td><td>" + esc(s.name) + "</td><td>" + esc(s.father) + '</td><td class="c">' + (m == null || m === "" ? "" : esc(isAbs(m) ? T("Abs") : m)) + '</td><td class="c">' + SSX.esc(c.pct) + '</td><td class="c">' + SSX.esc(c.grade) + "</td></tr>"; }).join("") +
-            '</tbody></table><div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>');
+            '</tbody></table><div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>', "marks-" + p.subj + "-" + clsLabel(p.cls, p.section));
     }
 
     /* ============================================================
@@ -1797,7 +1879,7 @@
         const clash = d => db.datesheet.some(o => o.id !== d.id && o.cls === d.cls && o.date === d.date);
         const sorted = () => db.datesheet.slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
         ROOT().innerHTML = head("calendar-days", "Date <span>Sheet</span>", T("Exam timetable for each class."),
-            '<button class="ex-btn ghost" id="ds-print"><i class="fas fa-print"></i> Print</button><button class="ex-btn" id="ds-add"><i class="fas fa-plus"></i> Add Paper</button>') + dataBanner() + subjectList() +
+            '<button class="ex-btn ghost" id="ds-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn ghost" id="ds-print"><i class="fas fa-print"></i> Print</button><button class="ex-btn" id="ds-add"><i class="fas fa-plus"></i> Add Paper</button>') + dataBanner() + subjectList() +
             '<div class="ex-panel"><div class="ex-grid" style="max-width:560px;margin-bottom:14px">' + field(T("Class"), '<select id="ds-f">' + opts(classNames(), db.prefs.dsf || "", T("All classes")) + "</select>") + field(T("Exam / Term"), '<select id="ds-t">' + opts(TERMS, db.prefs.dst || "", "All terms") + "</select>") + '</div><div id="ds-body"></div></div>';
         const cur = () => sorted().filter(d => (!$("#ds-f").value || d.cls === $("#ds-f").value) && (!$("#ds-t").value || d.term === $("#ds-t").value));
         const draw = () => {
@@ -1813,14 +1895,16 @@
         $("#ds-f").addEventListener("change", e => { db.prefs.dsf = e.target.value; save(); draw(); });
         $("#ds-t").addEventListener("change", e => { db.prefs.dst = e.target.value; save(); draw(); });
         $("#ds-add").addEventListener("click", () => dsForm());
-        $("#ds-print").addEventListener("click", () => {
-            const list = cur(); if (!list.length) return toast(T("Nothing to print — the date sheet is empty."), 1);
+        const dsOut = share => {
+            const list = cur(); if (!list.length) return toast(share ? T("Nothing to share — the date sheet is empty.") : T("Nothing to print — the date sheet is empty."), 1);
             const classes = Array.from(new Set(list.map(d => d.cls))).sort((a, b) => classNames().indexOf(a) - classNames().indexOf(b));
             const term = $("#ds-t").value;
-            printDoc(T("Date Sheet"), '<div class="doc">' + docHead(T("Date Sheet") + (term ? " — " + esc(term) : "")) + classes.map(c => '<h2 class="cls">' + esc(c) + '</h2><table><thead><tr><th>Date</th><th>Day</th><th>Subject</th><th>Time</th><th>Room</th></tr></thead><tbody>' +
+            (share ? shareDoc : printDoc)(T("Date Sheet"), '<div class="doc">' + docHead(T("Date Sheet") + (term ? " — " + esc(term) : "")) + classes.map(c => '<h2 class="cls">' + esc(c) + '</h2><table><thead><tr><th>Date</th><th>Day</th><th>Subject</th><th>Time</th><th>Room</th></tr></thead><tbody>' +
                 list.filter(d => d.cls === c).map(d => "<tr><td>" + fmt(d.date) + "</td><td>" + dow(d.date) + "</td><td>" + esc(d.subject) + "</td><td>" + t12(d.start) + " – " + t12(d.end) + "</td><td>" + esc(d.room || "") + "</td></tr>").join("") + "</tbody></table>").join("") +
-                '<div style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>');
-        });
+                '<div style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>', "date-sheet" + (term ? "-" + term : ""));
+        };
+        $("#ds-print").addEventListener("click", () => dsOut(false));
+        $("#ds-share").addEventListener("click", () => dsOut(true));
     }
     function dsForm(d) {
         ensurePrefs();
@@ -1844,75 +1928,209 @@
     }
 
     /* ============================================================
-       REPORT CARDS — built from uploaded marks of the real class
+       REPORT CARDS — two views
+         1. Class Results : Exam -> Class -> Subject. Shows the paper(s) of that subject and every
+                            student's obtained marks, class / section wise.
+         2. Student Card  : Class + Exam + search a student by name. Lists every paper of THAT exam the
+                            student had, then builds one report card for the whole term.
+       A paper reaches a card only when its exam/term matches the card's term (a Final Term card holds
+       Final Term papers only, and all of them) and it was written for the student's class / section.
        ============================================================ */
-    let CARD = { reg: "", all: false };
+    let CARD = { tab: "class", subj: "", q: "", reg: "", pick: {} };
+    const tKey = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const sameTerm = (a, b) => tKey(a) === tKey(b);
+    const sameSubj = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+    const filledMark = v => v != null && String(v).trim() !== "";
+    const secOk = (p, s) => !p.section || !s.section || p.section === s.section;
+    const pDate = p => p.date || "";
+    const newer = (a, b) => pDate(a.p) !== pDate(b.p) ? pDate(a.p) > pDate(b.p) : ((a.r && a.r.at) || 0) > ((b.r && b.r.at) || 0);
+    const r1 = n => Math.round((+n + Number.EPSILON) * 100) / 100;     // 0.1 + 0.2 must print as 0.3
+    function termPapers(term, cls) { return db.papers.filter(p => p.cls === cls && sameTerm(p.term, term)); }
+    /* newest paper per subject + section of a term (Result Analysis) */
     function termData(term, cls, withDrafts) {
         const by = {};
-        db.papers.filter(p => p.term === term && p.cls === cls && db.results[p.id] && (withDrafts || db.results[p.id].status === "published")).forEach(p => {
-            const r = db.results[p.id], k = p.subj.toLowerCase() + "|" + (p.section || ""), cur = by[k];
-            if (!cur || r.at > cur.r.at) by[k] = { p, r };
+        termPapers(term, cls).filter(p => db.results[p.id] && (withDrafts || db.results[p.id].status === "published")).forEach(p => {
+            const e = { p, r: db.results[p.id] }, k = p.subj.trim().toLowerCase() + "|" + (p.section || ""), cur = by[k];
+            if (!cur || newer(e, cur)) by[k] = e;
         });
-        return Object.keys(by).map(k => by[k]).sort((a, b) => a.p.subj.localeCompare(b.p.subj) || String(a.p.section || "").localeCompare(String(b.p.section || "")));
+        return Object.keys(by).map(k => by[k]).sort((a, b) => natural(a.p.subj, b.p.subj) || String(a.p.section || "").localeCompare(String(b.p.section || "")));
     }
-    const r1 = n => Math.round((+n + Number.EPSILON) * 100) / 100;     // 0.1 + 0.2 must print as 0.3
-    /* one entry per subject for THIS student: the newest paper of that subject that has a mark for them */
-    function pickFor(s, data) {
+    function subjectsOfTerm(term, cls) {
+        const seen = {}, out = [];
+        termPapers(term, cls).forEach(p => { const k = p.subj.trim().toLowerCase(); if (k && !seen[k]) { seen[k] = 1; out.push(p.subj.trim()); } });
+        return out.sort(natural);
+    }
+
+    /* ───────── one student, one term ───────── */
+    function studentPapers(s, term) {
+        return termPapers(term, s.cls).filter(p => secOk(p, s)).map(p => {
+            const r = db.results[p.id], raw = r && r.marks ? r.marks[s.reg] : null, m = filledMark(raw) ? String(raw).trim() : "";
+            const valid = m !== "" && (isAbs(m) || (isNum(m) && +m <= (+r.total || 0) + 1e-9));
+            const why = !r ? T("No marks uploaded") : r.status !== "published" ? T("Draft — publish it first") : m === "" ? T("No mark for this student") : !valid ? T("Invalid mark") : "";
+            return { p, r, m, why };
+        }).sort((a, b) => natural(a.p.subj, b.p.subj) || pDate(a.p).localeCompare(pDate(b.p)));
+    }
+    const pickKey = (s, term) => s.reg + "|" + tKey(term);
+    /* which papers are on the card: what the user ticked, else the newest usable paper of every subject */
+    function chosenIds(s, term, list) {
+        const usable = list.filter(e => !e.why), saved = CARD.pick[pickKey(s, term)];
+        if (saved) return new Set(usable.filter(e => saved.indexOf(e.p.id) >= 0).map(e => e.p.id));
         const by = {};
-        data.forEach(e => {
-            const m = e.r.marks && e.r.marks[s.reg]; if (m == null || String(m).trim() === "") return;
-            const k = e.p.subj.toLowerCase(), cur = by[k];
-            if (!cur || e.r.at > cur.r.at) by[k] = e;
-        });
-        return Object.keys(by).map(k => by[k]).sort((a, b) => a.p.subj.localeCompare(b.p.subj));
+        usable.forEach(e => { const k = e.p.subj.trim().toLowerCase(); if (!by[k] || newer(e, by[k])) by[k] = e; });
+        return new Set(Object.keys(by).map(k => by[k].p.id));
     }
-    function cardOf(s, data) {
-        const subs = []; let got = 0, out = 0;
-        pickFor(s, data).forEach(({ p, r }) => {
-            const m = r.marks[s.reg]; if (m == null || m === "") return;
-            if (!isAbs(m) && !isNum(m)) return;
-            if (isAbs(m)) { subs.push({ s: p.subj, total: r.total, abs: true }); return; }
-            const mk = +m, pct = mk / r.total * 100; got = r1(got + mk); out = r1(out + r.total);
-            subs.push({ s: p.subj, m: mk, total: r.total, pct, g: gradeOf(pct).grade });
+    function cardOf(s, term) {
+        const list = studentPapers(s, term), ids = chosenIds(s, term, list), subs = [];
+        let got = 0, out = 0, last = "";
+        list.filter(e => ids.has(e.p.id)).forEach(({ p, r, m }) => {
+            const total = +r.total || 0;
+            out = r1(out + total); if (pDate(p) > last) last = pDate(p);
+            if (isAbs(m)) { subs.push({ s: p.subj, total, abs: true, pass: false }); return; }   // absent counts as 0 of the total
+            const mk = +m, pct = total ? mk / total * 100 : 0; got = r1(got + mk);
+            subs.push({ s: p.subj, m: mk, total, pct, g: gradeOf(pct).grade, pass: isPass(pct) });
         });
         const pct = out ? got / out * 100 : 0;
-        return { subs, got, out, pct, g: gradeOf(pct), failed: subs.some(x => x.abs || !isPass(x.pct)) };
+        return { list, ids, subs, got, out, pct, g: gradeOf(pct), failed: subs.some(x => !x.pass), year: (last || iso(new Date())).slice(0, 4) };
     }
-    function cardHtml(s, data, ranks, count) {
-        const d = cardOf(s, data), pos = ranks[s.reg];
-        return '<div class="doc-rc pg-break">' + docHead("Result Card — " + esc(db.prefs.term) + " " + new Date().getFullYear()) +
+    function classCards(ro, term) {
+        const cards = {}; ro.forEach(s => { cards[s.reg] = cardOf(s, term); });
+        const scored = ro.filter(s => cards[s.reg].subs.length).map(s => ({ reg: s.reg, pct: cards[s.reg].pct })).sort((a, b) => b.pct - a.pct);
+        const pos = {}; scored.forEach((x, i) => { pos[x.reg] = i && Math.abs(scored[i - 1].pct - x.pct) < 1e-9 ? pos[scored[i - 1].reg] : i + 1; });
+        return { cards, pos, count: scored.length };
+    }
+    function cardHtml(s, d, pos, count, term) {
+        return '<div class="doc-rc pg-break">' + docHead("Result Card — " + esc(T(term)) + " " + esc(d.year)) +
             "<dl><dt>Name</dt><dd>" + esc(s.name) + "</dd><dt>Roll No</dt><dd>" + esc(s.roll || "—") + "</dd><dt>Father</dt><dd>" + esc(s.father || "—") + "</dd><dt>Reg No</dt><dd>" + esc(s.reg) + "</dd><dt>Class</dt><dd>" + esc(clsLabel(s.cls, s.section)) + "</dd><dt>Position</dt><dd>" + (pos ? pos + " of " + count : "—") + "</dd></dl>" +
-            '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th></tr></thead><tbody>' +
-            d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : x.m) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : x.g) + "</td></tr>").join("") +
-            '</tbody></table><div class="sum"><span>Total: ' + r1(d.got) + " / " + r1(d.out) + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + SSX.esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
+            '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th><th>Status</th></tr></thead><tbody>' +
+            (d.subs.length ? d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : esc(x.g)) + "</td><td>" + (x.pass ? T("Pass") : x.abs ? T("Absent") : T("Fail")) + "</td></tr>").join("")
+                : '<tr><td colspan="6" style="text-align:center">' + T("No published papers for this term") + "</td></tr>") +
+            '</tbody></table><div class="sum"><span>Total: ' + r1(d.got) + " / " + r1(d.out) + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
     }
-    function rankMap(ro, data) {
-        const scored = ro.map(s => { const d = cardOf(s, data); return { reg: s.reg, pct: d.pct, has: d.out > 0 }; }).filter(x => x.has).sort((a, b) => b.pct - a.pct);
-        const m = {}; scored.forEach((x, i) => { m[x.reg] = i && Math.abs(scored[i - 1].pct - x.pct) < 1e-9 ? m[scored[i - 1].reg] : i + 1; });
-        return { map: m, count: scored.length };
+
+    /* ───────── one subject paper, whole class ───────── */
+    function subjectRows(p) {
+        const r = db.results[p.id], total = r ? +r.total || 0 : +p.total || 0;
+        const rows = studentsOf(p.cls, p.section).map(s => {
+            const raw = r && r.marks ? r.marks[s.reg] : null, m = filledMark(raw) ? String(raw).trim() : "";
+            if (m === "") return { s, m: "", state: "none" };
+            if (isAbs(m)) return { s, m, state: "abs" };
+            if (!isNum(m) || +m > total + 1e-9) return { s, m, state: "bad" };
+            const pct = total ? +m / total * 100 : 0;
+            return { s, m: +m, pct, g: gradeOf(pct).grade, pass: isPass(pct), state: "ok" };
+        });
+        const nums = rows.filter(x => x.state === "ok").sort((a, b) => b.m - a.m);
+        nums.forEach((x, i) => { x.pos = i && nums[i - 1].m === x.m ? nums[i - 1].pos : i + 1; });
+        const pass = nums.filter(x => x.pass).length;
+        return { r, total, rows, stats: { entered: rows.filter(x => x.state !== "none").length, of: rows.length, avg: nums.length ? nums.reduce((a, b) => a + b.m, 0) / nums.length : null, hi: nums.length ? nums[0].m : null, lo: nums.length ? nums[nums.length - 1].m : null, pass: nums.length ? Math.round(pass / nums.length * 100) : null } };
     }
+    const markCell = x => x.state === "none" ? "—" : x.state === "abs" ? T("Abs") : x.state === "bad" ? esc(x.m) + " (" + T("Invalid") + ")" : SSX.esc(x.m);
+    function subjectScreen(p) {
+        const d = subjectRows(p), st = d.stats, pub = d.r && d.r.status === "published";
+        const chip = !d.r ? '<span class="ex-chip">' + T("Not uploaded") + "</span>" : pub ? '<span class="ex-chip ok">' + T("Published") + "</span>" : '<span class="ex-chip warn">' + T("Draft") + "</span>";
+        const tile = (ic, label, val) => '<div class="ex-ctx-i"><i class="fas fa-' + ic + '"></i><div><small>' + label + "</small><b>" + val + "</b></div></div>";
+        return '<div class="ex-panel"><h3><i class="fas fa-file-lines"></i> ' + esc(p.title) + ' <span class="ex-spacer">' + chip + ' <a class="ex-link" href="#results/' + SSX.esc(p.id) + '">' + T("Marks sheet") + ' <i class="fas fa-arrow-right"></i></a></span></h3>' +
+            '<div class="ex-ctx">' + tile("clipboard-list", T("Exam / Term"), esc(T(p.term))) + tile("users-rectangle", T("Class"), esc(clsLabel(p.cls, p.section))) + tile("book", T("Subject"), esc(p.subj)) + tile("star-half-stroke", T("Maximum marks"), SSX.esc(d.total)) + tile("calendar", T("Date"), fmt(p.date)) + "</div>" +
+            (!d.r ? '<p class="ex-note">' + T("No marks have been uploaded for this paper yet.") + " " + link("#results/" + p.id, T("Upload marks")) + "</p>" :
+                '<div class="ex-mini" style="margin-top:12px">' + [[T("Entered"), st.entered + " / " + st.of], [T("Average"), st.avg == null ? "—" : st.avg.toFixed(1)], [T("Highest"), st.hi == null ? "—" : st.hi], ["Lowest", st.lo == null ? "—" : st.lo], ["Pass rate", st.pass == null ? "—" : st.pass + "%"]].map(x => "<div><b>" + x[1] + "</b><span>" + x[0] + "</span></div>").join("") + "</div>" +
+                (d.rows.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>#</th><th>' + T("Roll No") + "</th><th>" + T("Student") + "</th><th>" + T("Father / Guardian") + "</th><th>" + T("Marks") + "</th><th>%</th><th>" + T("Grade") + "</th><th>" + T("Result") + "</th><th>" + T("Position") + "</th></tr></thead><tbody>" +
+                    d.rows.map((x, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(x.s.roll || "—") + "</td><td><b>" + esc(x.s.name) + "</b></td><td>" + esc(x.s.father || "—") + "</td><td><b>" + markCell(x) + '</b> <span class="muted">/ ' + SSX.esc(d.total) + "</span></td><td>" + (x.state === "ok" ? x.pct.toFixed(1) + "%" : "—") + "</td><td>" + (x.state === "ok" ? "<b>" + esc(x.g) + "</b>" : "—") + "</td><td>" +
+                        (x.state === "ok" ? '<span class="ex-chip ' + (x.pass ? "ok" : "bad") + '">' + (x.pass ? T("Pass") : T("Fail")) + "</span>" : x.state === "abs" ? '<span class="ex-chip warn">' + T("Absent") + "</span>" : x.state === "bad" ? '<span class="ex-chip bad">' + T("Invalid") + "</span>" : '<span class="muted">' + T("Not entered") + "</span>") +
+                        "</td><td>" + (x.pos || "—") + "</td></tr>").join("") + "</tbody></table></div>"
+                    : empty("user-slash", "No students in " + esc(clsLabel(p.cls, p.section)), T("Add students in Student Management.")))) + "</div>";
+    }
+    function subjectDoc(papers) {
+        return '<div class="doc">' + papers.map(p => {
+            const d = subjectRows(p), st = d.stats;
+            return '<div class="pg-break">' + docHead(esc(p.title)) +
+                '<div class="meta"><span>' + T("Exam") + ": " + esc(T(p.term)) + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section)) + "</span><span>" + T("Subject") + ": " + esc(p.subj) + "</span><span>" + T("Max Marks").replace(/\s*[:：]\s*$/, "") + ": " + SSX.esc(d.total) + "</span><span>" + T("Date") + ": " + fmt(p.date) + "</span></div>" +
+                '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + "</th><th>" + T("Student") + "</th><th>" + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th><th class="c">' + T("Result") + '</th><th class="c">' + T("Position") + "</th></tr></thead><tbody>" +
+                d.rows.map((x, i) => '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(x.s.roll || "") + "</td><td>" + esc(x.s.name) + "</td><td>" + esc(x.s.father || "") + '</td><td class="c">' + (x.state === "none" ? "" : markCell(x)) + '</td><td class="c">' + (x.state === "ok" ? x.pct.toFixed(1) : "") + '</td><td class="c">' + (x.state === "ok" ? esc(x.g) : "") + '</td><td class="c">' + (x.state === "ok" ? (x.pass ? T("Pass") : T("Fail")) : x.state === "abs" ? T("Absent") : "") + '</td><td class="c">' + (x.pos || "") + "</td></tr>").join("") +
+                "</tbody></table>" +
+                '<p style="margin:10px 0 0;font-size:12.5px;font-weight:700">' + T("Entered") + ": " + st.entered + " / " + st.of + " · " + T("Average") + ": " + (st.avg == null ? "—" : st.avg.toFixed(1)) + " · " + T("Highest") + ": " + (st.hi == null ? "—" : st.hi) + " · Pass rate: " + (st.pass == null ? "—" : st.pass + "%") + "</p>" +
+                '<div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>';
+        }).join("") + "</div>";
+    }
+
+    /* ───────── the screen ───────── */
     function vCards() {
         ensurePrefs();
-        const ro = studentsOf(db.prefs.cls), data = termData(db.prefs.term, db.prefs.cls);
-        if (!ro.some(s => s.reg === CARD.reg)) CARD.reg = ro[0] ? ro[0].reg : "";
-        const st = ro.find(s => s.reg === CARD.reg), rk = rankMap(ro, data);
-        const any = data.length > 0, marked = ro.filter(s => cardOf(s, data).subs.length);
-        const chips = Array.from(new Set(data.map(({ p }) => p.subj))).map(n => '<span class="ex-chip ok">' + esc(n) + "</span>").join(" "), drafts = Math.max(0, termData(db.prefs.term, db.prefs.cls, true).length - data.length);
-        ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Built automatically from published results."), '<a class="ex-btn ghost" href="#parents"><i class="fas fa-people-roof"></i> Send to parents</a><button class="ex-btn ghost" id="rc-all"><i class="fas fa-layer-group"></i> ' + (CARD.all ? "Single view" : "All students (" + marked.length + ")") + '</button><button class="ex-btn" id="rc-print"' + (any && marked.length ? "" : " disabled") + '><i class="fas fa-print"></i> Print ' + (CARD.all ? "all" : "card") + "</button>") + dataBanner() +
-            '<div class="ex-panel">' + termClassBar(CARD.all ? "" : field(T("Student"), '<select id="rc-st">' + ro.map(s => '<option value="' + esc(s.reg) + '"' + (s.reg === CARD.reg ? " selected" : "") + ">" + esc((s.roll ? s.roll + " — " : "") + s.name) + "</option>").join("") + "</select>")) +
-            (any ? '<p class="ex-note" style="margin-top:12px"><b>Subjects included:</b> ' + chips + "</p>" : "") +
-            (drafts > 0 ? '<p class="ex-note"><i class="fas fa-circle-info"></i> ' + drafts + " subject" + (drafts === 1 ? " is" : "s are") + " still a draft and not included — publish " + (drafts === 1 ? "it" : "them") + " in " + link("#results", T("Result Upload")) + ".</p>" : "") + "</div>" +
+        const term = db.prefs.term, cls = db.prefs.cls, isClass = CARD.tab !== "student";
+        const seg = '<div class="ex-seg"><button type="button" data-ctab="class" class="' + (isClass ? "on" : "") + '"><i class="fas fa-table-list"></i> ' + T("Class Results") + '</button><button type="button" data-ctab="student" class="' + (isClass ? "" : "on") + '"><i class="fas fa-id-card"></i> ' + T("Student Report Card") + "</button></div>";
+        if (isClass) {
+            const subs = subjectsOfTerm(term, cls);
+            if (!subs.some(x => sameSubj(x, CARD.subj))) CARD.subj = subs[0] || "";
+            const papers = termPapers(term, cls).filter(p => sameSubj(p.subj, CARD.subj)).sort((a, b) => String(a.section || "").localeCompare(String(b.section || "")) || pDate(a).localeCompare(pDate(b)));
+            ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Pick the exam, class and subject to see every student's marks."),
+                '<button class="ex-btn ghost" id="rc-share"' + (papers.length ? "" : " disabled") + '><i class="fas fa-share-nodes"></i> ' + T("Share picture") + '</button><button class="ex-btn" id="rc-print"' + (papers.length ? "" : " disabled") + '><i class="fas fa-print"></i> ' + T("Print") + "</button>") + dataBanner() +
+                '<div class="ex-panel">' + seg + termClassBar(field(T("Subject"), '<select id="rc-subj"' + (subs.length ? "" : " disabled") + ">" + (subs.length ? opts(subs, CARD.subj) : "<option value=''>" + T("No papers") + "</option>") + "</select>")) + "</div>" +
+                (!subs.length ? '<div class="ex-panel">' + empty("file-circle-question", T("No papers for this exam"), "No " + esc(T(term)) + " paper has been made for " + esc(cls) + " yet. Create one in " + link("#paper", T("Paper Generation")) + ".") + "</div>"
+                    : papers.map(subjectScreen).join(""));
+            bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs();
+            const sj = $("#rc-subj"); if (sj) sj.addEventListener("change", e => { CARD.subj = e.target.value; vCards(); });
+            const name = (CARD.subj + "-" + cls + "-" + term).replace(/\s+/g, "-");
+            $("#rc-print").addEventListener("click", () => papers.length && printDoc(CARD.subj + " — " + cls, subjectDoc(papers)));
+            $("#rc-share").addEventListener("click", () => papers.length && shareDoc(CARD.subj + " — " + cls, subjectDoc(papers), "result-" + name));
+            return;
+        }
+        /* student report card */
+        const ro = studentsOf(cls);
+        if (!ro.some(s => s.reg === CARD.reg)) CARD.reg = "";
+        ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Search a student to build the report card for the whole term."),
+            '<button class="ex-btn ghost" id="rc-all"><i class="fas fa-layer-group"></i> ' + T("Print all cards") + '</button><button class="ex-btn ghost" id="rc-share" disabled><i class="fas fa-share-nodes"></i> ' + T("Share picture") + '</button><button class="ex-btn" id="rc-print" disabled><i class="fas fa-print"></i> ' + T("Print card") + "</button>") + dataBanner() +
+            '<div class="ex-panel">' + seg + termClassBar(field(T("Search student"), '<input type="search" id="rc-q" placeholder="' + esc(T("Name, roll no or reg no")) + '" value="' + esc(CARD.q) + '" autocomplete="off">')) + "</div>" +
             (!ro.length ? '<div class="ex-panel">' + empty("user-slash", T("No students in this class"), T("Add students in Student Management.")) + "</div>" :
-                !any ? '<div class="ex-panel">' + empty("file-circle-question", T("No published results yet"), "Upload and publish marks in " + link("#results", T("Result Upload")) + " for " + esc(db.prefs.cls) + " · " + esc(db.prefs.term) + ".") + "</div>" :
-                    '<div class="ex-cards doc">' + (CARD.all ? marked.map(s => cardHtml(s, data, rk.map, rk.count)).join("") : (st ? cardHtml(st, data, rk.map, rk.count) : "")) + "</div>");
-        bindPrefs(ROOT(), vCards); bindReload();
-        const s = $("#rc-st"); if (s) s.addEventListener("change", e => { CARD.reg = e.target.value; vCards(); });
-        $("#rc-all").addEventListener("click", () => { CARD.all = !CARD.all; vCards(); });
-        $("#rc-print").addEventListener("click", () => {
-            const list = CARD.all ? marked : (st ? [st] : []);
-            printDoc("Report Cards — " + db.prefs.cls, '<div class="doc">' + list.map(x => cardHtml(x, data, rk.map, rk.count)).join("") + "</div>");
+                '<div class="ex-panel"><h3><i class="fas fa-user-graduate"></i> ' + T("Students") + ' <small id="rc-count"></small></h3><div class="ex-stulist" id="rc-found"></div></div><div id="rc-card"></div>');
+        bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs();
+        let CC = classCards(ro, term);
+        const drawFound = () => {
+            const box = $("#rc-found"); if (!box) return;
+            const q = CARD.q.trim().toLowerCase();
+            const hit = ro.filter(s => !q || [s.name, s.roll, s.reg, s.father].some(v => String(v || "").toLowerCase().indexOf(q) >= 0));
+            $("#rc-count").textContent = hit.length + " / " + ro.length;
+            box.innerHTML = hit.length ? hit.slice(0, 120).map(s => {
+                const c = CC.cards[s.reg], n = c.subs.length;
+                return '<button type="button" class="ex-stu' + (s.reg === CARD.reg ? " on" : "") + '" data-stu="' + esc(s.reg) + '"><b>' + esc(s.name) + "</b><small>" + esc((s.roll ? T("Roll") + " " + s.roll + " · " : "") + (s.father || s.reg)) + '</small><span class="ex-chip ' + (n ? "ok" : "") + '">' + n + " " + (n === 1 ? T("paper") : T("papers")) + "</span></button>";
+            }).join("") : '<p class="ex-note">' + T("No student matches that search.") + "</p>";
+            $$("[data-stu]", box).forEach(b => b.addEventListener("click", () => { CARD.reg = b.dataset.stu; drawFound(); drawCard(); const c = $("#rc-card"); if (c && c.scrollIntoView) c.scrollIntoView({ behavior: "smooth", block: "start" }); }));
+        };
+        const drawCard = () => {
+            const box = $("#rc-card"), st = ro.find(s => s.reg === CARD.reg), pr = $("#rc-print"), sh = $("#rc-share");
+            if (!box) return;
+            if (!st) { pr.disabled = sh.disabled = true; box.innerHTML = '<div class="ex-panel">' + empty("magnifying-glass", T("Choose a student"), T("Search by name above and tap a student to see their papers and report card.")) + "</div>"; return; }
+            const d = CC.cards[st.reg], custom = !!CARD.pick[pickKey(st, term)];
+            const others = {}; db.papers.forEach(p => { const r = db.results[p.id]; if (!sameTerm(p.term, term) && r && r.marks && filledMark(r.marks[st.reg])) others[p.term] = (others[p.term] || 0) + 1; });
+            const otherTxt = Object.keys(others).map(t => esc(T(t)) + " (" + others[t] + ")").join(", ");
+            pr.disabled = sh.disabled = !d.subs.length;
+            box.innerHTML = '<div class="ex-panel"><h3><i class="fas fa-file-lines"></i> ' + esc(st.name) + " · " + esc(T(term)) + " " + T("papers") + ' <small>' + d.ids.size + " " + T("on the card") + "</small>" + (custom ? '<span class="ex-spacer"><button type="button" class="ex-btn sm ghost" id="rc-reset"><i class="fas fa-rotate-left"></i> ' + T("Reset") + "</button></span>" : "") + "</h3>" +
+                (d.list.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>' + T("On card") + "</th><th>" + T("Subject") + "</th><th>" + T("Paper") + "</th><th>" + T("Date") + "</th><th>" + T("Marks") + "</th><th>" + T("Status") + "</th></tr></thead><tbody>" +
+                    d.list.map(e => '<tr><td><input type="checkbox" data-inc="' + esc(e.p.id) + '"' + (d.ids.has(e.p.id) ? " checked" : "") + (e.why ? " disabled" : "") + ' aria-label="' + esc(T("Include") + " " + e.p.subj) + '"></td><td><b>' + esc(e.p.subj) + "</b>" + (e.p.section ? ' <small class="muted">(' + esc(e.p.section) + ")</small>" : "") + "</td><td>" + esc(e.p.title) + "</td><td>" + fmt(e.p.date) + "</td><td>" +
+                        (e.m === "" ? '<span class="muted">—</span>' : (isAbs(e.m) ? '<span class="ex-chip warn">' + T("Absent") + "</span>" : "<b>" + esc(e.m) + "</b>") + ' <span class="muted">/ ' + SSX.esc(e.r.total) + "</span>") + "</td><td>" +
+                        (e.why ? '<span class="ex-chip ' + (e.r ? "warn" : "") + '">' + e.why + "</span>" + (e.r && e.r.status !== "published" ? " " + link("#results/" + e.p.id, T("Open")) : "") : d.ids.has(e.p.id) ? '<span class="ex-chip ok">' + T("On card") + "</span>" : '<span class="ex-chip">' + T("Another paper of this subject is used") + "</span>") + "</td></tr>").join("") + "</tbody></table></div>"
+                    : empty("file-circle-question", "No " + esc(T(term)) + " papers for " + esc(clsLabel(st.cls, st.section)), T("Only papers of the selected exam are added to this report card."))) +
+                (otherTxt ? '<p class="ex-note"><i class="fas fa-circle-info"></i> ' + T("This student also has marks in other exams:") + " " + otherTxt + ". " + T("Change Exam / Term above to make that card.") + "</p>" : "") + "</div>" +
+                (d.subs.length ? '<div class="ex-cards doc">' + cardHtml(st, d, CC.pos[st.reg], CC.count, term) + "</div>"
+                    : '<div class="ex-panel">' + empty("award", T("Nothing on the card yet"), T("Publish this student's papers for the selected exam in") + " " + link("#results", T("Result Upload")) + ".") + "</div>");
+            $$("[data-inc]", box).forEach(i => i.addEventListener("change", () => {
+                const e = d.list.find(x => x.p.id === i.dataset.inc); if (!e) return;
+                let ids = Array.from(d.ids);
+                if (i.checked) ids = ids.filter(id => { const o = d.list.find(x => x.p.id === id); return !o || !sameSubj(o.p.subj, e.p.subj); }).concat([e.p.id]);   // one paper per subject
+                else ids = ids.filter(id => id !== e.p.id);
+                CARD.pick[pickKey(st, term)] = ids; CC = classCards(ro, term); drawFound(); drawCard();
+            }));
+            const rs = $("#rc-reset"); if (rs) rs.addEventListener("click", () => { delete CARD.pick[pickKey(st, term)]; CC = classCards(ro, term); drawFound(); drawCard(); });
+        };
+        if (ro.length) { drawFound(); drawCard(); }
+        const q = $("#rc-q"); if (q) q.addEventListener("input", () => { CARD.q = q.value; drawFound(); });
+        const one = () => { const st = ro.find(s => s.reg === CARD.reg); return st && CC.cards[st.reg].subs.length ? st : null; };
+        $("#rc-print").addEventListener("click", () => { const st = one(); if (st) printDoc("Report Card — " + st.name, '<div class="doc">' + cardHtml(st, CC.cards[st.reg], CC.pos[st.reg], CC.count, term) + "</div>"); });
+        $("#rc-share").addEventListener("click", () => { const st = one(); if (st) shareDoc("Report Card — " + st.name, '<div class="doc">' + cardHtml(st, CC.cards[st.reg], CC.pos[st.reg], CC.count, term) + "</div>", ("report-card-" + st.name + "-" + term).replace(/\s+/g, "-"), { text: st.name + " — " + T(term) + " " + T("Result Card") }); });
+        $("#rc-all").addEventListener("click", () => {
+            const list = ro.filter(s => CC.cards[s.reg].subs.length);
+            if (!list.length) return toast(T("No student has published papers for this exam yet."), 1);
+            printDoc("Report Cards — " + cls, '<div class="doc">' + list.map(s => cardHtml(s, CC.cards[s.reg], CC.pos[s.reg], CC.count, term)).join("") + "</div>");
         });
     }
+    function bindCardTabs() { $$("[data-ctab]").forEach(b => b.addEventListener("click", () => { CARD.tab = b.dataset.ctab; vCards(); })); }
 
     /* ============================================================
        RESULT ANALYSIS
@@ -1933,7 +2151,8 @@
         const list = Object.values(stu).map(o => Object.assign(o, { pct: o.got / o.out * 100 })).sort((a, b) => b.pct - a.pct);
         const needs = list.filter(o => o.fails.length).sort((a, b) => b.fails.length - a.fails.length).slice(0, 6);
         const maxD = Math.max.apply(null, Object.values(dist).concat([1])), overall = per.length ? per.reduce((a, b) => a + b.avg, 0) / per.length : 0;
-        ROOT().innerHTML = head("chart-column", "Result <span>Analysis</span>", T("How the class performed, subject by subject.")) + dataBanner() + '<div class="ex-panel">' + termClassBar() + "</div>" +
+        ROOT().innerHTML = head("chart-column", "Result <span>Analysis</span>", T("How the class performed, subject by subject."),
+            '<button class="ex-btn ghost" id="an-share"' + (per.length ? "" : " disabled") + '><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn" id="an-print"' + (per.length ? "" : " disabled") + '><i class="fas fa-print"></i> Print</button>') + dataBanner() + '<div class="ex-panel">' + termClassBar() + "</div>" +
             (!per.length ? '<div class="ex-panel">' + empty("chart-simple", T("Nothing to analyse yet"), "Publish results for " + esc(db.prefs.cls) + " · " + esc(db.prefs.term) + " in " + link("#results", T("Result Upload")) + " first.") + "</div>" :
                 '<section class="quick-stats-strip">' + stat("icon-students", "book", per.length, T("Subjects Uploaded")) + stat("icon-staff", "users", list.length, T("Students Marked")) + stat("icon-present-students", "percent", overall.toFixed(1) + "%", T("Class Average")) + stat("icon-present-staff", "triangle-exclamation", needs.length, T("Need Attention")) + "</section>" +
                 '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-book-open"></i> Subject Averages</h3><div class="ex-bars">' + per.map(p => '<div class="ex-bar"><span class="lbl">' + esc(p.s) + '</span><div class="trk"><div class="fil ' + (p.avg < 50 ? "low" : p.avg < 65 ? "mid" : "") + '" style="width:' + p.avg.toFixed(0) + '%"></div></div><span class="val">' + p.avg.toFixed(0) + "%</span></div>").join("") + "</div></div>" +
@@ -1941,6 +2160,15 @@
                 '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-trophy"></i> Top Performers</h3><div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + list.slice(0, 5).map((o, i) => "<tr><td><b>" + (i + 1) + "</b></td><td>" + esc(o.name) + "</td><td style='text-align:right'><span class='ex-chip ok'>" + o.pct.toFixed(1) + "%</span></td></tr>").join("") + "</tbody></table></div></div>" +
                 '<div class="ex-panel"><h3><i class="fas fa-triangle-exclamation"></i> Needs Attention</h3>' + (needs.length ? '<div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + needs.map(o => "<tr><td>" + esc(o.name) + "</td><td class='muted'>" + esc(o.fails.join(", ")) + "</td><td style='text-align:right'><span class='ex-chip bad'>" + o.fails.length + " failed</span></td></tr>").join("") + "</tbody></table></div>" : empty("circle-check", "No failures", "Every student cleared the pass mark.")) + "</div></div>");
         bindPrefs(ROOT(), vAnalysis); bindReload();
+        const anDoc = () => '<div class="doc">' + docHead("Result Analysis — " + esc(T(db.prefs.term))) +
+            '<div class="meta"><span>' + T("Class") + ": " + esc(db.prefs.cls) + "</span><span>" + T("Subjects Uploaded") + ": " + per.length + "</span><span>" + T("Students Marked") + ": " + list.length + "</span><span>" + T("Class Average") + ": " + overall.toFixed(1) + "%</span></div>" +
+            '<h2 class="cls">Subject Averages</h2><table><thead><tr><th>' + T("Subject") + '</th><th class="c">' + T("Average") + '</th><th class="c">Pass rate</th></tr></thead><tbody>' + per.map(p => "<tr><td>" + esc(p.s) + '</td><td class="c">' + p.avg.toFixed(1) + '%</td><td class="c">' + p.pass + "%</td></tr>").join("") + "</tbody></table>" +
+            '<h2 class="cls">Grade Distribution</h2><table><thead><tr>' + Object.keys(dist).map(g => '<th class="c">' + esc(g) + "</th>").join("") + "</tr></thead><tbody><tr>" + Object.keys(dist).map(g => '<td class="c">' + dist[g] + "</td>").join("") + "</tr></tbody></table>" +
+            '<h2 class="cls">Top Performers</h2><table><thead><tr><th class="c">#</th><th>' + T("Student") + '</th><th class="c">%</th></tr></thead><tbody>' + list.slice(0, 10).map((o, i) => '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(o.name) + '</td><td class="c">' + o.pct.toFixed(1) + "</td></tr>").join("") + "</tbody></table>" +
+            (needs.length ? '<h2 class="cls">Needs Attention</h2><table><thead><tr><th>' + T("Student") + "</th><th>Failed subjects</th></tr></thead><tbody>" + needs.map(o => "<tr><td>" + esc(o.name) + "</td><td>" + esc(o.fails.join(", ")) + "</td></tr>").join("") + "</tbody></table>" : "") + "</div>";
+        const fn = "analysis-" + db.prefs.cls + "-" + db.prefs.term;
+        const ap = $("#an-print"); if (ap) ap.addEventListener("click", () => per.length && printDoc("Result Analysis — " + db.prefs.cls, anDoc(), fn));
+        const as = $("#an-share"); if (as) as.addEventListener("click", () => per.length && shareDoc("Result Analysis — " + db.prefs.cls, anDoc(), fn));
     }
 
 
