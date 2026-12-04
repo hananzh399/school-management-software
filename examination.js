@@ -1737,7 +1737,7 @@
             }).join("") + '</div>'
                 : '<div class="ex-panel">' + empty("calendar-plus", T("No date sheets yet"), T("Press Generate, choose a class and build its date sheet.")) + '</div>');
         $("#ds-gen").addEventListener("click", () => { DS = { mode: "edit", orig: null, cls: "", term: db.prefs.term || TERMS[2], rows: [] }; dsRender(); });
-        $("#ds-all").addEventListener("click", () => { const t = db.prefs.term || TERMS[2], rows = dsaRows(t); DS = { mode: "all", term: t, cfg: dsaCfg(t), rows: rows.length ? rows : [{ date: iso(new Date()), v: {} }] }; dsRender(); });
+        $("#ds-all").addEventListener("click", () => { const t = db.prefs.term || TERMS[2], rows = dsaRows(t); DS = { mode: "all", term: t, cfg: dsaCfg(t), rows: rows.length ? rows : [{ date: iso(new Date()), v: {} }], fresh: !rows.length }; dsRender(); });
         $$("[data-all]").forEach(b => b.addEventListener("click", () => { DS = { mode: "allview", term: b.dataset.all }; dsRender(); }));
         $$(".ds-card[data-i]").forEach(b => b.addEventListener("click", () => { const s = sheets[+b.dataset.i]; DS = { mode: "view", cls: s.cls, term: s.term }; dsRender(); }));
     }
@@ -1882,11 +1882,12 @@
             field("Friday morning — from", '<input type="time" data-c="f0" value="' + esc(cfg.f[0]) + '">') + field("Friday morning — to", '<input type="time" data-c="f1" value="' + esc(cfg.f[1]) + '">') +
             field("Afternoon shift — from", '<input type="time" data-c="a0" value="' + esc(cfg.a[0]) + '">') + field("Afternoon shift — to", '<input type="time" data-c="a1" value="' + esc(cfg.a[1]) + '">') + "</div>" +
             '<p class="ex-note">Choose each class\'s shift in the table below. Leave a cell empty when the class has no paper that day — it prints as ----.</p></div>' +
-            '<div class="ex-panel"><h3><span class="ex-step">2</span> Papers <small>— class by class</small></h3><div id="da-table"></div></div>';
+            '<div class="ex-panel"><h3><span class="ex-step">2</span> Papers <small>— class by class</small> <span class="ex-spacer"><button type="button" class="ex-btn sm" id="da-quick"><i class="fas fa-wand-magic-sparkles"></i> Quick fill</button></span></h3><div id="da-table"></div></div>';
         const back = () => { DS = db.datesheet.some(d => d.term === DS.term) ? { mode: "allview", term: DS.term } : { mode: "list" }; dsRender(); };
         dsBackTo(back); $("#da-cancel").addEventListener("click", back);
         $("#da-save").addEventListener("click", dsaSave);
-        $("#da-term").addEventListener("change", e => { DS.term = e.target.value; DS.cfg = dsaCfg(DS.term); DS.rows = dsaRows(DS.term); if (!DS.rows.length) DS.rows.push({ date: iso(new Date()), v: {} }); dsAllEdit(); });
+        $("#da-quick").addEventListener("click", dsaQuick);
+        $("#da-term").addEventListener("change", e => { DS.term = e.target.value; DS.cfg = dsaCfg(DS.term); DS.rows = dsaRows(DS.term); if (!DS.rows.length) { DS.rows.push({ date: iso(new Date()), v: {} }); DS.fresh = true; } dsAllEdit(); });
         const heading = $$("[data-c]")[0].closest(".ex-panel");
         heading.addEventListener("input", e => {
             const c = e.target.dataset.c; if (!c) return;
@@ -1908,7 +1909,46 @@
             }
         });
         dsaTable();
+        if (DS.fresh) { DS.fresh = false; dsaQuick(); }   // brand-new sheet: go straight to the easy way in
     }
+    /* QUICK FILL — type each class's subjects in the order they are held and the whole table (dates included) is built for you */
+    function dsaQuick() {
+        const names = classNames(), term = DS.term;
+        if (!names.length) return toast("Add your classes first.", 1);
+        const guess = n => {
+            const a = []; db.papers.forEach(p => { if (p.cls === n && p.term === term && p.subj && a.indexOf(p.subj) < 0) a.push(p.subj); });
+            if (!a.length) DS.rows.forEach(r => { const v = (r.v[n] || "").trim(); if (v && a.indexOf(v) < 0) a.push(v); });
+            return a.join(", ");
+        };
+        const first = DS.rows.length && DS.rows[0].date && Object.keys(DS.rows[0].v).some(k => DS.rows[0].v[k]) ? DS.rows[0].date : iso(new Date());
+        openModal("<h3>Quick fill <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3>" +
+            "<p class='ex-modal-p'>Pick the first day and list each class's subjects <b>in the order they are held</b>, separated by commas. Day 1 gets the first subject of every class, day 2 the second, and so on. Use <b>-</b> for a day off. This replaces the table below; you can still change anything afterwards.</p>" +
+            '<div class="ex-grid">' + field("First paper on", '<input type="date" id="qf-start" value="' + esc(first) + '">') + "</div>" +
+            '<label class="ex-check"><input type="checkbox" id="qf-sun" checked> Skip Sundays</label><label class="ex-check"><input type="checkbox" id="qf-fri"> Skip Fridays</label>' +
+            '<div class="ex-grid one" style="margin-top:10px">' + field("Same subjects for every class <small>(optional — fills all the boxes below)</small>", '<input id="qf-all" list="ex-subjects" placeholder="English, Urdu, Mathematics, Science">') + "</div>" +
+            '<div class="ex-grid one" style="margin-top:6px">' + names.map((n, k) => field(esc(n), '<input data-qk="' + k + '" placeholder="English, Urdu, Mathematics" value="' + esc(guess(n)) + '">')).join("") + "</div>" +
+            "<div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='qf-go'><i class='fas fa-wand-magic-sparkles'></i> Build date sheet</button></div>",
+            s => {
+                s.classList.add("ex-wide");
+                $("#qf-all", s).addEventListener("input", e => $$("[data-qk]", s).forEach(i => { i.value = e.target.value; }));
+                $("#qf-go", s).addEventListener("click", () => {
+                    const start = $("#qf-start", s).value; if (!start) return toast(T("pick a date."), 1);
+                    const lists = names.map((n, k) => $("[data-qk='" + k + "']", s).value.split(/[,\n،]+/).map(x => x.trim()).map(x => /^[-–—]+$/.test(x) ? "" : x));
+                    const len = Math.max.apply(null, lists.map(l => { let e = l.length; while (e > 0 && !l[e - 1]) e--; return e; }));
+                    if (!(len > 0)) return toast("Type at least one subject.", 1);
+                    const skip = d => { const w = new Date(d + "T00:00").getDay(); return (w === 0 && $("#qf-sun", s).checked) || (w === 5 && $("#qf-fri", s).checked); };
+                    const rows = []; let d = start;
+                    for (let i = 0; i < len; i++) {
+                        while (skip(d)) d = addDays(d, 1);
+                        const v = {}; names.forEach((n, k) => { if (lists[k][i]) v[n] = matchSubject(lists[k][i]); });
+                        rows.push({ date: d, v }); d = addDays(d, 1);
+                    }
+                    DS.rows = rows; closeModal(); dsaTable(); toast("Date sheet built — check the dates, then Save.");
+                });
+            });
+    }
+    const matchSubject = name => { const n = String(name || "").trim(); return allSubjects().find(s => s.toLowerCase() === n.toLowerCase()) || n; };
+
     function dsaTable() {
         const box = $("#da-table"), names = classNames(), cfg = DS.cfg;
         if (!names.length) { box.innerHTML = empty("users-rectangle", "No classes found", "Add your classes first, then come back to build the date sheet."); return; }
