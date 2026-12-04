@@ -119,62 +119,13 @@
       <button class="tab-btn" onclick="switchTab('teacherlogin', this)">
         <i class="fas fa-user-lock"></i> <span data-i18n="set.tabTeacherLogin">Teacher Login</span>
       </button>
+      <button class="tab-btn" onclick="switchTab('appearance', this)">
+        <i class="fas fa-palette"></i> <span data-i18n="set.tabAppearance">Appearance</span>
+      </button>
     </div>
 
     <!-- ═══════════════════ TAB: SCHOOL INFO ═══════════════════ -->
     <div class="tab-panel active" id="tab-schoolinfo">
-
-      <!-- ══════════════ LANGUAGE ══════════════
-           Changing this re-renders the whole admin portal and, for Urdu, mirrors
-           the layout to right-to-left. The choice is saved straight away (no need
-           to press "Save All") because the user can see at once whether it worked.
-           Where it is saved depends on the school's mode - see settings.js. -->
-      <div class="section-card" id="language-card">
-        <div class="section-header">
-          <div class="section-header-info">
-            <h2><i class="fas fa-language"></i> <span data-i18n="set.language">Language</span></h2>
-            <p data-i18n="set.languageSub">Choose the language for the whole admin portal.</p>
-          </div>
-        </div>
-
-        <div class="variables-panel">
-          <div class="var-item" style="max-width:100%;">
-            <label for="lang-opt-en" data-i18n="set.languageLabel">Portal Language</label>
-
-            <div class="lang-choice-grid" id="lang-choice-grid" role="radiogroup"
-                 data-i18n-aria="set.languageLabel" aria-label="Portal Language">
-
-              <label class="lang-option" for="lang-opt-en">
-                <input type="radio" name="portal-language" id="lang-opt-en" value="en" checked>
-                <div class="lang-option-text">
-                  <!-- written in its own script on purpose: never translated, so a user
-                       who cannot read the current language can still find their way back -->
-                  <span class="lang-option-native" lang="en" dir="ltr">English</span>
-                  <span class="lang-option-desc" data-i18n="set.langEnglishDesc">The portal in English</span>
-                </div>
-                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-              </label>
-
-              <label class="lang-option" for="lang-opt-ur">
-                <input type="radio" name="portal-language" id="lang-opt-ur" value="ur">
-                <div class="lang-option-text">
-                  <span class="lang-option-native" lang="ur" dir="rtl">&#1575;&#1585;&#1583;&#1608;</span>
-                  <span class="lang-option-desc" data-i18n="set.langUrduDesc">The portal in Urdu</span>
-                </div>
-                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-              </label>
-
-            </div>
-
-            <div class="var-hint" data-i18n="set.languageHint">Everything keeps its place &mdash; only the words change.</div>
-
-            <!-- filled in by settings.js: online / offline / hybrid wording -->
-            <div class="lang-storage-note" id="lang-storage-note" hidden>
-              <i class="fas fa-circle-info"></i><span id="lang-storage-note-text"></span>
-            </div>
-          </div>
-        </div>
-      </div>
 
       <div class="section-card">
         <div class="section-header">
@@ -767,6 +718,95 @@
         <div class="timing-actions">
           <button class="btn-outline" onclick="resetTeacherPassword()"><i class="fas fa-rotate-left"></i> <span data-i18n="set.resetPassword">Reset Password</span></button>
           <span id="tl-reset-status" class="timing-status"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══════════════════ TAB: APPEARANCE ═══════════════════ -->
+    <div class="tab-panel" id="tab-appearance">
+
+      <!-- ══════════════ LANGUAGE ══════════════
+           Changing this re-renders the whole admin portal and, for Urdu, mirrors
+           the layout to right-to-left. The choice is saved straight away (no need
+           to press "Save All") because the user can see at once whether it worked.
+           Where it is saved depends on the school's mode - see settings.js. -->
+      <div class="section-card" id="language-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-language"></i> <span data-i18n="set.language">Language</span></h2>
+            <p data-i18n="set.languageSub">Choose the language for the whole admin portal.</p>
+          </div>
+        </div>
+
+        <div class="variables-panel">
+          <div class="var-item" style="max-width:100%;">
+            <label for="lang-opt-en" data-i18n="set.languageLabel">Portal Language</label>
+
+            <div class="lang-choice-grid" id="lang-choice-grid" role="radiogroup"
+                 data-i18n-aria="set.languageLabel" aria-label="Portal Language">
+
+              <label class="lang-option" for="lang-opt-en">
+                <input type="radio" name="portal-language" id="lang-opt-en" value="en" checked>
+                <div class="lang-option-text">
+                  <!-- written in its own script on purpose: never translated, so a user
+                       who cannot read the current language can still find their way back -->
+                  <span class="lang-option-native" lang="en" dir="ltr">English</span>
+                  <span class="lang-option-desc" data-i18n="set.langEnglishDesc">The portal in English</span>
+                </div>
+                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+              </label>
+
+              <label class="lang-option" for="lang-opt-ur">
+                <input type="radio" name="portal-language" id="lang-opt-ur" value="ur">
+                <div class="lang-option-text">
+                  <span class="lang-option-native" lang="ur" dir="rtl">&#1575;&#1585;&#1583;&#1608;</span>
+                  <span class="lang-option-desc" data-i18n="set.langUrduDesc">The portal in Urdu</span>
+                </div>
+                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+              </label>
+
+            </div>
+
+            <div class="var-hint" data-i18n="set.languageHint">Everything keeps its place &mdash; only the words change.</div>
+
+            <!-- filled in by settings.js: online / offline / hybrid wording -->
+            <div class="lang-storage-note" id="lang-storage-note" hidden>
+              <i class="fas fa-circle-info"></i><span id="lang-storage-note-text"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════════════ THEME ══════════════ -->
+      <div class="section-card" id="theme-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-circle-half-stroke"></i> <span data-i18n="set.theme">Theme</span></h2>
+            <p data-i18n="set.themeSub">Choose light or dark mode for the admin portal.</p>
+          </div>
+        </div>
+        <div class="variables-panel">
+          <div class="var-item" style="max-width:100%;">
+            <label for="theme-opt-light" data-i18n="set.themeLabel">Color Mode</label>
+            <div class="lang-choice-grid" id="theme-choice-grid" role="radiogroup" aria-label="Color Mode">
+              <label class="lang-option" for="theme-opt-light">
+                <input type="radio" name="portal-theme" id="theme-opt-light" value="light">
+                <div class="lang-option-text">
+                  <span class="lang-option-native"><i class="fas fa-sun"></i> <span data-i18n="set.themeLight">Light</span></span>
+                  <span class="lang-option-desc" data-i18n="set.themeLightDesc">Bright background</span>
+                </div>
+                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+              </label>
+              <label class="lang-option" for="theme-opt-dark">
+                <input type="radio" name="portal-theme" id="theme-opt-dark" value="dark">
+                <div class="lang-option-text">
+                  <span class="lang-option-native"><i class="fas fa-moon"></i> <span data-i18n="set.themeDark">Dark</span></span>
+                  <span class="lang-option-desc" data-i18n="set.themeDarkDesc">Dim background, easier on the eyes</span>
+                </div>
+                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
+              </label>
+            </div>
+          </div>
         </div>
       </div>
     </div>

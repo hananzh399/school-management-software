@@ -370,6 +370,31 @@ function toggleDarkMode() {
   const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   html.setAttribute('data-theme', next);
   localStorage.setItem('eduflow-theme', next);
+  paintThemeCard();
+}
+
+// Appearance tab: highlight the active theme option and wire the radios.
+function paintThemeCard() {
+  const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  document.querySelectorAll('#theme-choice-grid .lang-option').forEach(opt => {
+    const input = opt.querySelector('input[type="radio"]');
+    const on = !!input && input.value === cur;
+    if (input) input.checked = on;
+    opt.classList.toggle('is-active', on);
+    opt.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+
+function initThemeCard() {
+  paintThemeCard();
+  document.querySelectorAll('#theme-choice-grid input[type="radio"]').forEach(input => {
+    input.addEventListener('change', () => {
+      if (!input.checked) return;
+      document.documentElement.setAttribute('data-theme', input.value);
+      localStorage.setItem('eduflow-theme', input.value);
+      paintThemeCard();
+    });
+  });
 }
 
 // Same behaviour as Finance/Staff/Students: dark unless "light" was saved.
@@ -461,6 +486,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // The language comes first: it decides which language every tab below renders in.
   initLanguageCard();
+  initThemeCard();
 
   loadSchoolInfo();
   loadClasses();
@@ -513,7 +539,7 @@ function switchTab(name, btn) {
 }
 
 // ═══════════════════════════════════════════════
-//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #latefee, #variables, #attendance-timing, #teacherlogin)
+//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #latefee, #variables, #attendance-timing, #teacherlogin, #appearance)
 //  Used by the dashboard setup card so its buttons land on the right tab.
 // ═══════════════════════════════════════════════
 function openTabFromHash() {
