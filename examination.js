@@ -658,6 +658,9 @@
 .doc .qbox[style] img{width:100%}
 .doc .qimgs.two .qbox img{width:100%}
 .doc .pgx{position:relative;z-index:0;--u:.184mm}
+.doc .pdfpg{break-after:page;page-break-after:always;margin:0 0 10px;text-align:center}
+.doc .pdfpg:last-child{break-after:auto;page-break-after:auto;margin-bottom:0}
+.doc .pdfpg img{display:block;width:100%;max-height:268mm;object-fit:contain;margin:0 auto}
 .doc .pgi{position:absolute;box-sizing:border-box}
 .doc .pgi svg{display:block;width:100%;height:100%;overflow:visible}
 .doc .pgi img{display:block;width:100%;height:100%;object-fit:fill}
@@ -852,6 +855,10 @@
     const defTitle = p => (p.subj || T("Paper")) + " — " + p.term + " (" + clsLabel(p.cls, p.section) + ")";
 
     function paperHtml(p, edit) {
+        if (isPdfPaper(p)) {   // imported PDF: just its pages, exactly as they were
+            const pics = []; p.sections.forEach(s => s.questions.forEach(q => qPics(q).forEach(x => pics.push(x))));
+            return '<div class="pgx"><div class="pdfpgs">' + pics.map(x => { const src = safeImg(x.src); return '<div class="pdfpg">' + (src ? '<img src="' + src + '" alt="" draggable="false">' : '<p class="ph" style="text-align:center;padding:40px 0">Loading page…</p>') + "</div>"; }).join("") + "</div>" + overlayHtml(p, edit) + "</div>";
+        }
         const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
         let h = docHead(T(p.term) + " " + T("Examination") + " " + (p.date ? p.date.slice(0, 4) : new Date().getFullYear())) +
             '<div class="meta"><span>' + T("Subject") + ": " + esc(p.subj || "—") + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section) || "—") + "</span><span>" + T("Time") + ": " + (+p.mins || 0) + " " + T("mins") + "</span><span>" + T("Max Marks").replace(/\s*[:：]\s*$/, "") + ": " + paperTotal(p) + "</span></div>" +
@@ -1178,7 +1185,7 @@
         freshRoot();   // new node => no duplicate listeners when the view is re-rendered
         const root = ROOT();
         root.innerHTML = head("file-pen", "Paper <span>Generation</span>", T("Set up the paper, write your questions inside each section, then print."),
-            '<button class="ex-btn ghost" id="pg-import" title="Scan a printed paper (PDF) into sections, marks and pictures"><i class="fas fa-file-import"></i> Import PDF</button><input type="file" id="pg-pdf" accept="application/pdf,.pdf" hidden><input type="file" id="pg-imgfile" accept="image/*" hidden><button class="ex-btn ghost" id="pg-reset"><i class="fas fa-file-circle-plus"></i> New</button><button class="ex-btn ghost" id="pg-save"><i class="fas fa-floppy-disk"></i> Save</button><button class="ex-btn ghost" id="pg-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn" id="pg-print"><i class="fas fa-print"></i> Print</button>') +
+            '<button class="ex-btn ghost" id="pg-import" title="Import a PDF as a paper — enter its subject, class and marks"><i class="fas fa-file-import"></i> Import PDF</button><input type="file" id="pg-pdf" accept="application/pdf,.pdf" hidden><input type="file" id="pg-imgfile" accept="image/*" hidden><button class="ex-btn ghost" id="pg-reset"><i class="fas fa-file-circle-plus"></i> New</button><button class="ex-btn ghost" id="pg-save"><i class="fas fa-floppy-disk"></i> Save</button><button class="ex-btn ghost" id="pg-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn" id="pg-print"><i class="fas fa-print"></i> Print</button>') +
             dataBanner() + subjectList() +
             '<div class="ex-split pg-split"><div class="ex-col-left">' +
             '<div class="ex-panel"><h3><span class="ex-step">1</span> Paper Setup</h3><div class="ex-grid">' +
@@ -1258,6 +1265,7 @@
             try { await uploadPaperImages(P); } catch (err) { upErr = err && err.message ? err.message : "no connection"; } finally { btn.disabled = false; }
             const title = P.title.trim() || defTitle(P), data = JSON.parse(JSON.stringify(P));
             const rec = { id: P.id || uid(), title, term: P.term, cls: P.cls, section: P.section || "", subj: P.subj.trim(), date: P.date, total: paperTotal(P), at: Date.now(), sections: data.sections, mins: P.mins, instr: P.instr, items: JSON.parse(JSON.stringify(P.items || [])) };
+            if (isPdfPaper(P)) rec.pdf = true;
             rec.sections.forEach(s => s.questions.forEach(q => { const l = qPics(q); if (l.length) { q.imgs = l; q.img = l[0].src; } else delete q.img; }));
             const i = db.papers.findIndex(x => x.id === rec.id);
             if (i >= 0) db.papers[i] = rec; else db.papers.unshift(rec);
@@ -1312,11 +1320,11 @@
     function savedList() {
         const b = $("#pg-saved"); if (!b) return;
         b.innerHTML = db.papers.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Title</th><th>Class</th><th>Subject</th><th>Marks</th><th>Saved</th><th></th></tr></thead><tbody>' +
-            db.papers.map(p => "<tr><td><b>" + esc(p.title) + "</b>" + (P && P.id === p.id ? ' <span class="ex-chip info">editing</span>' : "") + "</td><td>" + esc(clsLabel(p.cls, p.section)) + "</td><td>" + esc(p.subj) + "</td><td>" + SSX.esc(p.total) + "</td><td>" + new Date(p.at).toLocaleDateString("en-GB") +
+            db.papers.map(p => "<tr><td><b>" + esc(p.title) + "</b>" + (isPdfPaper(p) ? ' <span class="ex-chip">PDF</span>' : "") + (P && P.id === p.id ? ' <span class="ex-chip info">editing</span>' : "") + "</td><td>" + esc(clsLabel(p.cls, p.section)) + "</td><td>" + esc(p.subj) + "</td><td>" + SSX.esc(p.total) + "</td><td>" + new Date(p.at).toLocaleDateString("en-GB") +
                 '</td><td class="ex-rowact"><button class="ex-btn sm ghost" data-open="' + SSX.esc(p.id) + '"><i class="fas fa-pen"></i> Edit</button><button class="ex-icon-btn" data-dup="' + SSX.esc(p.id) + '" title="Duplicate"><i class="fas fa-copy"></i></button><button class="ex-icon-btn" data-prn="' + SSX.esc(p.id) + '" title="Print"><i class="fas fa-print"></i></button><button class="ex-icon-btn" data-shr="' + SSX.esc(p.id) + '" title="Share picture"><i class="fas fa-share-nodes"></i></button><button class="ex-icon-btn del" data-del="' + SSX.esc(p.id) + '" title="Delete"><i class="fas fa-trash"></i></button></td></tr>').join("") + "</tbody></table></div>"
             : empty("folder-open", T("No saved papers yet"), "Press Save to keep a paper here and use it in Result Upload.");
         const get = id => db.papers.find(q => q.id === id);
-        const toP = (p, copy) => ({ id: copy ? null : p.id, term: p.term, cls: p.cls, section: p.section || "", subj: copy ? p.subj : p.subj, date: p.date, mins: p.mins, title: copy ? "" : (p.title === defTitle(p) ? "" : p.title), instr: p.instr, sections: JSON.parse(JSON.stringify(p.sections)), items: JSON.parse(JSON.stringify(p.items || (db.layouts && db.layouts[p.id]) || [])) });
+        const toP = (p, copy) => ({ id: copy ? null : p.id, term: p.term, cls: p.cls, section: p.section || "", subj: copy ? p.subj : p.subj, date: p.date, mins: p.mins, title: copy ? "" : (p.title === defTitle(p) ? "" : p.title), instr: p.instr, pdf: isPdfPaper(p), sections: JSON.parse(JSON.stringify(p.sections)), items: JSON.parse(JSON.stringify(p.items || (db.layouts && db.layouts[p.id]) || [])) });
         $$("[data-open]", b).forEach(x => x.addEventListener("click", () => { const p = get(x.dataset.open); if (p) { P = toP(p); keep(); vPaper(); window.scrollTo(0, 0); } }));
         $$("[data-dup]", b).forEach(x => x.addEventListener("click", () => { const p = get(x.dataset.dup); if (p) { P = toP(p, true); keep(); vPaper(); window.scrollTo(0, 0); toast("Copy opened — save it to keep it."); } }));
         $$("[data-prn]", b).forEach(x => x.addEventListener("click", async () => { const p = get(x.dataset.prn); if (!p) return; const tp = toP(p); await preloadImgs(tp); printDoc(p.title, '<div class="doc">' + paperHtml(tp) + "</div>"); }));
@@ -1330,116 +1338,19 @@
     }
 
     /* ============================================================
-       PDF IMPORT — layout detection
-       Pure functions on a grayscale page buffer (no DOM), tuned for printed school
-       papers where every question starts with a small grey number tab on the left
-       and its total marks in a circle on the right ("1) Tick the first letter … (5)").
-       Finding those two landmarks by shape is far more reliable than OCR-ing the
-       whole page: pictures, dotted tracing letters and answer grids never confuse it.
+       PDF IMPORT — no scanning, no text recognition.
+       The teacher picks a PDF and types the subject, class and total marks. Every page of the PDF is
+       kept as a picture and the paper is saved straight into "Saved Papers", where it behaves like
+       any other paper: Result Upload, print, share, duplicate, delete.
        ============================================================ */
-    const ImpCore = (function () {
-        const grayOf = (rgba, n) => { const g = new Uint8Array(n); for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = (rgba[j] * 77 + rgba[j + 1] * 150 + rgba[j + 2] * 29) >> 8; return g; };
-
-        /* the grey question-number tabs down the left margin */
-        function findPills(g, W, H) {
-            const x0 = Math.floor(.036 * W), x1 = Math.ceil(.085 * W), n = x1 - x0, out = [];
-            let s = -1;
-            for (let y = 0; y <= H; y++) {
-                let f = 0;
-                if (y < H) { let c = 0; for (let x = x0, o = y * W; x < x1; x++) { const v = g[o + x]; if (v > 170 && v < 238) c++; } f = c / n; }
-                if (f > .45) { if (s < 0) s = y; }
-                else if (s >= 0) { const h = y - s; if (h >= .012 * H && h <= .035 * H) out.push({ y0: s, y1: y - 1 }); s = -1; }
-            }
-            return out;
-        }
-
-        /* the circle holding the question's marks: a square-ish connected ring on the same row */
-        function findRing(g, W, H, p) {
-            const h = p.y1 - p.y0 + 1, cy = (p.y0 + p.y1) >> 1;
-            const bx0 = Math.floor(.80 * W), bx1 = Math.floor(.985 * W), by0 = Math.max(0, cy - Math.floor(h * 1.2)), by1 = Math.min(H, cy + Math.floor(h * 1.2));
-            const bw = bx1 - bx0, bh = by1 - by0, seen = new Uint8Array(bw * bh);
-            let best = null;
-            for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
-                const i = y * bw + x;
-                if (seen[i] || g[(by0 + y) * W + bx0 + x] >= 140) continue;
-                let minX = x, maxX = x, minY = y, maxY = y; const st = [i]; seen[i] = 1;
-                while (st.length) {
-                    const k = st.pop(), ky = (k / bw) | 0, kx = k - ky * bw;
-                    if (kx < minX) minX = kx; if (kx > maxX) maxX = kx; if (ky < minY) minY = ky; if (ky > maxY) maxY = ky;
-                    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-                        const nx = kx + dx, ny = ky + dy; if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
-                        const j = ny * bw + nx; if (!seen[j] && g[(by0 + ny) * W + bx0 + nx] < 140) { seen[j] = 1; st.push(j); }
-                    }
-                }
-                const w = maxX - minX + 1, hh = maxY - minY + 1;
-                if (w >= .9 * h && w <= 1.8 * h && hh >= .9 * h && hh <= 1.8 * h && w / hh >= .8 && w / hh <= 1.25 && Math.abs(by0 + minY + hh / 2 - cy) < h)
-                    best = { x: bx0 + minX, y: by0 + minY, w: w, h: hh };
-            }
-            return best;
-        }
-
-        /* a stand-alone heading printed just above a number tab that has no text of its own (e.g. "Oral") */
-        function findHeading(g, W, H, p) {
-            const h = p.y1 - p.y0 + 1, top = Math.max(0, p.y0 - Math.floor(h * 1.8)), bot = p.y0 - 8, x0 = Math.floor(.1 * W), x1 = Math.floor(.9 * W);
-            let run = null, last = null, gap = 0;
-            for (let y = top; y < bot; y++) {
-                let c = 0; for (let x = x0, o = y * W; x < x1; x++) if (g[o + x] < 130) c++;
-                if (c > 3) { if (!run) run = { y0: y, y1: y }; else run.y1 = y; gap = 0; }
-                else if (run && ++gap > 6) { last = run; run = null; gap = 0; }
-            }
-            if (run) last = run;
-            if (!last) return null;
-            const hh = last.y1 - last.y0 + 1; if (hh < .008 * H || hh > .04 * H) return null;
-            let minX = x1, maxX = x0;
-            for (let y = last.y0; y <= last.y1; y++) for (let x = x0, o = y * W; x < x1; x++) if (g[o + x] < 130) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
-            return { x0: minX, x1: maxX, y0: last.y0, y1: last.y1 };
-        }
-
-        /* bounding box of the ink inside a region; null when the region is blank */
-        function contentBox(g, W, x0, y0, x1, y1) {
-            let minX = x1, maxX = x0, minY = y1, maxY = y0, ink = 0;
-            for (let y = y0; y < y1; y++) for (let x = x0, o = y * W; x < x1; x++) if (g[o + x] < 205) { ink++; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
-            return ink < 250 ? null : { x0: minX, y0: minY, x1: maxX + 1, y1: maxY + 1 };
-        }
-
-        /* "Paper English   Class : Playgroup / Paper: 1st Term Exam / Time: 1:30 Hours / Max. Marks … 50" */
-        function parseHeader(txt) {
-            const t = String(txt || "").replace(/[|_\\]/g, " "), out = {};
-            let m = t.match(/Paper\s+([A-Za-z][A-Za-z .&-]{1,24}?)\s*(?:\)|Class)/i) || t.match(/Paper\s+([A-Za-z][A-Za-z-]{2,20})/i);
-            if (m && !/^(class|name|time)$/i.test(m[1].trim())) out.subj = m[1].trim();
-            m = t.match(/Class\s*[:;.\-]?\s*([^\n]+)/i);
-            if (m) { const c = m[1].replace(/[^A-Za-z0-9 \-]+/g, " ").replace(/\s+/g, " ").trim(); if (c) out.cls = c; }
-            m = t.match(/Paper\s*[:;]\s*([^\n]+)/i);
-            if (m) {
-                const s = m[1];
-                out.term = /\b(?:[1Il]st|first)\b/i.test(s) ? "First Term" : /\bmid\b/i.test(s) ? "Mid Term" : /\b(?:final|2nd|3rd|annual)\b/i.test(s) ? "Final Term" : /\b(?:month|test|weekly)/i.test(s) ? "Monthly Test" : "";
-            }
-            m = t.match(/Time\s*[:;.]?\s*(\d{1,3})(?:\s*[:.]\s*(\d{2}))?\s*(hours?|hrs?|minutes?|mins?)?/i);
-            if (m) {
-                const a = +m[1], b = m[2] ? +m[2] : 0, unit = (m[3] || "").toLowerCase();
-                out.mins = /^min/.test(unit) ? a : (m[2] || a <= 6) ? a * 60 + b : a;
-            }
-            const mm = t.split("\n").find(l => /Max\.?\s*Marks/i.test(l));
-            if (mm) { const n = (mm.match(/\d+/g) || []).map(Number).filter(v => v >= 5 && v <= 500); if (n.length) out.total = n[n.length - 1]; }
-            return out;
-        }
-        return { grayOf, findPills, findRing, findHeading, contentBox, parseHeader };
-    })();
-
-    /* ============================================================
-       PDF IMPORT — render pages (pdf.js), read text (Tesseract.js), review, load into the paper
-       ============================================================ */
-    const IMP_LIBS = {
-        pdf: ["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"],
-        ocr: ["https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.1/tesseract.min.js", "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"]
-    };
-    const IMP_PAGE_W = 1870, IMP_IMG_W = 1000, IMP_MAX_PAGES = 30;
+    const IMP_LIBS = { pdf: ["https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"] };
+    const IMP_PAGE_W = 1240, IMP_MAX_PAGES = 30;
     const loadScript = url => new Promise((res, rej) => { const s = document.createElement("script"); s.src = url; s.async = true; s.onload = res; s.onerror = () => { s.remove(); rej(new Error("could not load " + url)); }; document.head.appendChild(s); });
     async function loadFirst(urls, ready) {
         if (ready()) return null;
         let err;
         for (const u of urls) { try { await loadScript(u); if (ready()) return u; } catch (e) { err = e; } }
-        throw err || new Error("scanner files could not be loaded");
+        throw err || new Error("PDF reader could not be loaded");
     }
     async function impEnsureLibs() {
         const u = await loadFirst(IMP_LIBS.pdf, () => window.pdfjsLib);
@@ -1448,191 +1359,92 @@
             try { const code = await (await fetch(wu)).text(); window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); }
             catch (e) { window.pdfjsLib.GlobalWorkerOptions.workerSrc = wu; }
         }
-        await loadFirst(IMP_LIBS.ocr, () => window.Tesseract);
     }
-
     const impCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); return c; };
-    function impCrop(src, x, y, w, h, scale, pad) {
-        scale = scale || 1; pad = pad || 0;
-        const c = impCanvas(w * scale + pad * 2, h * scale + pad * 2);
-        c.getContext("2d").drawImage(src, x, y, w, h, pad, pad, w * scale, h * scale);
-        return c;
-    }
-    async function impRender(pdf, n) {
-        const pg = await pdf.getPage(n), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: IMP_PAGE_W / v1.width });
-        const cv = impCanvas(vp.width, vp.height), cx = cv.getContext("2d", { willReadFrequently: true });
-        await pg.render({ canvasContext: cx, viewport: vp }).promise;
-        const id = cx.getImageData(0, 0, cv.width, cv.height);
-        return { cv, W: cv.width, H: cv.height, g: ImpCore.grayOf(id.data, cv.width * cv.height) };
-    }
-    async function impOcr(worker, cv, psm, digits) {
-        await worker.setParameters({ tessedit_pageseg_mode: String(psm), tessedit_char_whitelist: digits ? "0123456789" : "" });
-        const r = await worker.recognize(cv);
-        return { text: String(r.data.text || "").trim(), conf: r.data.confidence || 0 };
-    }
-    const impClean = s => String(s || "").replace(/\s+/g, " ").replace(/^[\s_|~=\\\/\-—.]+/, "").replace(/[\s_|~=\\\/\-—]+$/, "").replace(/\bto([A-Z])\b/g, "to $1").replace(/\s+([.,?!])/g, "$1").trim();
 
-    /* reads the digits inside the marks circle: the ring itself is masked out so it is never mistaken for a "0" or "1" */
-    async function impReadMark(worker, pg, ring) {
-        const c = impCrop(pg.cv, ring.x, ring.y, ring.w, ring.h, 2, 24), cx = c.getContext("2d"), cxm = c.width / 2, cym = c.height / 2, r = ring.w * 2 * .37;
-        const m = impCanvas(c.width, c.height), mx = m.getContext("2d");
-        mx.save(); mx.beginPath(); mx.arc(cxm, cym, r, 0, Math.PI * 2); mx.clip(); mx.drawImage(c, 0, 0); mx.restore();
-        const t = await impOcr(worker, m, 8, true), n = parseInt(t.text.replace(/\D/g, ""), 10);
-        return isFinite(n) && n > 0 && n <= 200 ? n : null;
-    }
-
-    function impStitch(segs) {
-        if (!segs.length) return "";
-        const w = Math.max.apply(null, segs.map(c => c.width)), h = segs.reduce((a, c) => a + c.height, 0) + 12 * (segs.length - 1);
-        const all = impCanvas(w, h), x = all.getContext("2d"); let y = 0;
-        segs.forEach(c => { x.drawImage(c, 0, y); y += c.height + 12; });
-        const k = Math.min(1, IMP_IMG_W / w), out = k < 1 ? impCanvas(w * k, h * k) : all;
-        if (k < 1) { const ox = out.getContext("2d"); ox.imageSmoothingQuality = "high"; ox.drawImage(all, 0, 0, out.width, out.height); }
-        return out.toDataURL("image/jpeg", .68);
-    }
-
-    async function impScan(pdf, worker, say, job) {
-        const R = { header: {}, questions: [], warnings: [] }, N = Math.min(pdf.numPages, IMP_MAX_PAGES);
-        if (pdf.numPages > N) R.warnings.push("Only the first " + N + " pages were read.");
-        const seg = (pg, y0, y1) => {     // the ink between two rows, trimmed, as its own canvas (or null when blank)
-            if (y1 - y0 < 12) return null;
-            const x0 = Math.floor(.02 * pg.W), x1 = Math.floor(.98 * pg.W), b = ImpCore.contentBox(pg.g, pg.W, x0, Math.floor(y0), x1, Math.floor(y1));
-            if (!b) return null;
-            const px = 14, bx = Math.max(x0, b.x0 - px), by = Math.max(0, b.y0 - px), bw = Math.min(x1, b.x1 + px) - bx, bh = Math.min(pg.H, b.y1 + px) - by;
-            return impCrop(pg.cv, bx, by, bw, bh);
-        };
-        for (let pn = 1; pn <= N; pn++) {
-            if (job.cancelled) return R;
-            const base = 8 + (pn - 1) / N * 84, span = 84 / N;
-            say("Reading page " + pn + " of " + N + "…", base);
-            const pg = await impRender(pdf, pn), W = pg.W, H = pg.H, pills = ImpCore.findPills(pg.g, W, H);
-            if (pn === 1 && pills.length) {
-                const t = await impOcr(worker, impCrop(pg.cv, .03 * W, .02 * H, .94 * W, pills[0].y0 - 8 - .02 * H, 1, 10), 6);
-                R.header = ImpCore.parseHeader(t.text); R.header.raw = t.text;
-            }
-            if (!pills.length) {          // no question tabs on this page: continuation of the last question, or the whole page as a picture
-                const c = seg(pg, .012 * H, .985 * H), last = R.questions[R.questions.length - 1];
-                if (c && last && !last.pageItem) last.segs.push(c);
-                else if (c) R.questions.push({ text: "Page " + pn, marks: 0, segs: [c], flags: [T("No question numbers found — page kept as a picture")], pageItem: true });
-                continue;
-            }
-            const items = [];
-            for (let k = 0; k < pills.length; k++) {
-                if (job.cancelled) return R;
-                say("Page " + pn + ": reading question " + (k + 1) + " of " + pills.length + "…", base + span * (k + 1) / (pills.length + 1));
-                const p = pills[k], h = p.y1 - p.y0 + 1, cy = (p.y0 + p.y1) / 2, ring = ImpCore.findRing(pg.g, W, H, p), flags = [];
-                const right = ring ? ring.x - 14 : .82 * W, x0 = .088 * W;
-                const t = await impOcr(worker, impCrop(pg.cv, x0, cy - h * .8, right - x0, h * 1.6, 1, 16), 7);
-                let text = impClean(t.text), top = Math.min(p.y0, ring ? ring.y : p.y0), conf = t.conf;
-                if ((text.match(/[A-Za-z]/g) || []).length < 4) {      // number tab with no sentence: look for a heading above it ("Oral")
-                    text = "";
-                    const hd = ImpCore.findHeading(pg.g, W, H, p);
-                    if (hd) {
-                        const ht = await impOcr(worker, impCrop(pg.cv, hd.x0 - 8, hd.y0 - 8, hd.x1 - hd.x0 + 16, hd.y1 - hd.y0 + 16, 1, 16), 7), w = impClean(ht.text).replace(/[^A-Za-z ]/g, "").trim();
-                        if (w.length >= 3) { text = w; top = Math.min(top, hd.y0); conf = ht.conf; }
-                    }
-                }
-                if (!text) { text = "Question " + (R.questions.length + items.length + 1); flags.push(T("Text not readable — please type it")); }
-                else if (conf < 60) flags.push(T("Check the wording"));
-                let marks = ring ? await impReadMark(worker, pg, ring) : null;
-                if (marks == null) flags.push(T("Check the marks"));
-                items.push({ text, marks, top, start: Math.max(p.y1, ring ? ring.y + ring.h : 0) + 6, flags, segs: [] });
-            }
-            const last = R.questions[R.questions.length - 1];
-            if (pn > 1 && last) { const c = seg(pg, .012 * H, items[0].top - 6); if (c) last.segs.push(c); }   // a question that continues from the previous page
-            items.forEach((it, k) => {
-                const end = k + 1 < items.length ? items[k + 1].top - 6 : .985 * H, c = seg(pg, it.start, end);
-                if (c) it.segs.push(c);
-                R.questions.push(it);
-            });
-            pg.cv.width = pg.cv.height = 1;   // free the big canvas
+    /* every page of the PDF as a JPEG data: URL */
+    async function impPages(pdf, say, job) {
+        const N = Math.min(pdf.numPages, IMP_MAX_PAGES), out = [];
+        for (let n = 1; n <= N; n++) {
+            if (job.cancelled) return out;
+            say("Reading page " + n + " of " + N + "…", 10 + (n - 1) / N * 80);
+            const pg = await pdf.getPage(n), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: IMP_PAGE_W / v1.width });
+            const cv = impCanvas(vp.width, vp.height);
+            await pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+            out.push(cv.toDataURL("image/jpeg", .8));
+            cv.width = cv.height = 1;   // free the big canvas
         }
-        const Q = R.questions, miss = Q.filter(q => q.marks == null), T = R.header.total;
-        if (miss.length === 1 && T) { const s = Q.reduce((a, q) => a + (q.marks || 0), 0); if (T - s > 0) { miss[0].marks = T - s; miss[0].flags = miss[0].flags.filter(f => f !== T("Check the marks")); miss[0].flags.push(T("Marks worked out from the paper total")); } }
-        Q.forEach(q => { if (q.marks == null) q.marks = 0; q.img = impStitch(q.segs); delete q.segs; });
-        return R;
+        return out;
     }
 
-    const normCls = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    function matchClass(name) {
-        const n = normCls(name); if (!n) return "";
-        const list = classNames();
-        return list.find(c => normCls(c) === n) || list.find(c => { const m = normCls(c); return m.length > 2 && (m.indexOf(n) >= 0 || n.indexOf(m) >= 0); }) || "";
-    }
-    function matchSubject(name) {
-        const n = String(name || "").trim(); if (!n) return "";
-        return allSubjects().find(s => s.toLowerCase() === n.toLowerCase()) || n.charAt(0).toUpperCase() + n.slice(1);
+    /* an imported paper is one section whose questions are "PDF page N", each holding that page's picture */
+    const PDF_Q = /^PDF page \d+$/;
+    const isPdfPaper = p => !!p && (p.pdf === true || (Array.isArray(p.sections) && p.sections.length === 1 && p.sections[0].questions.length > 0 && p.sections[0].questions.every(q => PDF_Q.test((q.text || "").trim()) && qPics(q).length)));
+
+    /* stores the imported paper in Saved Papers (same record the Save button makes) */
+    async function savePdfPaper(np) {
+        let upErr = "";
+        try { await uploadPaperImages(np); } catch (err) { upErr = err && err.message ? err.message : "no connection"; }
+        const data = JSON.parse(JSON.stringify(np)), title = np.title.trim() || defTitle(np);
+        const rec = { id: uid(), title, term: np.term, cls: np.cls, section: "", subj: np.subj, date: np.date, total: paperTotal(np), at: Date.now(), sections: data.sections, mins: np.mins, instr: "", items: [], pdf: true };
+        rec.sections.forEach(s => s.questions.forEach(q => { const l = qPics(q); if (l.length) { q.imgs = l; q.img = l[0].src; } else delete q.img; }));
+        db.papers.unshift(rec); (db.layouts = db.layouts || {})[rec.id] = rec.items;
+        save(); pend("PUT", "/papers/" + rec.id, rec); savedList();
+        const box = $("#pg-saved"); if (box && box.scrollIntoView) box.scrollIntoView({ behavior: "smooth", block: "center" });
+        toast("PDF imported — it is in Saved Papers and ready for Result Upload.");
+        if (upErr) toast("The paper is saved on this device, but its pages could not be uploaded (" + upErr + "). Open it and press Save again when you are online.", 1);
     }
 
-    function impReview(R, fname) {
-        const H = R.header, L = R.questions, cls = matchClass(H.cls), term = TERMS.indexOf(H.term) >= 0 ? H.term : db.prefs.term;
-        const sumOf = () => L.reduce((a, q) => a + (+q.marks || 0), 0);
-        const rows = () => L.length ? L.map((q, i) => '<div class="imp-q" data-i="' + i + '"><span class="imp-no">' + (i + 1) + '</span><div class="imp-body">' +
-            '<input class="imp-t" data-k="text" value="' + esc(q.text) + '" aria-label="Question text">' +
-            '<div class="imp-meta"><label>Marks <input type="number" min="0" data-k="marks" value="' + (+q.marks || 0) + '"></label>' + q.flags.map(f => '<span class="ex-chip warn">' + esc(f) + "</span>").join("") + "</div>" +
-            (q.img ? '<img class="imp-th" src="' + esc(q.img) + '" alt="Picture for question ' + (i + 1) + '">' : '<span class="imp-noimg">No picture</span>') +
-            '</div><button class="ex-icon-btn del" type="button" data-del="' + i + '" title="Remove"><i class="fas fa-xmark"></i></button></div>').join("")
-            : empty("file-circle-question", T("No questions found"), T("Nothing in this PDF looked like a numbered question."));
-        const html = "<h3>Check the imported paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3>" +
-            "<p class='ex-modal-p'>Read from <b>" + esc(fname) + "</b>. Fix anything the scanner got wrong, then import. Each question keeps its pictures exactly as printed.</p>" +
-            '<div class="ex-grid">' + field(T("Subject"), '<input id="imp-subj" list="ex-subjects" value="' + esc(matchSubject(H.subj)) + '">') +
-            field(T("Class"), classNames().length ? '<select id="imp-cls">' + opts(classNames(), cls, "— choose —") + "</select>" : '<input id="imp-cls" value="' + esc(H.cls || "") + '">') +
-            field(T("Exam / Term"), '<select id="imp-term">' + opts(TERMS, term) + "</select>") + field(T("Duration (mins)"), '<input id="imp-mins" type="number" min="5" value="' + (H.mins || 90) + '">') + "</div>" +
-            '<div class="imp-sum"><span id="imp-sum"></span></div>' +
-            (R.warnings.length ? '<div class="ex-alert warn"><i class="fas fa-triangle-exclamation"></i><div><b>' + R.warnings.map(esc).join("<br>") + "</b></div></div>" : "") +
-            '<div class="imp-list" id="imp-list">' + rows() + "</div>" +
-            "<div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='imp-ok'><i class='fas fa-file-import'></i> Import</button></div>";
-        openModal(html, s => {
-            s.classList.add("ex-wide");
-            const draw = () => {
-                $("#imp-list", s).innerHTML = rows();
-                const t = sumOf(), ok = H.total ? t === H.total : true;
-                $("#imp-sum", s).innerHTML = '<span class="ex-chip ' + (ok ? "ok" : "warn") + '">Marks add up to ' + t + (H.total ? " · paper header says " + H.total + (ok ? " ✓" : " — check the marks") : "") + "</span>";
-                $("#imp-ok", s).innerHTML = "<i class='fas fa-file-import'></i> Import " + L.length + " question" + (L.length === 1 ? "" : "s");
-                $("#imp-ok", s).disabled = !L.length;
-            };
-            draw();
-            s.addEventListener("input", e => {
-                const t = e.target, row = t.closest && t.closest(".imp-q"); if (!row || !t.dataset.k) return;
-                const q = L[+row.dataset.i]; if (t.dataset.k === "marks") q.marks = Math.max(0, +t.value || 0); else q.text = t.value;
-                const sm = sumOf(), ok = H.total ? sm === H.total : true;
-                $("#imp-sum", s).innerHTML = '<span class="ex-chip ' + (ok ? "ok" : "warn") + '">Marks add up to ' + sm + (H.total ? " · paper header says " + H.total + (ok ? " ✓" : " — check the marks") : "") + "</span>";
-            });
-            s.addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (b) { L.splice(+b.dataset.del, 1); draw(); } });
-            $("#imp-ok", s).addEventListener("click", () => {
-                const go = () => {
-                    closeModal();
-                    const np = newPaper();
-                    np.subj = $("#imp-subj", s).value.trim(); np.cls = $("#imp-cls", s).value || np.cls; np.term = $("#imp-term", s).value; np.mins = +$("#imp-mins", s).value || 90; np.instr = "";
-                    np.sections = L.map(q => ({ type: "Picture / Activity", attempt: 0, marks: +q.marks || 0, touched: true, questions: [{ text: q.text.trim() || T("Question"), opts: [], imgs: q.img ? [{ src: q.img, w: 0 }] : [] }] }));
-                    P = np; keep(); vPaper(); window.scrollTo(0, 0);
-                    toast("Imported " + L.length + " questions — review the preview, then Save.");
-                };
-                if (P && paperQs(P)) confirmBox(T("Replace the current paper?"), T("The questions in the editor will be replaced by the imported ones. Saved papers are not affected."), T("Replace"), go); else go();
-            });
-        });
-    }
-
-    async function importPdf(file) {
+    function importPdf(file) {
         if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") return toast(T("Please choose a PDF file."), 1);
         if (file.size > 25 * 1024 * 1024) return toast(T("That PDF is larger than 25 MB."), 1);
-        const job = { cancelled: false }; let worker = null;
+        ensurePrefs();
+        const guess = file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
+        const names = classNames();
+        openModal("<h3>Import PDF paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3>" +
+            "<p class='ex-modal-p'>The PDF is kept exactly as it is — nothing is scanned. Tell me what it is and it will be saved with your other papers.</p>" +
+            "<p class='ex-modal-p'><i class='fas fa-file-pdf'></i> <b>" + esc(file.name) + "</b></p>" +
+            '<div class="ex-grid">' + field(T("Subject"), '<input id="imp-subj" list="ex-subjects" placeholder="' + T("e.g. Mathematics") + '">') +
+            field(T("Class"), names.length ? '<select id="imp-cls">' + opts(names, db.prefs.cls || "", "— choose —") + "</select>" : '<input id="imp-cls" placeholder="Class name" value="' + esc(db.prefs.cls || "") + '">') +
+            field(T("Total marks"), '<input id="imp-total" type="number" min="1" placeholder="e.g. 50">') +
+            field(T("Exam / Term"), '<select id="imp-term">' + opts(TERMS, db.prefs.term) + "</select>") +
+            field(T("Duration (mins)"), '<input id="imp-mins" type="number" min="5" value="90">') + "</div>" +
+            '<div class="ex-grid one" style="margin-top:12px">' + field(T("Paper title") + ' <small>' + T("(optional)") + '</small>', '<input id="imp-title" placeholder="' + esc(guess) + '">') + "</div>" +
+            "<div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='imp-ok'><i class='fas fa-file-import'></i> Import &amp; Save</button></div>",
+            s => {
+                $("#imp-subj", s).focus();
+                $("#imp-ok", s).addEventListener("click", () => {
+                    const np = newPaper(), total = Math.round(+$("#imp-total", s).value || 0);
+                    np.subj = $("#imp-subj", s).value.trim(); np.cls = $("#imp-cls", s).value.trim(); np.term = $("#imp-term", s).value;
+                    np.mins = +$("#imp-mins", s).value || 90; np.title = $("#imp-title", s).value.trim(); np.instr = ""; np.pdf = true;
+                    if (!np.subj) return toast(T("Enter the subject."), 1);
+                    if (!np.cls) return toast(T("Choose a class."), 1);
+                    if (!(total > 0)) return toast("Enter the total marks of the paper.", 1);
+                    runImport(file, np, total);
+                });
+            });
+    }
+    async function runImport(file, np, total) {
+        const job = { cancelled: false };
         const say = (t, pct) => { const m = $("#imp-msg"), b = $("#imp-bar i"); if (m) m.textContent = t; if (b && pct != null) b.style.width = Math.round(pct) + "%"; };
-        openModal("<h3>Reading PDF…</h3><div class='imp-prog'><i class='fas fa-spinner fa-spin'></i><p id='imp-msg' class='ex-modal-p'>Starting…</p><div class='imp-bar' id='imp-bar'><i></i></div></div><div class='row'><button class='ex-btn ghost' id='imp-cancel'>Cancel</button></div>",
+        openModal("<h3>Importing PDF…</h3><div class='imp-prog'><i class='fas fa-spinner fa-spin'></i><p id='imp-msg' class='ex-modal-p'>Starting…</p><div class='imp-bar' id='imp-bar'><i></i></div></div><div class='row'><button class='ex-btn ghost' id='imp-cancel'>Cancel</button></div>",
             s => $("#imp-cancel", s).addEventListener("click", () => { job.cancelled = true; closeModal(); }));
         try {
-            say(T("Loading the scanner (first time only)…"), 3);
+            say("Opening the PDF…", 3);
             await impEnsureLibs();
             const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-            say(T("Preparing text recognition…"), 6);
-            worker = await window.Tesseract.createWorker("eng");
-            const R = await impScan(pdf, worker, say, job);
+            const pages = await impPages(pdf, say, job);
             if (job.cancelled) return;
-            say(T("Done"), 100); impReview(R, file.name);
+            if (!pages.length) throw new Error("empty pdf");
+            np.sections = [{ type: "Picture / Activity", attempt: 1, marks: total, touched: true, questions: pages.map((src, i) => ({ text: "PDF page " + (i + 1), opts: [], imgs: [{ src, w: 0 }] })) }];
+            say("Saving…", 94);
+            await savePdfPaper(np);
+            if (pdf.numPages > IMP_MAX_PAGES) toast("Only the first " + IMP_MAX_PAGES + " pages were imported.", 1);
+            closeModal();
         } catch (e) {
             console.error(e);
             if (!job.cancelled) { closeModal(); toast(T("Could not read this PDF") + (e && e.name === "PasswordException" ? " (it is password protected)" : "") + ". Check your internet connection and try again.", 1); }
-        } finally { if (worker) { try { await worker.terminate(); } catch (e) { /* ignore */ } } }
+        }
     }
     /* ============================================================
        PICTURE FILES — on the server a picture is a file, and a paper only holds its short path
