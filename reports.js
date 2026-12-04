@@ -96,17 +96,21 @@ function initLiveRefresh() {
    THEME TOGGLE
    ============================================ */
 function initTheme() {
-    const toggleBtn = document.getElementById('theme-toggle');
     const root = document.documentElement;
+    const readTheme = () => {
+        let saved = null;
+        try { saved = localStorage.getItem("eduflow-theme"); } catch (e) {}
+        return saved === "light" ? "light" : "dark";
+    };
 
-    // Reports data is never persisted in browser storage. Keep the theme
-    // in memory for this page only.
-    root.setAttribute('data-theme', 'dark');
+    // No toggle on this page: the theme is chosen in Settings > Appearance
+    // and shared through the same "eduflow-theme" key as the other pages.
+    root.setAttribute("data-theme", readTheme());
 
-    if (toggleBtn) toggleBtn.addEventListener('click', () => {
-        const currentTheme = root.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        root.setAttribute('data-theme', newTheme);
+    // Follow changes made in Settings while this page is open in another tab.
+    window.addEventListener("storage", (e) => {
+        if (e.key !== "eduflow-theme") return;
+        root.setAttribute("data-theme", readTheme());
         // Re-render so chart colors (read from CSS vars) follow the new theme
         setTimeout(renderReports, 50);
     });

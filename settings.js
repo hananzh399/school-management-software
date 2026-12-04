@@ -413,12 +413,6 @@ function applyTheme(next, srcEl) {
   t.finished.finally(() => html.classList.remove('theme-vt'));
 }
 
-// Header sun/moon button.
-function toggleDarkMode(ev) {
-  const src = (ev && (ev.currentTarget || ev.target)) || null;
-  applyTheme(_currentTheme() === 'dark' ? 'light' : 'dark', src);
-}
-
 // Appearance tab: keep the premium switch in step with the real theme.
 function paintThemeCard() {
   const dark = _currentTheme() === 'dark';
