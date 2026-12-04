@@ -86,7 +86,7 @@
       <span class="badge-saved" id="saved-badge"><i class="fas fa-check-circle"></i> <span data-i18n="set.saved">Saved</span></span>
       <div class="header-date" id="header-date"></div>
       <!-- Dark mode toggle -->
-      <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme" data-i18n-aria="hdr.toggleTheme" title="Toggle theme" data-i18n-title="hdr.toggleTheme" onclick="toggleDarkMode()">
+      <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme" data-i18n-aria="hdr.toggleTheme" title="Toggle theme" data-i18n-title="hdr.toggleTheme" onclick="toggleDarkMode(event)">
         <i class="fas fa-moon" id="theme-icon-moon"></i>
         <i class="fas fa-sun" id="theme-icon-sun"></i>
         <div class="toggle-slider"></div>
@@ -785,30 +785,39 @@
             <p data-i18n="set.themeSub">Choose light or dark mode for the admin portal.</p>
           </div>
         </div>
-        <div class="variables-panel">
-          <div class="var-item" style="max-width:100%;">
-            <label for="theme-opt-light" data-i18n="set.themeLabel">Color Mode</label>
-            <div class="lang-choice-grid" id="theme-choice-grid" role="radiogroup" aria-label="Color Mode">
-              <label class="lang-option" for="theme-opt-light">
-                <input type="radio" name="portal-theme" id="theme-opt-light" value="light">
-                <div class="lang-option-text">
-                  <span class="lang-option-native"><i class="fas fa-sun"></i> <span data-i18n="set.themeLight">Light</span></span>
-                  <span class="lang-option-desc" data-i18n="set.themeLightDesc">Bright background</span>
-                </div>
-                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-              </label>
-              <label class="lang-option" for="theme-opt-dark">
-                <input type="radio" name="portal-theme" id="theme-opt-dark" value="dark">
-                <div class="lang-option-text">
-                  <span class="lang-option-native"><i class="fas fa-moon"></i> <span data-i18n="set.themeDark">Dark</span></span>
-                  <span class="lang-option-desc" data-i18n="set.themeDarkDesc">Dim background, easier on the eyes</span>
-                </div>
-                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-              </label>
+
+        <div class="theme-premium" id="theme-premium" data-state="dark">
+          <div class="pt-glow" aria-hidden="true"></div>
+
+          <button type="button" class="pt-switch" id="pt-switch" role="switch" aria-checked="true"
+                  aria-label="Dark mode" data-i18n-aria="set.themeDarkMode">
+            <span class="pt-sky" aria-hidden="true">
+              <span class="pt-stars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+              <span class="pt-shoot"></span>
+              <span class="pt-clouds"><i class="c1"></i><i class="c2"></i><i class="c3"></i></span>
+              <span class="pt-hills"></span>
+            </span>
+            <span class="pt-knob" aria-hidden="true">
+              <span class="pt-rays"></span>
+              <span class="pt-disc">
+                <b class="cr c1"></b><b class="cr c2"></b><b class="cr c3"></b>
+              </span>
+            </span>
+          </button>
+
+          <div class="pt-meta" aria-live="polite">
+            <div class="pt-meta-icon" aria-hidden="true">
+              <i class="fas fa-sun pt-i-sun"></i>
+              <i class="fas fa-moon pt-i-moon"></i>
+            </div>
+            <div class="pt-meta-text">
+              <div class="pt-meta-title" id="pt-title">Dark mode</div>
+              <div class="pt-meta-desc" id="pt-desc">Dim background, easier on the eyes.</div>
             </div>
           </div>
         </div>
       </div>
+
     </div>
 
   </div><!-- /page-body -->

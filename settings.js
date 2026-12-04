@@ -365,36 +365,85 @@ function Tp(key, fallback, vars) {
 // ═══════════════════════════════════════════════
 //  DARK MODE
 // ═══════════════════════════════════════════════
-function toggleDarkMode() {
-  const html = document.documentElement;
-  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  html.setAttribute('data-theme', next);
-  localStorage.setItem('eduflow-theme', next);
-  paintThemeCard();
+function _currentTheme() {
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
 
-// Appearance tab: highlight the active theme option and wire the radios.
+/**
+ * Switches the theme. When the browser supports View Transitions the new theme
+ * is revealed as a circle that grows out of the control that was clicked;
+ * otherwise (or with "reduce motion") the colours simply cross-fade.
+ */
+function applyTheme(next, srcEl) {
+  const html = document.documentElement;
+  if (next !== 'light' && next !== 'dark') return;
+  if (_currentTheme() === next) { paintThemeCard(); return; }
+
+  const commit = () => {
+    html.setAttribute('data-theme', next);
+    try { localStorage.setItem('eduflow-theme', next); } catch (e) {}
+    paintThemeCard();
+  };
+
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || reduce) {
+    html.classList.add('theme-fade');
+    commit();
+    setTimeout(() => html.classList.remove('theme-fade'), 600);
+    return;
+  }
+
+  let x = window.innerWidth / 2, y = window.innerHeight / 2;
+  const el = srcEl && srcEl.getBoundingClientRect ? srcEl : null;
+  if (el) {
+    const r = el.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  }
+  const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+  html.classList.add('theme-vt');
+  const t = document.startViewTransition(commit);
+  t.ready.then(() => {
+    html.animate(
+      { clipPath: ['circle(0px at ' + x + 'px ' + y + 'px)', 'circle(' + radius + 'px at ' + x + 'px ' + y + 'px)'] },
+      { duration: 850, easing: 'cubic-bezier(0.65, 0, 0.35, 1)', pseudoElement: '::view-transition-new(root)' }
+    );
+  }).catch(() => {});
+  t.finished.finally(() => html.classList.remove('theme-vt'));
+}
+
+// Header sun/moon button.
+function toggleDarkMode(ev) {
+  const src = (ev && (ev.currentTarget || ev.target)) || null;
+  applyTheme(_currentTheme() === 'dark' ? 'light' : 'dark', src);
+}
+
+// Appearance tab: keep the premium switch in step with the real theme.
 function paintThemeCard() {
-  const cur = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-  document.querySelectorAll('#theme-choice-grid .lang-option').forEach(opt => {
-    const input = opt.querySelector('input[type="radio"]');
-    const on = !!input && input.value === cur;
-    if (input) input.checked = on;
-    opt.classList.toggle('is-active', on);
-    opt.setAttribute('aria-checked', on ? 'true' : 'false');
-  });
+  const dark = _currentTheme() === 'dark';
+  const box = document.getElementById('theme-premium');
+  const sw  = document.getElementById('pt-switch');
+  if (box) box.setAttribute('data-state', dark ? 'dark' : 'light');
+  if (sw)  sw.setAttribute('aria-checked', dark ? 'true' : 'false');
+  const title = document.getElementById('pt-title');
+  const desc  = document.getElementById('pt-desc');
+  if (title) title.textContent = dark ? Tp('set.themeNameDark', 'Dark mode') : Tp('set.themeNameLight', 'Light mode');
+  if (desc)  desc.textContent  = dark ? Tp('set.themeDarkDesc', 'Dim background, easier on the eyes.')
+                                      : Tp('set.themeLightDesc', 'Bright, clean and clear in daylight.');
 }
 
 function initThemeCard() {
   paintThemeCard();
-  document.querySelectorAll('#theme-choice-grid input[type="radio"]').forEach(input => {
-    input.addEventListener('change', () => {
-      if (!input.checked) return;
-      document.documentElement.setAttribute('data-theme', input.value);
-      localStorage.setItem('eduflow-theme', input.value);
-      paintThemeCard();
+  const sw = document.getElementById('pt-switch');
+  if (sw) {
+    sw.addEventListener('click', () => applyTheme(_currentTheme() === 'dark' ? 'light' : 'dark', sw.querySelector('.pt-knob') || sw));
+    sw.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft')  { e.preventDefault(); applyTheme('light', sw.querySelector('.pt-knob') || sw); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); applyTheme('dark',  sw.querySelector('.pt-knob') || sw); }
     });
-  });
+  }
+  window.addEventListener('softschool:lang-changed', paintThemeCard);
 }
 
 // Same behaviour as Finance/Staff/Students: dark unless "light" was saved.
