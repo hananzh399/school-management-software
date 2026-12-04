@@ -336,11 +336,6 @@
                 <div class="school-branding"><h1 class="school-name">ST. LAWRENCE INTERNATIONAL SCHOOL</h1></div>
             </div>
             <div class="header-right">
-                <button id="theme-toggle" class="theme-toggle" aria-label="Toggle theme" data-i18n-aria="hdr.toggleTheme">
-                    <i class="fas fa-moon" id="theme-icon-moon"></i>
-                    <i class="fas fa-sun" id="theme-icon-sun"></i>
-                    <div class="toggle-slider"></div>
-                </button>
             </div>
         </header>
 
@@ -1551,23 +1546,16 @@
         }
         function initPageControls() {
             var root = document.documentElement;
-            var themeToggle = document.getElementById('theme-toggle');
-            var savedTheme = 'dark';
-            try {
-                var storedTheme = localStorage.getItem('eduflow-theme');
-                if (storedTheme === 'light' || storedTheme === 'dark') savedTheme = storedTheme;
-            } catch (e) {}
-            root.setAttribute('data-theme', savedTheme);
-
-            if (themeToggle) {
-                themeToggle.setAttribute('aria-pressed', savedTheme === 'light' ? 'true' : 'false');
-                themeToggle.addEventListener('click', function () {
-                    var nextTheme = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-                    root.setAttribute('data-theme', nextTheme);
-                    themeToggle.setAttribute('aria-pressed', nextTheme === 'light' ? 'true' : 'false');
-                    try { localStorage.setItem('eduflow-theme', nextTheme); } catch (e) {}
-                });
+            // No toggle on this page: the theme is chosen in Settings > Appearance
+            // and saved as 'eduflow-theme'. This page only reads it.
+            function readTheme() {
+                try { return localStorage.getItem('eduflow-theme') === 'light' ? 'light' : 'dark'; }
+                catch (e) { return 'dark'; }
             }
+            root.setAttribute('data-theme', readTheme());
+            window.addEventListener('storage', function (e) {
+                if (e.key === 'eduflow-theme') root.setAttribute('data-theme', readTheme());
+            });
 
             var sidebar = document.getElementById('sidebar');
             var openBtn = document.getElementById('open-sidebar');

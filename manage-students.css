@@ -396,66 +396,6 @@ body {
 }
 
 /* ============================================
-   THEME TOGGLE
-   ============================================ */
-.theme-toggle {
-    position: relative;
-    width: 60px;
-    height: 32px;
-    border-radius: 30px;
-    border: 1px solid var(--border-subtle);
-    background: var(--bg-card);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 6px;
-    margin-left: 16px;
-    transition: border-color var(--transition);
-}
-
-.theme-toggle:hover { border-color: var(--border-hover); }
-
-.theme-toggle i {
-    font-size: 13px;
-    z-index: 2;
-    transition: color var(--transition);
-}
-
-#theme-icon-moon {
-    color: #e2e8f0;
-    transform: translateX(2px);
-}
-
-#theme-icon-sun {
-    color: #475569;
-    transform: translateX(-2px);
-}
-
-.toggle-slider {
-    position: absolute;
-    top: 3px;
-    left: 4px;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #1e293b;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-    z-index: 1;
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-[data-theme="light"] .toggle-slider {
-    transform: translateX(28px);
-    background: white;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-}
-
-[data-theme="light"] #theme-icon-moon { color: #cbd5e1; }
-[data-theme="light"] #theme-icon-sun { color: #f59e0b; }
-
-
-/* ============================================
    PAGE TITLE SECTION
    ============================================ */
 .page-title-section {
@@ -5380,7 +5320,6 @@ select option {
         text-overflow: ellipsis;
     }
     .header-right { flex-shrink: 0; }
-    .theme-toggle { margin-left: 0; }
     .menu-toggle { padding: 9px 11px; flex-shrink: 0; }
 
     /* ---------- Page titles ---------- */

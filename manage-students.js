@@ -197,7 +197,8 @@ let API_STUDENTS = [];
 //
 // NOTE: localStorage is intentionally NOT used as a fallback/cache for this
 // (or any other) data anymore. The ONLY key this app ever reads or writes
-// in localStorage is 'softschool-theme' (light/dark mode — see initTheme()
+// in localStorage is the shared 'eduflow-theme' (light/dark mode, set from
+// Settings > Appearance and only READ here — see initTheme()
 // below). Every other value — classes, school info, staff, students — lives
 // exclusively in the backend database and is held in memory (the *_CACHE
 // variables below) between requests.
@@ -1850,25 +1851,24 @@ document.addEventListener('DOMContentLoaded', () => {
         startLiveSync();
     });
 
-    // ── THEME TOGGLE ─────────────────────────────────────────────────────────
-    // 'softschool-theme' ('light' | 'dark') is the ONLY thing this app ever
-    // stores in localStorage — everything else (students, classes, school
-    // info, staff) lives in the backend database. See the block comment
-    // near CLASS_CONFIGS_CACHE above for the full rationale.
+    // ── THEME ────────────────────────────────────────────────────────────────
+    // No toggle on this page: light/dark is chosen in Settings > Appearance,
+    // which saves it as 'eduflow-theme' ('light' | 'dark'). This page only
+    // reads it. Everything else (students, classes, school info, staff)
+    // lives in the backend database. See the block comment near
+    // CLASS_CONFIGS_CACHE above for the full rationale.
     (function initTheme() {
-        const toggleBtn = document.getElementById('theme-toggle');
         const root = document.documentElement;
-        const stored = localStorage.getItem('softschool-theme');
-        const savedTheme = (stored === 'light' || stored === 'dark') ? stored : 'dark';
-        root.setAttribute('data-theme', savedTheme);
-        if (toggleBtn) {
-            toggleBtn.addEventListener('click', () => {
-                const current = root.getAttribute('data-theme');
-                const next = current === 'dark' ? 'light' : 'dark';
-                root.setAttribute('data-theme', next);
-                localStorage.setItem('softschool-theme', next);
-            });
-        }
+        const readTheme = () => {
+            let stored = null;
+            try { stored = localStorage.getItem('eduflow-theme'); } catch (e) {}
+            return stored === 'light' ? 'light' : 'dark';
+        };
+        root.setAttribute('data-theme', readTheme());
+        // Follow changes made in Settings while this page is open in another tab.
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'eduflow-theme') root.setAttribute('data-theme', readTheme());
+        });
     })();
 
     // ── HEADER DATE ──────────────────────────────────────────────────────────
