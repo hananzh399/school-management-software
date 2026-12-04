@@ -1522,3 +1522,156 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
   .pt-rays, .pt-glow, .pt-meta-icon i { transition-duration: .01s !important; transition-delay: 0s !important; }
   .pt-stars i, .pt-shoot, .pt-clouds i, .pt-rays { animation: none !important; }
 }
+
+/* ═══════════════════════════════════════════════
+   PREMIUM LANGUAGE SWITCH  (Appearance tab)
+   Sibling of the theme switch. A glass thumb springs between
+   English and Urdu while the scene changes colour and the
+   letters of the chosen language float up. All state comes
+   from data-state="en|ur" on .lang-premium (settings.js).
+   ═══════════════════════════════════════════════ */
+@property --lp-c { syntax: '<color>'; inherits: false; initial-value: rgba(59,130,246,.55); }
+.lang-premium {
+  position: relative; display: flex; align-items: center; gap: 32px; flex-wrap: wrap;
+  margin: 8px 24px 12px; padding: 28px 32px; border-radius: 24px;
+  border: 1px solid var(--border-subtle); background: var(--bg-card);
+  overflow: hidden; isolation: isolate;
+}
+.lp-glow {
+  --lp-c: rgba(59,130,246,.55);
+  position: absolute; inset: -40% auto auto -10%; width: 420px; height: 420px; z-index: -1;
+  border-radius: 50%; filter: blur(70px); opacity: .5; pointer-events: none;
+  background: radial-gradient(circle, var(--lp-c), transparent 70%);
+  transition: --lp-c 1s ease, transform 1.2s cubic-bezier(.65,0,.35,1);
+}
+.lang-premium[data-state="ur"] .lp-glow { --lp-c: rgba(16,185,129,.55); transform: translate(60%, 12%); }
+
+.lp-switch {
+  --w: 26em; --h: 9.6em; --pad: .9em; --slot: calc((100% - var(--pad) * 3) / 2);
+  font-size: 10px; position: relative; flex: 0 0 auto; width: var(--w); height: var(--h);
+  direction: ltr;               /* English stays left, Urdu right - even when the page mirrors to RTL */
+  border-radius: var(--h);
+  box-shadow: 0 0 0 .35em rgba(255,255,255,.08), 0 1.4em 3em rgba(59,130,246,.3), inset 0 .3em .8em rgba(0,0,0,.35);
+  transition: box-shadow .9s ease;
+}
+.lang-premium[data-state="ur"] .lp-switch {
+  box-shadow: 0 0 0 .35em rgba(255,255,255,.08), 0 1.4em 3em rgba(16,185,129,.32), inset 0 .3em .8em rgba(0,0,0,.35);
+}
+.lp-switch.is-busy { pointer-events: none; }
+
+/* scene: indigo (English) cross-fades to emerald (Urdu) */
+.lp-bg {
+  position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+  background: linear-gradient(135deg, #0b1e4d 0%, #16379a 55%, #2563eb 100%);
+}
+.lp-bg::before {
+  content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease;
+  background: linear-gradient(135deg, #04302b 0%, #0a5c4d 55%, #10b981 100%);
+}
+.lang-premium[data-state="ur"] .lp-bg::before { opacity: 1; }
+
+/* floating letters of the active language */
+.lp-gl i {
+  position: absolute; font-style: normal; font-weight: 700; color: #fff; line-height: 1;
+  opacity: 0; transform: translateY(1.8em) scale(.5); pointer-events: none;
+  transition: opacity .6s ease, transform .9s cubic-bezier(.34,1.56,.64,1);
+}
+.lp-gl.en i { font-family: 'Inter', sans-serif; }
+.lp-gl.ur i { font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; }
+.lp-gl i:nth-child(1) { left: 7%;  top: 16%; font-size: 2.6em; transition-delay: .20s; }
+.lp-gl i:nth-child(2) { left: 24%; top: 58%; font-size: 1.8em; transition-delay: .30s; }
+.lp-gl i:nth-child(3) { left: 41%; top: 12%; font-size: 2.2em; transition-delay: .40s; }
+.lp-gl i:nth-child(4) { left: 57%; top: 60%; font-size: 2.4em; transition-delay: .35s; }
+.lp-gl i:nth-child(5) { left: 73%; top: 14%; font-size: 1.9em; transition-delay: .45s; }
+.lp-gl i:nth-child(6) { left: 89%; top: 54%; font-size: 2.6em; transition-delay: .50s; }
+.lang-premium[data-state="en"] .lp-gl.en i,
+.lang-premium[data-state="ur"] .lp-gl.ur i { opacity: .2; transform: none; animation: lp-float 5s ease-in-out infinite alternate; }
+.lp-gl i:nth-child(even) { animation-duration: 6.5s !important; animation-delay: -2s !important; }
+@keyframes lp-float { from { transform: translateY(.5em); } to { transform: translateY(-.5em); } }
+
+/* glass thumb + the soft light that trails behind it */
+.lp-thumb, .lp-trail {
+  position: absolute; top: var(--pad); bottom: var(--pad); left: var(--pad);
+  width: var(--slot); border-radius: var(--h); translate: 0 0;
+}
+.lang-premium[data-state="ur"] .lp-thumb,
+.lang-premium[data-state="ur"] .lp-trail { translate: calc(100% + var(--pad)) 0; }
+.lp-trail {
+  background: rgba(255,255,255,.55); filter: blur(1.3em); opacity: .5;
+  transition: translate 1.3s cubic-bezier(.22,1,.36,1) .06s;
+}
+.lp-thumb {
+  overflow: hidden;
+  background: linear-gradient(160deg, rgba(255,255,255,.38), rgba(255,255,255,.14));
+  border: 1px solid rgba(255,255,255,.4);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  box-shadow: 0 .9em 1.8em rgba(0,0,0,.28), 0 0 2.4em rgba(96,165,250,.55),
+              inset 0 .12em .25em rgba(255,255,255,.7), inset 0 -.5em .9em rgba(255,255,255,.08);
+  transition: translate .85s cubic-bezier(.68,-.45,.27,1.45), scale .35s cubic-bezier(.34,1.56,.64,1), box-shadow .9s ease;
+}
+.lang-premium[data-state="ur"] .lp-thumb {
+  box-shadow: 0 .9em 1.8em rgba(0,0,0,.28), 0 0 2.4em rgba(52,211,153,.6),
+              inset 0 .12em .25em rgba(255,255,255,.7), inset 0 -.5em .9em rgba(255,255,255,.08);
+}
+.lp-thumb::after {              /* a sheen that sweeps across as the thumb travels */
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%);
+  background-size: 300% 100%; background-position: 120% 0; transition: background-position 1s ease;
+}
+.lang-premium[data-state="ur"] .lp-thumb::after { background-position: -20% 0; }
+.lp-switch:active .lp-thumb { scale: 1.05 .93; }
+
+/* the two labels: real radios, stretched over each half */
+.lp-opt {
+  position: absolute; top: var(--pad); bottom: var(--pad); width: var(--slot);
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.lp-opt.lp-en { left: var(--pad); }
+.lp-opt.lp-ur { right: var(--pad); }
+.lp-opt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 2; }
+.lp-name {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: var(--h);
+  white-space: nowrap; pointer-events: none; color: rgba(255,255,255,.6);
+  font-family: 'Inter', sans-serif; font-weight: 700; font-size: 2em; letter-spacing: -.01em;
+  transition: color .5s ease, transform .6s cubic-bezier(.34,1.56,.64,1), text-shadow .5s ease;
+}
+.lp-ur .lp-name {
+  font-family: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Noto Naskh Arabic', serif;
+  font-weight: 600; font-size: 2.3em; letter-spacing: 0; line-height: 1.9;
+  padding-top: var(--ur-shift, .25em);          /* nudge if your Urdu font sits high or low */
+}
+.lp-opt:hover:not(.is-active) .lp-name { color: rgba(255,255,255,.88); }
+.lp-opt.is-active .lp-name { color: #fff; text-shadow: 0 .1em .6em rgba(0,0,0,.35); transform: scale(1.07); }
+.lp-opt input:focus-visible + .lp-name { box-shadow: 0 0 0 .3em var(--accent-glow), 0 0 0 .55em var(--accent); }
+
+/* caption beside the switch: the two descriptions cross-fade */
+.lp-meta { display: flex; align-items: center; gap: 16px; min-width: 0; flex: 1 1 220px; }
+.lp-meta-icon {
+  flex: 0 0 52px; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  font-size: 22px; color: #93c5fd; background: var(--bg-hover); border: 1px solid var(--border-subtle);
+  box-shadow: 0 0 22px rgba(59,130,246,.35); transition: color .6s ease, box-shadow .6s ease;
+}
+.lang-premium[data-state="ur"] .lp-meta-icon { color: #6ee7b7; box-shadow: 0 0 22px rgba(16,185,129,.4); }
+.lp-meta-text { display: grid; min-width: 0; }
+.lp-cap {
+  grid-area: 1 / 1; opacity: 0; visibility: hidden; transform: translateY(.7em);
+  transition: opacity .45s ease, transform .6s cubic-bezier(.34,1.56,.64,1), visibility 0s .45s;
+}
+.lang-premium[data-state="en"] .lp-cap-en,
+.lang-premium[data-state="ur"] .lp-cap-ur { opacity: 1; visibility: visible; transform: none; transition-delay: .12s, .12s, 0s; }
+.lp-meta-title { font-size: 18px; font-weight: 700; color: var(--text-primary); letter-spacing: -.01em; }
+.lp-cap-ur .lp-meta-title { font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', serif; font-size: 20px; line-height: 1.8; letter-spacing: 0; }
+.lp-meta-desc { margin-top: 3px; font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.lp-foot { margin: 0 24px 24px; display: grid; gap: 10px; }
+
+@media (max-width: 640px) {
+  .lang-premium { margin: 8px 14px 12px; padding: 22px 18px; gap: 22px; justify-content: center; }
+  .lp-switch { font-size: 8.5px; }
+  .lp-meta { flex-basis: 100%; justify-content: center; }
+  .lp-foot { margin: 0 14px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-switch, .lp-thumb, .lp-trail, .lp-thumb::after, .lp-bg::before, .lp-glow, .lp-gl i, .lp-name, .lp-cap, .lp-meta-icon
+    { transition-duration: .01s !important; transition-delay: 0s !important; }
+  .lp-gl i { animation: none !important; }
+}

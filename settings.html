@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title data-i18n="hdr.settingsTitle">Admin Settings | SoftSchool</title>
     <link rel="icon" type="image/png" href="logo-icon.png">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;700&family=Noto+Nastaliq+Urdu:wght@500;700&display=swap" rel="stylesheet">
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
 <script src="admin-i18n.js"></script>
-<link rel="stylesheet" href="settings.css?v=20261201">
+<link rel="stylesheet" href="settings.css?v=20261204">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -732,43 +732,53 @@
           </div>
         </div>
 
-        <div class="variables-panel">
-          <div class="var-item" style="max-width:100%;">
-            <label for="lang-opt-en" data-i18n="set.languageLabel">Portal Language</label>
+        <div class="lang-premium" id="lang-premium" data-state="en">
+        <div class="lp-glow" aria-hidden="true"></div>
 
-            <div class="lang-choice-grid" id="lang-choice-grid" role="radiogroup"
-                 data-i18n-aria="set.languageLabel" aria-label="Portal Language">
+        <!-- Kept as #lang-choice-grid so settings.js still finds it. Two radios inside =
+             real keyboard support (arrow keys) and the existing "change" handler. -->
+        <div class="lp-switch" id="lang-choice-grid" role="radiogroup"
+             data-i18n-aria="set.languageLabel" aria-label="Portal Language">
+          <span class="lp-bg" aria-hidden="true">
+            <span class="lp-gl en"><i>A</i><i>g</i><i>R</i><i>a</i><i>S</i><i>e</i></span>
+            <span class="lp-gl ur"><i>&#1575;</i><i>&#1576;</i><i>&#1662;</i><i>&#1705;</i><i>&#1588;</i><i>&#1593;</i></span>
+          </span>
+          <span class="lp-trail" aria-hidden="true"></span>
+          <span class="lp-thumb" aria-hidden="true"></span>
 
-              <label class="lang-option" for="lang-opt-en">
-                <input type="radio" name="portal-language" id="lang-opt-en" value="en" checked>
-                <div class="lang-option-text">
-                  <!-- written in its own script on purpose: never translated, so a user
-                       who cannot read the current language can still find their way back -->
-                  <span class="lang-option-native" lang="en" dir="ltr">English</span>
-                  <span class="lang-option-desc" data-i18n="set.langEnglishDesc">The portal in English</span>
-                </div>
-                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-              </label>
+          <label class="lp-opt lp-en is-active" for="lang-opt-en">
+            <input type="radio" name="portal-language" id="lang-opt-en" value="en" checked>
+            <!-- native script on purpose: never translated, so the way back is always readable -->
+            <span class="lp-name" lang="en" dir="ltr">English</span>
+          </label>
+          <label class="lp-opt lp-ur" for="lang-opt-ur">
+            <input type="radio" name="portal-language" id="lang-opt-ur" value="ur">
+            <span class="lp-name" lang="ur" dir="rtl">&#1575;&#1585;&#1583;&#1608;</span>
+          </label>
+        </div>
 
-              <label class="lang-option" for="lang-opt-ur">
-                <input type="radio" name="portal-language" id="lang-opt-ur" value="ur">
-                <div class="lang-option-text">
-                  <span class="lang-option-native" lang="ur" dir="rtl">&#1575;&#1585;&#1583;&#1608;</span>
-                  <span class="lang-option-desc" data-i18n="set.langUrduDesc">The portal in Urdu</span>
-                </div>
-                <span class="lang-option-check" aria-hidden="true"><i class="fas fa-check"></i></span>
-              </label>
-
+        <div class="lp-meta" aria-live="polite">
+          <div class="lp-meta-icon" aria-hidden="true"><i class="fas fa-language"></i></div>
+          <div class="lp-meta-text">
+            <div class="lp-cap lp-cap-en">
+              <div class="lp-meta-title" lang="en" dir="ltr">English</div>
+              <div class="lp-meta-desc" data-i18n="set.langEnglishDesc">The portal in English</div>
             </div>
-
-            <div class="var-hint" data-i18n="set.languageHint">Everything keeps its place &mdash; only the words change.</div>
-
-            <!-- filled in by settings.js: online / offline / hybrid wording -->
-            <div class="lang-storage-note" id="lang-storage-note" hidden>
-              <i class="fas fa-circle-info"></i><span id="lang-storage-note-text"></span>
+            <div class="lp-cap lp-cap-ur">
+              <div class="lp-meta-title" lang="ur" dir="rtl">&#1575;&#1585;&#1583;&#1608;</div>
+              <div class="lp-meta-desc" data-i18n="set.langUrduDesc">The portal in Urdu</div>
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="lp-foot">
+        <div class="var-hint" data-i18n="set.languageHint">Everything keeps its place &mdash; only the words change.</div>
+        <!-- filled in by settings.js: online / offline / hybrid wording -->
+        <div class="lang-storage-note" id="lang-storage-note" hidden>
+          <i class="fas fa-circle-info"></i><span id="lang-storage-note-text"></span>
+        </div>
+      </div>
       </div>
 
       <!-- ══════════════ THEME ══════════════ -->
@@ -847,7 +857,7 @@
 </div>
 
 <script src="shared-data.js"></script>
-<script src="settings.js?v=20261027"></script>
+<script src="settings.js?v=20261204"></script>
 <script src="whatsapp-settings.js"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=3"></script>

@@ -207,12 +207,14 @@ function _languageStorageNoteKey() {
 }
 
 function _paintLanguageCard(lang) {
-  document.querySelectorAll('#lang-choice-grid .lang-option').forEach(opt => {
+  // data-state on the card drives every animation of the premium switch (see settings.css)
+  const box = document.getElementById('lang-premium');
+  if (box) box.setAttribute('data-state', lang === 'ur' ? 'ur' : 'en');
+  document.querySelectorAll('#lang-choice-grid .lp-opt').forEach(opt => {
     const input = opt.querySelector('input[type="radio"]');
     const on = !!input && input.value === lang;
     if (input) input.checked = on;
     opt.classList.toggle('is-active', on);
-    opt.setAttribute('aria-checked', on ? 'true' : 'false');
   });
 
   const note = document.getElementById('lang-storage-note');
