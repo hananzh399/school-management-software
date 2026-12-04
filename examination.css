@@ -438,3 +438,10 @@
 .ds-edit .ds-day { color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
 .ds-foot { display: flex; gap: 8px; justify-content: space-between; margin-top: 12px; }
 .ex-table .c, .ex-table th.c { text-align: center; width: 44px; }
+
+/* ── Date sheet: all classes grid ── */
+.ds-all th { vertical-align: bottom; }
+.ds-all .ds-shiftrow th { padding: 4px 6px 8px; text-transform: none; letter-spacing: 0; background: var(--bg-secondary); }
+.ds-all .ds-shiftrow select { width: 100%; height: 30px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-primary); font: 600 12px 'Inter', sans-serif; }
+.ds-all td input[data-k] { min-width: 120px; }
+.dsa-page { max-width: 900px; }
