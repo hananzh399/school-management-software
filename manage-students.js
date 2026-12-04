@@ -1950,6 +1950,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (takeBooksBtn) takeBooksBtn.innerHTML = '<i class="fas fa-book"></i> Take Books';
                 }
                 resetOtherFeesUI([]);
+                performFinancialAudit();
 
                 // Reset annual fund
                 if (annualFundEnabled) {
@@ -2024,6 +2025,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
         modal.style.display = 'block';
         document.body.style.overflow = 'hidden';
+
+        // Always open the admission form from the very top (not where the
+        // user last scrolled to, e.g. the "Finalize Admission" button).
+        if (modalId === 'student-modal') {
+            const scrollToTop = () => {
+                modal.scrollTop = 0;
+                modal.querySelectorAll('.modal-body-scroll, .modal-container').forEach(el => { el.scrollTop = 0; });
+                if (admissionForm) admissionForm.scrollTop = 0;
+            };
+            scrollToTop();
+            requestAnimationFrame(scrollToTop);
+        }
     };
 
     window.closeModal = function(modalId) {
@@ -2096,7 +2109,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     [feeStandard, feeAdmission, feeArrears, feeTuitionDisc, feeTransDisc, feeSiblingDisc, transportFeeInput, feeBooks, feeBooksDisc].forEach(el => {
-        if (el) el.addEventListener('input', performFinancialAudit);
+        if (el) {
+            el.addEventListener('input', performFinancialAudit);
+            el.addEventListener('change', performFinancialAudit);
+            el.addEventListener('keyup', performFinancialAudit);
+        }
     });
 
     // ── TAKE BOOKS TOGGLE ────────────────────────────────────────────────────
