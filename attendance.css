@@ -152,16 +152,6 @@ body {
 .header-right { display:flex; align-items:center; gap: 12px; }
 .header-date { font-size:13px; color: var(--text-secondary); font-weight:500; padding:8px 14px; background: var(--bg-card); border:1px solid var(--border-subtle); border-radius: var(--radius-sm); }
 
-/* THEME TOGGLE */
-.theme-toggle { position:relative; width:58px; height:30px; border-radius:30px; border:1px solid var(--border-subtle); background: var(--bg-card); cursor:pointer; display:flex; align-items:center; justify-content:space-between; padding: 0 6px; }
-.theme-toggle:hover { border-color: var(--border-hover); }
-.theme-toggle i { font-size:12px; z-index:2; }
-#theme-icon-moon { color: #cbd5e1; }
-#theme-icon-sun { color: #475569; }
-.toggle-slider { position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#0f172a; box-shadow: 0 2px 4px rgba(0,0,0,0.3); z-index:1; transition: transform 0.3s ease-in-out; }
-[data-theme="light"] .toggle-slider { transform: translateX(28px); background:#fff; }
-[data-theme="light"] #theme-icon-sun { color: var(--amber); }
-
 /* TITLE */
 .page-title-section { text-align:center; margin-top: -10px; margin-bottom: 12px; animation: fadeInDown 0.5s ease-out both; }
 .page-title { font-size:21px; font-weight:800; letter-spacing:-0.5px; margin-bottom: 8px; color: var(--text-primary); }
@@ -1523,7 +1513,6 @@ body { min-height: 100vh; min-height: 100dvh; }
 /* ---------- ≤380: very small phones ---------- */
 @media (max-width: 380px) {
     .school-branding .school-name { font-size: 10.5px; letter-spacing: .2px; }
-    .theme-toggle { transform: scale(.9); transform-origin: right center; }
     .scanner-btn { padding: 8px 11px; }
     .classes-grid { grid-template-columns: 1fr; }
     .attn-stat-meta .attn-stat-label { font-size: 10.5px; }

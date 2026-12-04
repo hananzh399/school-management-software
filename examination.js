@@ -2614,7 +2614,9 @@
         $("#open-sidebar").addEventListener("click", () => { sb.classList.add("active"); ov.classList.add("active"); });
         $("#close-sidebar").addEventListener("click", close); ov.addEventListener("click", close);
         $("#nav-search").addEventListener("input", e => { const q = e.target.value.trim().toLowerCase(); $$(".sidebar-nav .nav-link").forEach(l => { l.style.display = l.textContent.toLowerCase().indexOf(q) >= 0 ? "flex" : "none"; }); });
-        $("#theme-toggle").addEventListener("click", () => { const r = document.documentElement, n = r.getAttribute("data-theme") === "dark" ? "light" : "dark"; r.setAttribute("data-theme", n); try { localStorage.setItem("eduflow-theme", n); } catch (e) { /* ignore */ } });
+        // No toggle on this page: the theme is chosen in Settings > Appearance
+        // ("eduflow-theme"). Follow it live if it changes in another tab.
+        window.addEventListener("storage", e => { if (e.key === "eduflow-theme") document.documentElement.setAttribute("data-theme", e.newValue === "light" ? "light" : "dark"); });
         $("#header-date").textContent = new Date().toLocaleDateString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
         if (school.name) $("#school-name").textContent = String(school.name).toUpperCase();
         $("#logout-link").addEventListener("click", () => {

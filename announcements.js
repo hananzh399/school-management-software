@@ -505,9 +505,11 @@
             var q = e.target.value.trim().toLowerCase();
             $$(".sidebar-nav .nav-link").forEach(function (l) { l.style.display = l.textContent.toLowerCase().indexOf(q) >= 0 ? "flex" : "none"; });
         });
-        $("#theme-toggle").addEventListener("click", function () {
-            var r = document.documentElement, n = r.getAttribute("data-theme") === "dark" ? "light" : "dark";
-            r.setAttribute("data-theme", n); try { localStorage.setItem("eduflow-theme", n); } catch (e) { /* ignore */ }
+        // No toggle on this page: the theme is chosen in Settings > Appearance
+        // ("eduflow-theme"). Follow it live if it changes in another tab.
+        window.addEventListener("storage", function (e) {
+            if (e.key !== "eduflow-theme") return;
+            document.documentElement.setAttribute("data-theme", e.newValue === "light" ? "light" : "dark");
         });
         $("#header-date").textContent = new Date().toLocaleDateString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric" });
         if (school.name) $("#school-name").textContent = String(school.name).toUpperCase();

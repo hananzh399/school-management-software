@@ -494,7 +494,7 @@ function isMonthlyFeePaid(finance) {
    Every record this page works with (students, class configs, late-fee
    settings, custom fees, staff bonuses/fines, expenses, salary advances,
    generated vouchers) now lives on the backend, not in localStorage.
-   localStorage is only used for the dark/light theme toggle (initTheme()).
+   localStorage is only used to READ the dark/light theme set in Settings (initTheme()).
 
    Pattern for every entity below:
      - an in-memory cache (`_xCache`) that the rest of the file reads from
@@ -1251,17 +1251,17 @@ function initLedgerScrollEffect() {
    requests. See that block's header comment for the full rationale.
    ============================================ */
 function initTheme() {
-    const toggleBtn = document.getElementById('theme-toggle');
     const root = document.documentElement;
-    const stored = localStorage.getItem('eduflow-theme');
-    const savedTheme = (stored === 'light' || stored === 'dark') ? stored : 'dark';
-    root.setAttribute('data-theme', savedTheme);
-
-    toggleBtn.addEventListener('click', () => {
-        const currentTheme = root.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        root.setAttribute('data-theme', newTheme);
-        localStorage.setItem('eduflow-theme', newTheme);
+    const readTheme = () => {
+        let stored = null;
+        try { stored = localStorage.getItem('eduflow-theme'); } catch (e) {}
+        return stored === 'light' ? 'light' : 'dark';
+    };
+    // No toggle on this page: the theme is chosen in Settings > Appearance.
+    root.setAttribute('data-theme', readTheme());
+    // Follow changes made in Settings while this page is open in another tab.
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'eduflow-theme') root.setAttribute('data-theme', readTheme());
     });
 }
 

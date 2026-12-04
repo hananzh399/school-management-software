@@ -495,19 +495,19 @@ document.addEventListener('DOMContentLoaded', () => {
    THEME TOGGLE
    ============================================ */
 function initTheme() {
-    const toggleBtn = document.getElementById('theme-toggle');
     const root = document.documentElement;
-    
-    // Check local storage for saved theme, default to dark
-    const savedTheme = localStorage.getItem('eduflow-theme') || 'dark';
-    root.setAttribute('data-theme', savedTheme);
+    const readTheme = () => {
+        let saved = null;
+        try { saved = localStorage.getItem('eduflow-theme'); } catch (e) {}
+        return saved === 'light' ? 'light' : 'dark';
+    };
 
-    toggleBtn.addEventListener('click', () => {
-        const currentTheme = root.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        
-        root.setAttribute('data-theme', newTheme);
-        localStorage.setItem('eduflow-theme', newTheme);
+    // No toggle on this page: the theme is chosen in Settings > Appearance.
+    root.setAttribute('data-theme', readTheme());
+
+    // Follow changes made in Settings while this page is open in another tab.
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'eduflow-theme') root.setAttribute('data-theme', readTheme());
     });
 }
 

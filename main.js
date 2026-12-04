@@ -14,18 +14,20 @@ document.addEventListener('DOMContentLoaded', async () => {
    THEME TOGGLE
    ============================================ */
 function initTheme() {
-    const toggleBtn = document.getElementById('theme-toggle');
     const root = document.documentElement;
-    
-    // Dashboard data is never persisted in browser storage. Theme is kept
-    // in memory for this page only.
-    root.setAttribute('data-theme', 'dark');
+    const readTheme = () => {
+        let saved = null;
+        try { saved = localStorage.getItem('eduflow-theme'); } catch (e) {}
+        return saved === 'light' ? 'light' : 'dark';
+    };
 
-    if (toggleBtn) toggleBtn.addEventListener('click', () => {
-        const currentTheme = root.getAttribute('data-theme');
-        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-        
-        root.setAttribute('data-theme', newTheme);
+    // No toggle on this page: the theme is chosen in Settings > Appearance
+    // and shared through the 'eduflow-theme' key used by every page.
+    root.setAttribute('data-theme', readTheme());
+
+    // Follow changes made in Settings while this page is open in another tab.
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'eduflow-theme') root.setAttribute('data-theme', readTheme());
     });
 }
 

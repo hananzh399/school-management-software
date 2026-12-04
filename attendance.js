@@ -486,8 +486,8 @@ function initAttendanceStats() {
     setInterval(renderAttendanceStats, 5000);
 }
 
-// THEME — saved in localStorage (same key as the Staff page, so the chosen
-// theme follows the user across pages). Every storage call is wrapped in
+// THEME — read from localStorage (key set by Settings > Appearance, shared by
+// all pages, so the chosen theme follows the user across pages). Every storage call is wrapped in
 // try/catch because browsers can block storage (private mode, strict settings);
 // the toggle still works for the current page in that case.
 const THEME_KEY = "eduflow-theme";
@@ -514,16 +514,7 @@ function applyTheme(theme) {
 function initTheme() {
     applyTheme(readSavedTheme());
 
-    const btn = $("#theme-toggle");
-    if (btn) {
-        btn.addEventListener("click", () => {
-            const cur  = document.documentElement.getAttribute("data-theme") || "dark";
-            const next = cur === "dark" ? "light" : "dark";
-            applyTheme(next);
-            try { localStorage.setItem(THEME_KEY, next); } catch (e) { /* storage blocked */ }
-        });
-    }
-
+    // No toggle on this page: the theme is chosen in Settings > Appearance.
     // If the theme is changed in another tab/page, follow it live
     window.addEventListener("storage", (e) => {
         if (e.key === THEME_KEY && (e.newValue === "light" || e.newValue === "dark")) {
