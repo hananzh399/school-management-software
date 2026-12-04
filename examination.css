@@ -421,3 +421,20 @@
 .ex-stu.on{border-color:var(--accent-teaching-light,#17716A);background:var(--accent-teaching-glow,rgba(23,113,106,.15))}
 [dir="rtl"] .ex-stu{text-align:right;align-items:flex-end}
 @media (max-width:560px){.ex-stulist{grid-template-columns:1fr 1fr;max-height:300px}}
+
+/* ── Date sheet: saved sheets + generator table ── */
+.ds-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.ds-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: var(--bg-card); color: var(--text-primary); cursor: pointer; font-family: 'Inter', sans-serif; transition: transform .15s, border-color .15s, box-shadow .15s; }
+.ds-card:hover { transform: translateY(-2px); border-color: var(--border-hover); box-shadow: 0 10px 26px rgba(0, 0, 0, .12); }
+.ds-card:focus-visible { outline: 2px solid var(--accent-teaching-light); outline-offset: 2px; }
+.ds-card-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(139, 92, 246, .14); color: #8b5cf6; font-size: 16px; margin-bottom: 8px; }
+.ds-card-t { font: 700 17px 'Space Grotesk', sans-serif; }
+.ds-card-s { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.ds-card-m { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+.ds-edit input { width: 100%; min-width: 118px; height: 36px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--border-subtle); background: var(--bg-secondary); color: var(--text-primary); font: 500 13px 'Inter', sans-serif; outline: none; box-sizing: border-box; }
+.ds-edit input:focus { border-color: #17716A; box-shadow: 0 0 0 3px rgba(23, 113, 106, .15); }
+.ds-edit { min-width: 700px; }
+.ds-edit td { padding: 6px 8px; vertical-align: middle; }
+.ds-edit .ds-day { color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.ds-foot { display: flex; gap: 8px; justify-content: space-between; margin-top: 12px; }
+.ex-table .c, .ex-table th.c { text-align: center; width: 44px; }

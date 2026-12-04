@@ -1873,58 +1873,146 @@
 
     /* ============================================================
        DATE SHEET
+       A "date sheet" = every paper of one class in one exam/term. The backend still stores one line per paper
+       (class, term, subject, date, start, end), so a saved sheet is simply those lines grouped by class + term.
+       Screens:  list (saved sheets)  ->  new / edit (pick a class, fill a table, Save)  ->  view (Edit, Copy, Share, Print)
+       Copy keeps the papers in db.prefs.dsClip; Paste inside the generator fills the table from it.
        ============================================================ */
-    function vDate() {
-        ensurePrefs();
-        const clash = d => db.datesheet.some(o => o.id !== d.id && o.cls === d.cls && o.date === d.date);
-        const sorted = () => db.datesheet.slice().sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-        ROOT().innerHTML = head("calendar-days", "Date <span>Sheet</span>", T("Exam timetable for each class."),
-            '<button class="ex-btn ghost" id="ds-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn ghost" id="ds-print"><i class="fas fa-print"></i> Print</button><button class="ex-btn" id="ds-add"><i class="fas fa-plus"></i> Add Paper</button>') + dataBanner() + subjectList() +
-            '<div class="ex-panel"><div class="ex-grid" style="max-width:560px;margin-bottom:14px">' + field(T("Class"), '<select id="ds-f">' + opts(classNames(), db.prefs.dsf || "", T("All classes")) + "</select>") + field(T("Exam / Term"), '<select id="ds-t">' + opts(TERMS, db.prefs.dst || "", "All terms") + "</select>") + '</div><div id="ds-body"></div></div>';
-        const cur = () => sorted().filter(d => (!$("#ds-f").value || d.cls === $("#ds-f").value) && (!$("#ds-t").value || d.term === $("#ds-t").value));
-        const draw = () => {
-            const list = cur();
-            $("#ds-body").innerHTML = list.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>Date</th><th>Day</th><th>Class</th><th>Subject</th><th>Time</th><th>Room</th><th>Term</th><th></th></tr></thead><tbody>' +
-                list.map(d => "<tr><td><b>" + fmt(d.date) + "</b></td><td>" + dow(d.date) + "</td><td>" + esc(d.cls) + "</td><td>" + esc(d.subject) + (clash(d) ? ' <span class="ex-chip warn">2 papers same day</span>' : "") + "</td><td>" + t12(d.start) + " – " + t12(d.end) + "</td><td>" + esc(d.room || "—") + "</td><td>" + esc(d.term) +
-                    '</td><td class="ex-rowact"><button class="ex-icon-btn" data-e="' + SSX.esc(d.id) + '" title="Edit"><i class="fas fa-pen"></i></button><button class="ex-icon-btn del" data-d="' + SSX.esc(d.id) + '" title="Delete"><i class="fas fa-trash"></i></button></td></tr>').join("") + "</tbody></table></div>"
-                : empty("calendar-plus", T("No papers scheduled"), T("Press Add Paper to build the date sheet."));
-            $$("[data-e]").forEach(b => b.addEventListener("click", () => dsForm(db.datesheet.find(x => x.id === b.dataset.e))));
-            $$("[data-d]").forEach(b => b.addEventListener("click", () => confirmBox(T("Remove this paper?"), T("It will be removed from the date sheet."), T("Remove"), () => { db.datesheet = db.datesheet.filter(x => x.id !== b.dataset.d); save(); pend("DELETE", "/datesheet/" + b.dataset.d); vDate(); })));
-        };
-        draw();
-        $("#ds-f").addEventListener("change", e => { db.prefs.dsf = e.target.value; save(); draw(); });
-        $("#ds-t").addEventListener("change", e => { db.prefs.dst = e.target.value; save(); draw(); });
-        $("#ds-add").addEventListener("click", () => dsForm());
-        const dsOut = share => {
-            const list = cur(); if (!list.length) return toast(share ? T("Nothing to share — the date sheet is empty.") : T("Nothing to print — the date sheet is empty."), 1);
-            const classes = Array.from(new Set(list.map(d => d.cls))).sort((a, b) => classNames().indexOf(a) - classNames().indexOf(b));
-            const term = $("#ds-t").value;
-            (share ? shareDoc : printDoc)(T("Date Sheet"), '<div class="doc">' + docHead(T("Date Sheet") + (term ? " — " + esc(term) : "")) + classes.map(c => '<h2 class="cls">' + esc(c) + '</h2><table><thead><tr><th>Date</th><th>Day</th><th>Subject</th><th>Time</th><th>Room</th></tr></thead><tbody>' +
-                list.filter(d => d.cls === c).map(d => "<tr><td>" + fmt(d.date) + "</td><td>" + dow(d.date) + "</td><td>" + esc(d.subject) + "</td><td>" + t12(d.start) + " – " + t12(d.end) + "</td><td>" + esc(d.room || "") + "</td></tr>").join("") + "</tbody></table>").join("") +
-                '<div style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>', "date-sheet" + (term ? "-" + term : ""));
-        };
-        $("#ds-print").addEventListener("click", () => dsOut(false));
-        $("#ds-share").addEventListener("click", () => dsOut(true));
+    let DS = { mode: "list" };
+    const dsKey = (c, t) => c + "\u0001" + t;
+    function dsSheets() {
+        const by = {}, ci = c => { const i = classNames().indexOf(c); return i < 0 ? 999 : i; };
+        db.datesheet.forEach(d => { const k = dsKey(d.cls, d.term); (by[k] = by[k] || { key: k, cls: d.cls, term: d.term, rows: [] }).rows.push(d); });
+        return Object.keys(by).map(k => { by[k].rows.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)); return by[k]; })
+            .sort((a, b) => ci(a.cls) - ci(b.cls) || natural(a.cls, b.cls) || TERMS.indexOf(a.term) - TERMS.indexOf(b.term));
     }
-    function dsForm(d) {
+    const dsFind = (cls, term) => dsSheets().find(s => s.cls === cls && s.term === term);
+    const addDays = (d, n) => { const x = new Date(d + "T00:00"); x.setDate(x.getDate() + n); return iso(x); };
+    const dsBlank = prev => ({ id: "", subject: "", date: prev && prev.date ? addDays(prev.date, 1) : iso(new Date()), start: (prev && prev.start) || "09:00", end: (prev && prev.end) || "11:00", room: "" });
+
+    function vDate() { DS = { mode: "list" }; dsRender(); }
+    function dsBackTo(fn) { const b = $(".ex-back"); if (b) b.addEventListener("click", e => { e.preventDefault(); fn(); }); }
+
+    function dsRender() {
         ensurePrefs();
-        d = d || { term: db.prefs.term, date: iso(new Date()), cls: db.prefs.cls || "", subject: "", start: "09:00", end: "11:00", room: "" };
-        openModal("<h3>" + (d.id ? T("Edit") : T("Add")) + " Paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3><div class='ex-grid'>" +
-            field(T("Term"), '<select id="f-term">' + opts(TERMS, d.term) + "</select>") + field(T("Class"), classCtl('id="f-cls"', d.cls)) +
-            field(T("Subject"), '<input id="f-subj" list="ex-subjects" value="' + esc(d.subject) + '" placeholder="e.g. English">') + field(T("Date"), '<input type="date" id="f-date" value="' + esc(d.date) + '">') +
-            field(T("Start"), '<input type="time" id="f-start" value="' + esc(d.start) + '">') + field(T("End"), '<input type="time" id="f-end" value="' + esc(d.end) + '">') +
-            field(T("Room / Hall"), '<input id="f-room" value="' + esc(d.room) + '" placeholder="e.g. Hall 1">') + "</div><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='f-ok'>Save</button></div>", s => {
-            $("#f-ok", s).addEventListener("click", () => {
-                const v = { term: $("#f-term", s).value, cls: $("#f-cls", s).value, subject: $("#f-subj", s).value.trim(), date: $("#f-date", s).value, start: $("#f-start", s).value, end: $("#f-end", s).value, room: $("#f-room", s).value.trim() };
-                if (!v.cls) return toast(T("Choose a class."), 1);
-                if (!v.subject) return toast(T("Enter the subject."), 1);
-                if (!v.date) return toast(T("Pick a date."), 1);
-                if (!v.start || !v.end || v.end <= v.start) return toast(T("End time must be after the start time."), 1);
-                let entry = d;
-                if (d.id) Object.assign(d, v); else { entry = Object.assign({ id: uid() }, v); db.datesheet.push(entry); }
-                save(); pend("PUT", "/datesheet/" + entry.id, entry); closeModal(); vDate(); toast(T("Date sheet updated."));
-            });
+        if (DS.mode === "edit") return dsEdit();
+        if (DS.mode === "view") return dsView();
+        dsList();
+    }
+
+    /* ── saved sheets, class by class ── */
+    function dsList() {
+        const sheets = dsSheets();
+        ROOT().innerHTML = head("calendar-days", "Date <span>Sheet</span>", T("Saved date sheets, class by class."),
+            '<button class="ex-btn" id="ds-gen"><i class="fas fa-plus"></i> ' + T("Generate") + '</button>') + dataBanner() +
+            (sheets.length ? '<div class="ds-cards">' + sheets.map((s, i) => {
+                const first = s.rows[0].date, last = s.rows[s.rows.length - 1].date;
+                return '<button type="button" class="ds-card" data-i="' + i + '"><span class="ds-card-ic"><i class="fas fa-calendar-days"></i></span><span class="ds-card-t">' + esc(s.cls) + '</span><span class="ds-card-s">' + esc(T(s.term)) +
+                    '</span><span class="ds-card-m">' + s.rows.length + ' ' + T("papers") + ' · ' + fmt(first) + (last !== first ? ' – ' + fmt(last) : "") + '</span></button>';
+            }).join("") + '</div>'
+                : '<div class="ex-panel">' + empty("calendar-plus", T("No date sheets yet"), T("Press Generate, choose a class and build its date sheet.")) + '</div>');
+        $("#ds-gen").addEventListener("click", () => { DS = { mode: "edit", orig: null, cls: "", term: db.prefs.term || TERMS[2], rows: [] }; dsRender(); });
+        $$(".ds-card").forEach(b => b.addEventListener("click", () => { const s = sheets[+b.dataset.i]; DS = { mode: "view", cls: s.cls, term: s.term }; dsRender(); }));
+    }
+
+    /* ── generate / edit ── */
+    function dsEdit() {
+        const names = classNames(), isNew = !DS.orig;
+        ROOT().innerHTML = head("calendar-days", isNew ? "New <span>Date Sheet</span>" : "Edit <span>Date Sheet</span>", T("Choose the class, then fill in the papers."),
+            '<button class="ex-btn ghost" id="ds-cancel">' + T("Cancel") + '</button><button class="ex-btn" id="ds-save"><i class="fas fa-floppy-disk"></i> ' + T("Save") + '</button>', "#datesheet") + dataBanner() + subjectList() +
+            '<div class="ex-panel"><div class="ex-grid" style="max-width:560px">' +
+            field(T("Class"), names.length ? '<select id="ds-cls">' + opts(names, DS.cls, "Select class") + '</select>' : '<input id="ds-cls" value="' + esc(DS.cls) + '" placeholder="Class name">') +
+            field(T("Exam / Term"), '<select id="ds-term">' + opts(TERMS, DS.term) + '</select>') + '</div></div><div id="ds-table"></div>';
+        const back = () => { DS = DS.orig ? { mode: "view", cls: DS.orig.cls, term: DS.orig.term } : { mode: "list" }; dsRender(); };
+        dsBackTo(back); $("#ds-cancel").addEventListener("click", back);
+        $("#ds-cls").addEventListener("change", e => { DS.cls = e.target.value.trim(); if (DS.cls && !DS.rows.length) DS.rows.push(dsBlank()); dsTable(); });
+        $("#ds-term").addEventListener("change", e => { DS.term = e.target.value; });
+        $("#ds-save").addEventListener("click", dsSave);
+        dsTable();
+    }
+    function dsRowHtml(r, i) {
+        return '<tr data-r="' + i + '"><td class="c">' + (i + 1) + '</td><td><input type="date" data-f="date" value="' + esc(r.date) + '"></td><td class="ds-day">' + esc(dow(r.date)) + '</td>' +
+            '<td><input data-f="subject" list="ex-subjects" value="' + esc(r.subject) + '" placeholder="' + T("Subject") + '"></td>' +
+            '<td><input type="time" data-f="start" value="' + esc(r.start) + '"></td><td><input type="time" data-f="end" value="' + esc(r.end) + '"></td>' +
+            '<td class="ex-rowact"><button type="button" class="ex-icon-btn del" data-del="' + i + '" title="' + T("Remove") + '"><i class="fas fa-trash"></i></button></td></tr>';
+    }
+    function dsTable() {
+        const box = $("#ds-table");
+        if (!DS.cls) { box.innerHTML = '<div class="ex-panel">' + empty("hand-pointer", T("Select a class"), T("The date sheet table appears once you choose a class.")) + '</div>'; return; }
+        box.innerHTML = '<div class="ex-panel"><h3><i class="fas fa-table-list"></i> ' + esc(DS.cls) + ' <span class="ex-spacer"><button type="button" class="ex-btn ghost sm" id="ds-paste"' + (db.prefs.dsClip ? "" : " disabled") + '><i class="fas fa-paste"></i> ' + T("Paste copied sheet") + '</button></span></h3>' +
+            '<div class="ex-tablewrap"><table class="ex-table ds-edit"><thead><tr><th class="c">#</th><th>' + T("Date") + '</th><th>' + T("Day") + '</th><th>' + T("Subject") + '</th><th>' + T("Start") + '</th><th>' + T("End") + '</th><th></th></tr></thead><tbody>' +
+            DS.rows.map(dsRowHtml).join("") + '</tbody></table></div>' +
+            '<div class="ds-foot"><button type="button" class="ex-btn ghost sm" id="ds-addrow"><i class="fas fa-plus"></i> ' + T("Add row") + '</button></div></div>';
+        const body = $("tbody", box);
+        body.addEventListener("input", e => {
+            const tr = e.target.closest("tr"), f = e.target.dataset.f; if (!tr || !f) return;
+            DS.rows[+tr.dataset.r][f] = e.target.value;
+            if (f === "date") $(".ds-day", tr).textContent = dow(e.target.value);
         });
+        body.addEventListener("click", e => { const b = e.target.closest("[data-del]"); if (!b) return; DS.rows.splice(+b.dataset.del, 1); dsTable(); });
+        $("#ds-addrow").addEventListener("click", () => { DS.rows.push(dsBlank(DS.rows[DS.rows.length - 1])); dsTable(); const l = $$("tbody tr", box).pop(); if (l) { const s = $("[data-f=subject]", l); if (s) s.focus(); } });
+        $("#ds-paste").addEventListener("click", () => {
+            const c = db.prefs.dsClip; if (!c || !c.rows || !c.rows.length) return toast(T("Nothing copied yet."), 1);
+            const used = DS.rows.some(r => r.subject.trim());
+            const fresh = c.rows.map(r => ({ id: "", subject: r.subject, date: r.date, start: r.start, end: r.end, room: r.room || "" }));
+            DS.rows = used ? DS.rows.concat(fresh) : fresh; dsTable(); toast(T("Pasted from ") + c.cls + " — " + T("edit the dates and subjects, then Save."));
+        });
+    }
+    function dsSave() {
+        const cls = (DS.cls || "").trim(), term = DS.term, rows = DS.rows;
+        if (!cls) return toast(T("Choose a class."), 1);
+        if (!rows.length) return toast(T("Add at least one paper."), 1);
+        for (let i = 0; i < rows.length; i++) {
+            const r = rows[i], n = T("Row") + " " + (i + 1) + ": ";
+            if (!r.subject.trim()) return toast(n + T("enter the subject."), 1);
+            if (!r.date) return toast(n + T("pick a date."), 1);
+            if (!r.start || !r.end || r.end <= r.start) return toast(n + T("end time must be after the start time."), 1);
+        }
+        const exist = dsFind(cls, term), origKey = DS.orig ? dsKey(DS.orig.cls, DS.orig.term) : null;
+        const go = () => {
+            const keep = new Set(rows.filter(r => r.id).map(r => r.id)), old = [];
+            [DS.orig && dsFind(DS.orig.cls, DS.orig.term), exist].forEach(s => s && s.rows.forEach(r => old.push(r.id)));
+            old.filter(id => !keep.has(id)).forEach(id => { db.datesheet = db.datesheet.filter(x => x.id !== id); pend("DELETE", "/datesheet/" + id); });
+            rows.forEach(r => {
+                const v = { term, cls, subject: r.subject.trim(), date: r.date, start: r.start, end: r.end, room: r.room || "" };
+                let e = r.id && db.datesheet.find(x => x.id === r.id);
+                if (e) Object.assign(e, v); else { e = Object.assign({ id: uid() }, v); db.datesheet.push(e); }
+                pend("PUT", "/datesheet/" + e.id, e);
+            });
+            save(); DS = { mode: "view", cls, term }; dsRender(); toast(T("Date sheet saved."));
+        };
+        if (exist && exist.key !== origKey) confirmBox(T("Replace the saved date sheet?"), esc(cls) + " — " + esc(T(term)) + " " + T("already has a date sheet. Saving will replace it."), T("Replace"), go);
+        else go();
+    }
+
+    /* ── one saved sheet: Edit · Copy · Share · Print ── */
+    function dsDoc(s) {
+        const rooms = s.rows.some(r => r.room);
+        return '<div class="doc">' + docHead(T("Date Sheet") + " — " + esc(T(s.term))) + '<h2 class="cls">' + esc(s.cls) + '</h2><table><thead><tr><th class="c">#</th><th>Date</th><th>Day</th><th>Subject</th><th>Time</th>' + (rooms ? "<th>Room</th>" : "") + '</tr></thead><tbody>' +
+            s.rows.map((d, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + fmt(d.date) + '</td><td>' + dow(d.date) + '</td><td>' + esc(d.subject) + '</td><td>' + t12(d.start) + ' – ' + t12(d.end) + '</td>' + (rooms ? '<td>' + esc(d.room || "") + '</td>' : "") + '</tr>').join("") +
+            '</tbody></table><div style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>';
+    }
+    function dsView() {
+        const s = dsFind(DS.cls, DS.term);
+        if (!s) { DS = { mode: "list" }; return dsList(); }
+        ROOT().innerHTML = head("calendar-days", esc(s.cls) + " <span>" + esc(T(s.term)) + "</span>", s.rows.length + " " + T("papers"),
+            '<button class="ex-btn ghost" id="dv-edit"><i class="fas fa-pen"></i> ' + T("Edit") + '</button><button class="ex-btn ghost" id="dv-copy"><i class="fas fa-copy"></i> ' + T("Copy") + '</button>' +
+            '<button class="ex-btn ghost" id="dv-share"><i class="fas fa-share-nodes"></i> ' + T("Share picture") + '</button><button class="ex-btn" id="dv-print"><i class="fas fa-print"></i> ' + T("Print") + '</button>', "#datesheet") + dataBanner() +
+            '<div class="ex-panel"><div class="ex-tablewrap"><table class="ex-table"><thead><tr><th class="c">#</th><th>' + T("Date") + '</th><th>' + T("Day") + '</th><th>' + T("Subject") + '</th><th>' + T("Time") + '</th></tr></thead><tbody>' +
+            s.rows.map((d, i) => '<tr><td class="c">' + (i + 1) + '</td><td><b>' + fmt(d.date) + '</b></td><td>' + dow(d.date) + '</td><td>' + esc(d.subject) + '</td><td>' + t12(d.start) + ' – ' + t12(d.end) + '</td></tr>').join("") +
+            '</tbody></table></div><div class="ds-foot"><button type="button" class="ex-btn danger sm" id="dv-del"><i class="fas fa-trash"></i> ' + T("Delete date sheet") + '</button></div></div>';
+        dsBackTo(vDate);
+        const base = "date-sheet-" + s.cls + "-" + s.term;
+        $("#dv-edit").addEventListener("click", () => { DS = { mode: "edit", orig: { cls: s.cls, term: s.term }, cls: s.cls, term: s.term, rows: s.rows.map(r => ({ id: r.id, subject: r.subject, date: r.date, start: r.start, end: r.end, room: r.room || "" })) }; dsRender(); });
+        $("#dv-copy").addEventListener("click", () => {
+            db.prefs.dsClip = { cls: s.cls, term: s.term, rows: s.rows.map(r => ({ subject: r.subject, date: r.date, start: r.start, end: r.end, room: r.room || "" })) };
+            save(); toast(T("Copied. Press Generate, choose a class and use Paste copied sheet."));
+        });
+        $("#dv-share").addEventListener("click", () => shareDoc(T("Date Sheet"), dsDoc(s), base));
+        $("#dv-print").addEventListener("click", () => printDoc(T("Date Sheet"), dsDoc(s), base));
+        $("#dv-del").addEventListener("click", () => confirmBox(T("Delete this date sheet?"), esc(s.cls) + " — " + esc(T(s.term)) + " " + T("will be removed."), T("Delete"), () => {
+            const ids = s.rows.map(r => r.id); db.datesheet = db.datesheet.filter(x => ids.indexOf(x.id) < 0); ids.forEach(id => pend("DELETE", "/datesheet/" + id)); save(); vDate(); toast(T("Date sheet deleted."));
+        }));
     }
 
     /* ============================================================
