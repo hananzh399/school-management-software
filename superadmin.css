@@ -794,3 +794,75 @@ table.sa-table { width: 100%; border-collapse: collapse; }
   .sa-date-added::before { content: "Added "; color: var(--ink-faint); font-size: 0.8rem; }
 }
 [id$="DualBody"] > .sa-field-group { margin-top: 12px; }
+
+/* ── Schools table: fits the screen, one row per school, organized cells ── */
+.sa-main { max-width: 1320px; }
+.sa-stats { grid-template-columns: repeat(6, 1fr); gap: 14px; }
+.sa-stat .num { font-size: 1.45rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.sa-table-fit { table-layout: fixed; width: 100%; }
+.sa-table-fit col.c-school { width: 27%; }
+.sa-table-fit col.c-plan   { width: 16%; }
+.sa-table-fit col.c-usage  { width: 15%; }
+.sa-table-fit col.c-status { width: 9%; }
+.sa-table-fit col.c-pay    { width: 11%; }
+.sa-table-fit col.c-added  { width: 9%; }
+.sa-table-fit col.c-exp    { width: 13%; }
+.sa-table-fit thead th { padding: 12px 14px; font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sa-table-fit tbody td { padding: 14px; vertical-align: top; overflow: hidden; }
+.sa-table-fit tbody tr.is-blocked { background: #FDF6F6; }
+.sa-table-fit tbody tr.is-blocked:hover { background: #FBEAEA; }
+.sa-table-fit .sa-school-cell { align-items: flex-start; }
+.sa-table-fit .sa-school-text { min-width: 0; flex: 1; }
+.sa-table-fit .sa-school-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.92rem; }
+.sa-school-meta { font-size: 0.74rem; color: var(--ink-faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sa-school-meta i { font-size: 0.66rem; margin-right: 2px; }
+.sa-school-meta .sa-school-id { font-size: inherit; font-weight: 600; color: var(--ink-soft); }
+.sa-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.sa-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 0.66rem; font-weight: 700; white-space: nowrap; }
+.sa-tag i { font-size: 0.62rem; }
+.sa-tag.online  { background: var(--teal-100); color: var(--teal-700); }
+.sa-tag.hybrid  { background: #E8ECFB; color: #3B4FB0; }
+.sa-tag.offline { background: #FFF1DC; color: #B45F06; }
+.sa-tag.dual    { background: #DDF7E7; color: #128C4A; }
+.sa-cell-main { font-weight: 800; font-size: 0.95rem; color: var(--ink); margin-top: 6px; white-space: nowrap; }
+.sa-cell-main small { font-weight: 500; font-size: 0.7rem; color: var(--ink-faint); }
+.sa-cell-main.free { color: var(--green-600); }
+.sa-cell-sub { font-size: 0.71rem; color: var(--ink-faint); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sa-use-row { display: grid; grid-template-columns: 14px auto 1fr; align-items: center; gap: 6px; font-size: 0.82rem; }
+.sa-use-row + .sa-use-row { margin-top: 8px; }
+.sa-use-row > i { color: var(--teal-600); font-size: 0.72rem; }
+.sa-use-row .n { font-weight: 700; white-space: nowrap; }
+.sa-use-row .n em { font-style: normal; font-weight: 500; color: var(--ink-faint); }
+.sa-use-row .sa-usage-bar { margin: 0; min-width: 24px; }
+.sa-table-fit .sa-badge { white-space: nowrap; }
+.sa-table-fit .sa-badge i { font-size: 0.65rem; margin-right: 2px; }
+.sa-badge-free { background: #E4F6ED; color: var(--green-600); }
+.sa-table-fit .sa-pay-cell { gap: 6px; }
+.sa-cell-date { font-size: 0.84rem; font-weight: 600; white-space: nowrap; margin-bottom: 5px; }
+
+@media (max-width: 1100px) {
+  .sa-stats { grid-template-columns: repeat(3, 1fr); }
+  .sa-table-fit col.c-school { width: 25%; }
+  .sa-table-fit col.c-added  { width: 10%; }
+  .sa-table-fit tbody td { padding: 12px 10px; }
+  .sa-table-fit thead th { padding: 12px 10px; }
+}
+/* Tablets / phones: every school becomes a tidy card with labelled fields */
+@media (max-width: 900px) {
+  .sa-stats { grid-template-columns: repeat(2, 1fr); }
+  table.sa-table-fit, .sa-table-fit tbody, .sa-table-fit tr, .sa-table-fit td { display: block; width: 100%; }
+  .sa-table-fit colgroup, .sa-table-fit thead { display: none; }
+  .sa-table-fit tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+  .sa-table-fit tbody td { padding: 0; border: none; }
+  .sa-table-fit tbody td[data-label="School"] { grid-column: 1 / -1; }
+  .sa-table-fit tbody td:not([data-label="School"])::before {
+    content: attr(data-label); display: block; font-size: 0.66rem; font-weight: 700; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--ink-faint); margin-bottom: 5px;
+  }
+  .sa-date-added::before { content: none; }
+  .sa-table-fit .sa-pay-cell { flex-direction: row; align-items: center; flex-wrap: wrap; }
+}
+.sa-usage-bar { height: 5px; background: var(--paper-deep); border-radius: 999px; overflow: hidden; }
+.sa-usage-fill { height: 100%; background: var(--teal-500); border-radius: 999px; }
+.sa-usage-fill.warn { background: var(--amber-500); }
+.sa-usage-fill.danger { background: var(--red-600); }

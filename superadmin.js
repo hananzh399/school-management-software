@@ -1257,17 +1257,60 @@ function schoolLogoCell(school) {
   return `<div class="sa-school-logo placeholder">${initial}</div>`;
 }
 
+function schoolTypeBadge(s) {
+  const t = schoolTypeOf(s);
+  let html = "";
+  if (t !== "online") {
+    html += `<span class="sa-tag ${t}" title="${t === "hybrid" ? "Hybrid school + database" : "Offline app only"}"><i class="fas ${t === "hybrid" ? "fa-arrows-rotate" : "fa-plug-circle-xmark"}"></i> ${t === "hybrid" ? "Hybrid" : "Offline"}</span>`;
+  } else {
+    html += `<span class="sa-tag online"><i class="fas fa-globe"></i> Online</span>`;
+  }
+  if (s.whatsappDual && s.whatsappAutomation && t !== "offline") {
+    html += `<span class="sa-tag dual" title="Dual WhatsApp is enabled"><i class="fab fa-whatsapp"></i> Dual</span>`;
+  }
+  return html;
+}
+
+/** Plan name + yearly total (+ per-student rate / WhatsApp) for the table. */
+function planPriceCell(s) {
+  const plan = getPlan(s.planId);
+  const pb = schoolPriceBreakdown(s);
+  const lines = [];
+  if (pb.rate != null && pb.rate > 0) lines.push(`${fmtRate(pb.rate * (1 - pb.disc / 100))}/student${pb.disc ? " · " + pb.disc + "% off" : ""}`);
+  if (pb.app) lines.push("+ App " + fmtRs(pb.app));
+  if (pb.wa) lines.push("+ WhatsApp " + fmtRs(pb.wa));
+  return `
+    <span class="sa-badge ${planBadgeClass(s.planId)}">${SSX.esc(plan.label)}</span>
+    <div class="sa-cell-main ${pb.total ? "" : "free"}">${pb.total ? fmtRs(pb.total) : "Free"}<small>${pb.total ? " / year" : ""}</small></div>
+    ${lines.map(l => `<div class="sa-cell-sub">${l}</div>`).join("")}`;
+}
+
+/** Students and staff usage stacked in one cell. */
+function usageStackCell(s) {
+  const row = (icon, label, info) => {
+    const cls = info.state === "full" ? "danger" : info.state === "warn" ? "warn" : "";
+    return `
+      <div class="sa-use-row" title="${label}">
+        <i class="fas ${icon}"></i>
+        <span class="n">${SSX.esc(info.count)}<em>/${info.limit || "—"}</em></span>
+        <div class="sa-usage-bar"><div class="sa-usage-fill ${cls}" style="width:${info.limit ? info.pct : 0}%;"></div></div>
+      </div>`;
+  };
+  return row("fa-user-graduate", "Students", usageInfo(s.studentCount, s.studentLimit)) +
+         row("fa-chalkboard-user", "Staff", usageInfo(s.staffCount, s.staffLimit));
+}
+
 function renderSchoolsTable(filterText) {
   const wrap = document.getElementById("schoolsTableWrap");
   let schools = cachedSchools;
   if (filterText) {
-    const q = filterText.toLowerCase();
+    const q = filterText.toLowerCase().trim();
     schools = schools.filter(s =>
       s.name.toLowerCase().includes(q) ||
       (s.schoolId || "").toLowerCase().includes(q) ||
       (s.city || "").toLowerCase().includes(q) ||
       (s.contact || "").toLowerCase().includes(q) ||
-      (q === "pending" && !isPaid(s)) || (q === "paid" && isPaid(s))
+      paymentState(s) === q || (q === "blocked" && s.status === "blocked")
     );
   }
   if (!schools.length) {
@@ -1275,52 +1318,48 @@ function renderSchoolsTable(filterText) {
     return;
   }
   wrap.innerHTML = `
-    <table class="sa-table">
+    <table class="sa-table sa-table-fit">
+      <colgroup>
+        <col class="c-school"><col class="c-plan"><col class="c-usage"><col class="c-status"><col class="c-pay"><col class="c-added"><col class="c-exp">
+      </colgroup>
       <thead>
         <tr>
-          <th>School</th><th>School ID</th><th>Plan</th><th>Students</th><th>Staff</th><th>Expires</th><th>Status</th><th>Payment</th><th>Date added</th>
+          <th>School</th><th>Plan &amp; price</th><th>Students / Staff</th><th>Status</th><th>Payment</th><th>Date added</th><th>Expires</th>
         </tr>
       </thead>
       <tbody>
         ${schools.map(s => {
-          const plan = getPlan(s.planId);
+          const exp = expiryInfo(s);
+          const blocked = s.status === "blocked";
           return `
-          <tr data-id="${SSX.esc(s.id)}">
-            <td>
+          <tr data-id="${SSX.esc(s.id)}" class="${blocked ? "is-blocked" : ""}">
+            <td data-label="School">
               <div class="sa-school-cell">
                 ${schoolLogoCell(s)}
                 <div class="sa-school-text">
-                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${schoolTypeOf(s) !== "online" ? ' <span class="sa-badge sa-badge-offline" title="' + (schoolTypeOf(s) === "hybrid" ? "Hybrid school + database" : "Offline app only") + '"><i class="fas ' + (schoolTypeOf(s) === "hybrid" ? "fa-arrows-rotate" : "fa-plug-circle-xmark") + '"></i> ' + (schoolTypeOf(s) === "hybrid" ? "Hybrid" : "Offline") + '</span>' : ""}${s.whatsappDual && s.whatsappAutomation && schoolTypeOf(s) !== "offline" ? ' <span class="sa-badge sa-badge-dual" title="Dual WhatsApp is enabled for this school"><i class="fab fa-whatsapp"></i> Dual</span>' : ""}</div>
-                  ${s.city ? `<div class="sa-school-city"><i class="fas fa-location-dot"></i> ${SSValidate.escapeHtml(s.city)}</div>` : ""}
-                  ${s.contact ? `<div class="sa-school-city"><i class="fas fa-phone"></i> ${SSValidate.escapeHtml(s.contact)}</div>` : ""}
+                  <div class="sa-school-name" title="${SSX.esc(s.name)}">${SSValidate.escapeHtml(s.name)}</div>
+                  <div class="sa-school-meta"><span class="sa-school-id">${SSValidate.escapeHtml(s.schoolId || "—")}</span>${s.city ? ` · ${SSValidate.escapeHtml(s.city)}` : ""}</div>
+                  ${s.contact ? `<div class="sa-school-meta"><i class="fas fa-phone"></i> ${SSValidate.escapeHtml(s.contact)}</div>` : ""}
+                  <div class="sa-tags">${schoolTypeBadge(s)}</div>
                 </div>
               </div>
             </td>
-            <td><span class="sa-school-id">${SSValidate.escapeHtml(s.schoolId || "—")}</span></td>
-            <td>
-              <span class="sa-badge ${planBadgeClass(s.planId)}">${plan.label}</span>
-              ${(() => { const pb = schoolPriceBreakdown(s);
-                const tip = (pb.rate != null ? fmtRate(pb.rate) + "/student" + (pb.disc ? " − " + pb.disc + "%" : "") + " = " : "Plan ") + fmtRs(pb.plan) + (pb.app ? " + App " + fmtRs(pb.app) : "") + (pb.wa ? " + WhatsApp " + fmtRs(pb.wa) : "");
-                return `<div class="sa-price-sub" title="${SSX.esc(tip)}">${fmtRs(pb.total)}</div>` +
-                  (pb.rate != null && pb.rate > 0 ? `<div class="sa-price-addons">${fmtRate(pb.rate * (1 - pb.disc / 100))}/student${pb.disc ? " · " + pb.disc + "% off" : ""}</div>` : "") +
-                  (pb.app || pb.wa ? `<div class="sa-price-addons">${pb.app ? "+ App " + fmtRs(pb.app) : ""}${pb.app && pb.wa ? " · " : ""}${pb.wa ? "+ WA " + fmtRs(pb.wa) : ""}</div>` : ""); })()}
+            <td data-label="Plan & price">${planPriceCell(s)}</td>
+            <td data-label="Students / Staff">${usageStackCell(s)}</td>
+            <td data-label="Status"><span class="sa-badge ${blocked ? "sa-badge-blocked" : "sa-badge-active"}"><i class="fas ${blocked ? "fa-ban" : "fa-circle-check"}"></i> ${blocked ? "Blocked" : "Active"}</span></td>
+            <td data-label="Payment">${paymentCell(s)}</td>
+            <td data-label="Date added"><div class="sa-cell-date">${fmtDate(s.registeredAt)}</div></td>
+            <td data-label="Expires">
+              <div class="sa-cell-date">${fmtDate(s.expiryDate)}</div>
+              <span class="sa-badge ${exp.cls}">${exp.label}</span>
             </td>
-            <td>${usageCell(usageInfo(s.studentCount, s.studentLimit))}</td>
-            <td>${usageCell(usageInfo(s.staffCount, s.staffLimit))}</td>
-            <td>
-              <div>${fmtDate(s.expiryDate)}</div>
-              <span class="sa-badge ${expiryInfo(s).cls}" style="margin-top:4px;">${expiryInfo(s).label}</span>
-            </td>
-            <td><span class="sa-badge ${s.status === "blocked" ? "sa-badge-blocked" : "sa-badge-active"}">${s.status === "blocked" ? "Blocked" : "Active"}</span></td>
-            <td>${paymentCell(s)}</td>
-            <td class="sa-date-added">${fmtDate(s.registeredAt)}</td>
           </tr>`;
         }).join("")}
       </tbody>
     </table>`;
   wrap.querySelectorAll("tbody tr").forEach(row => {
     row.addEventListener("click", e => {
-      if (e.target.closest(".sa-pay-cell")) return;   // payment buttons have their own actions
+      if (e.target.closest(".sa-pay-btn")) return;   // payment buttons have their own actions
       openManageSchool(row.getAttribute("data-id"));
     });
   });
@@ -1339,14 +1378,20 @@ function renderSchoolsTable(filterText) {
    table, then "Paid". The image is stored on the server (school_payments)
    and only fetched when you click View, so the table stays fast. */
 function isPaid(s) { return s.paymentStatus === "paid"; }
+/** A school whose yearly total is Rs 0 is free: nothing to pay, so no upload. */
+function isFreeSchool(s) { return schoolPriceValue(s) === 0; }
+function paymentState(s) { return isFreeSchool(s) ? "free" : isPaid(s) ? "paid" : "pending"; }
 
 function paymentCell(s) {
   const id = SSX.esc(s.id);
-  return isPaid(s)
+  const state = paymentState(s);
+  if (state === "free") {
+    return `<div class="sa-pay-cell"><span class="sa-badge sa-badge-free"><i class="fas fa-gift"></i> Free</span></div>`;
+  }
+  return state === "paid"
     ? `<div class="sa-pay-cell">
          <span class="sa-badge sa-badge-active"><i class="fas fa-circle-check"></i> Paid</span>
          <button type="button" class="sa-pay-btn" data-pay-view="${id}"><i class="fas fa-image"></i> View</button>
-         ${s.paymentUploadedAt ? `<small>${fmtDate(s.paymentUploadedAt)}</small>` : ""}
        </div>`
     : `<div class="sa-pay-cell">
          <span class="sa-badge sa-badge-pro"><i class="fas fa-hourglass-half"></i> Pending</span>
@@ -1425,6 +1470,8 @@ function renderStats() {
   const schools = cachedSchools;
   document.getElementById("statTotal").textContent = schools.length;
   document.getElementById("statActive").textContent = schools.filter(s => s.status !== "blocked").length;
+  document.getElementById("statStaff").textContent =
+    schools.reduce((sum, s) => sum + (Number(s.staffCount) || 0), 0).toLocaleString();
   document.getElementById("statStudents").textContent =
     schools.reduce((sum, s) => sum + (Number(s.studentCount) || 0), 0).toLocaleString();
   document.getElementById("statBlocked").textContent = schools.filter(s => s.status === "blocked").length;
