@@ -7657,10 +7657,27 @@ function getGeneratedVouchers() {
     return _generatedVouchersCache;
 }
 
+// BUGFIX — "Generate for class: 2-3 students in some classes are not
+// generated": PUT /vouchers REPLACES the whole list on the server, and bulk
+// generation called this once per student, firing ~25 PUTs at the same
+// moment. They could finish in any order, so when an earlier (shorter) list
+// was written last, the last few students' vouchers were wiped from the
+// server and vanished on the next poll. Saves now run ONE AT A TIME, and
+// each sends the latest full list, so the server always ends up with
+// everything (a burst of saves also collapses into one or two requests).
+let _generatedVouchersSaveChain = Promise.resolve();
+let _generatedVouchersSaveQueued = false;
 function saveGeneratedVouchers(list) {
     _generatedVouchersCache = list;
+    if (_generatedVouchersSaveQueued) return;   // a save that has not started yet will send this list
+    _generatedVouchersSaveQueued = true;
     _generatedVouchersSaveInFlight++;
-    _backendSave(API_BASE, ENDPOINTS.vouchers, 'PUT', { items: list })
+    _generatedVouchersSaveChain = _generatedVouchersSaveChain
+        .then(() => {
+            _generatedVouchersSaveQueued = false;
+            return _backendSave(API_BASE, ENDPOINTS.vouchers, 'PUT', { items: _generatedVouchersCache });
+        })
+        .catch(() => null)
         .finally(() => { _generatedVouchersSaveInFlight--; });
 }
 
