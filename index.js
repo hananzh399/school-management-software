@@ -69,6 +69,11 @@ window.__goAfterSplash = function (url) {
       setTimeout(() => showToast("This school works offline only. Please use the Soft School Android app.", "error"), 400);
     });
   }
+  if (params.get("expired")) {
+    window.addEventListener("DOMContentLoaded", () => {
+      setTimeout(() => showToast("Your school's plan has expired. Please contact support to renew.", "error"), 400);
+    });
+  }
   if (params.get("blocked")) {
     window.addEventListener("DOMContentLoaded", () => {
       setTimeout(() => showToast("Your school's access has been suspended. Please contact support.", "error"), 400);

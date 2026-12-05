@@ -138,7 +138,7 @@
       try {
         var A = window.SoftSchoolAdmin;
         if (A && typeof A.revalidateSession === 'function') {
-          A.revalidateSession(function () { finish('blocked'); window.location.href = 'index.html?blocked=1'; });
+          A.revalidateSession(function (reason) { finish('blocked'); window.location.href = reason === 'blocked' ? 'index.html?blocked=1' : 'index.html'; });
         } else finish('offline');
       } catch (e) { finish('offline'); }
     });

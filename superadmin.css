@@ -765,3 +765,32 @@ table.sa-table { width: 100%; border-collapse: collapse; }
 .sa-code-status { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; padding: 9px 12px; border-radius: 10px; margin-bottom: 8px; }
 .sa-code-status.active { background: var(--teal-100); color: var(--teal-700); }
 .sa-code-status.none { background: var(--paper-deep); color: var(--ink-soft); }
+
+/* ── Per-student pricing (type + rate + discount), payment column ── */
+.sa-pc-students { font-size: 0.95rem; color: var(--ink-soft); margin: 6px 0 4px; }
+.sa-pc-students b { font-family: 'Space Grotesk', sans-serif; font-size: 1.35rem; color: var(--teal-700); margin-right: 2px; }
+.sa-type-box .sa-seg { display: flex; width: 100%; }
+.sa-type-box .sa-seg button { flex: 1; padding: 10px 8px; }
+.sa-mini-label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--ink-soft); margin-bottom: 8px; }
+.sa-type-box .sa-hint { margin: 8px 0 12px; }
+.sa-rate-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.sa-rate-grid .sa-field-group { margin-bottom: 0; }
+.sa-calc s { color: var(--ink-faint); }
+.sa-calc b.sa-inline { font-size: inherit; color: var(--teal-700); }
+.sa-legacy-note { background: var(--amber-100); color: var(--amber-600); padding: 8px 12px; border-radius: 8px; margin-top: 10px !important; }
+.sa-addon-body > .sa-field-group { margin-bottom: 0; }
+.sa-pay-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; cursor: default; }
+.sa-pay-cell small { font-size: 0.72rem; color: var(--ink-faint); }
+.sa-pay-btn { border: 1.5px solid var(--border); background: var(--white); color: var(--teal-700); border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sa-pay-btn:hover { border-color: var(--teal-500); background: var(--teal-100); }
+.sa-pay-btn.up { border-color: var(--amber-500); color: var(--amber-600); }
+.sa-pay-btn.up:hover { background: var(--amber-100); }
+.sa-pay-img { display: block; max-width: 100%; max-height: 65vh; margin: 0 auto 10px; border-radius: 10px; border: 1px solid var(--border); }
+.sa-date-added { white-space: nowrap; }
+@media (max-width: 760px) {
+  .sa-rate-grid { grid-template-columns: 1fr 1fr; }
+  .sa-type-box .sa-seg button { font-size: 0.78rem; padding: 9px 4px; }
+  .sa-pay-cell { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .sa-date-added::before { content: "Added "; color: var(--ink-faint); font-size: 0.8rem; }
+}
+[id$="DualBody"] > .sa-field-group { margin-top: 12px; }

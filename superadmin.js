@@ -299,10 +299,10 @@ function normalizePlanFromServer(p) {
   };
 }
 function planToServerShape(plan) {
+  // No price: plans are only a student / staff pack + features. Schools are priced per student.
   return {
     id: plan.id,
     label: plan.label,
-    price: plan.price,
     studentLimit: plan.studentLimit,
     staffLimit: plan.staffLimit,
     locks: (plan.defaultLocks || []).join(",")
@@ -318,9 +318,9 @@ function allPlans() {
   return map;
 }
 function planList() {
-  // Always lowest price first, in every list/dropdown of the super admin page.
+  // Smallest plan (fewest students) first, in every list/dropdown of the super admin page.
   return cachedPlans.slice().sort((a, b) =>
-    (Number(a.price) || 0) - (Number(b.price) || 0) || String(a.label).localeCompare(String(b.label)));
+    (Number(a.studentLimit) || 0) - (Number(b.studentLimit) || 0) || String(a.label).localeCompare(String(b.label)));
 }
 function hasPlans() {
   return cachedPlans.length > 0;
@@ -427,20 +427,24 @@ function renderPlanCards() {
   wrap.innerHTML = plans.map(plan => `
     <button type="button" class="sa-plan-card ${plan.id === currentPlanId ? "selected" : ""}" data-plan="${SSX.esc(plan.id)}">
       <span class="sa-pc-check"><i class="fas fa-check"></i></span>
-      <span class="sa-pc-badge" hidden><i class="fas fa-tag"></i> Discount</span>
       <span class="sa-pc-name">${SSX.esc(plan.label)}</span>
-      <span class="sa-pc-price"><b>${fmtRs(plan.price)}</b></span>
-      <span class="sa-pc-per">per year</span>
-      <span class="sa-pc-meta"><i class="fas fa-user-graduate"></i> ${SSX.esc(plan.studentLimit)} students</span>
+      <span class="sa-pc-students"><b>${SSX.esc(Number(plan.studentLimit || 0).toLocaleString())}</b> students</span>
       <span class="sa-pc-meta"><i class="fas fa-chalkboard-user"></i> ${SSX.esc(plan.staffLimit || 0)} staff</span>
     </button>`).join("");
   wrap.querySelectorAll(".sa-plan-card").forEach(card => {
     card.addEventListener("click", () => {
       currentPlanId = card.getAttribute("data-plan");
       wrap.querySelectorAll(".sa-plan-card").forEach(c => c.classList.toggle("selected", c === card));
+      syncNewStudentPlaceholder();
       refreshPricing("new");
     });
   });
+}
+
+/** The Add School student box shows the chosen plan's limit until a custom number is typed. */
+function syncNewStudentPlaceholder() {
+  const el = document.getElementById("newSchoolStudentLimit");
+  if (el) el.placeholder = currentPlanId ? `Plan default: ${getPlan(currentPlanId).studentLimit || 0}` : "Uses plan default";
 }
 
 /* Extra locks in Add School: a button opens a centered window with checkboxes.
@@ -507,7 +511,6 @@ function planFeatureNames(plan) {
 function planToText(plan) {
   const { included, excluded } = planFeatureNames(plan);
   let t = `*${plan.label}*\n`;
-  t += `Rs ${Number(plan.price).toLocaleString()} / year (annual plan)\n`;
   t += `Validity: 1 year from the date of registration\n`;
   t += `Up to ${plan.studentLimit} students\n`;
   t += `Up to ${plan.staffLimit || 0} staff members\n`;
@@ -520,7 +523,7 @@ function planToText(plan) {
 function allPlansToText() {
   const plans = planList();
   if (!plans.length) return "";
-  const header = "*Soft School — Plans & Pricing*\n\n";
+  const header = "*Soft School — Plans*\n\n";
   const footer = `\n_Shared on ${new Date().toLocaleDateString()}_`;
   return header + plans.map(planToText).join("\n") + footer;
 }
@@ -577,7 +580,7 @@ function printPlans(only) {
           <div class="pr-brand-tag">${SSX.esc(SOFT_SCHOOL_BRAND.tagline)}</div>
         </div>
       </div>
-      <h1>Plans &amp; Pricing — Annual</h1>
+      <h1>Plans — Annual</h1>
       <p>${new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}</p>
     </div>
     <div class="pr-grid">
@@ -586,9 +589,9 @@ function printPlans(only) {
         return `
         <div class="pr-card">
           <h3>${p.label}</h3>
-          <div class="pr-price">Rs ${Number(p.price).toLocaleString()}<span> / year</span></div>
+          <div class="pr-price">${SSX.esc(p.studentLimit)}<span> students</span></div>
           <div class="pr-validity">Valid for 1 year from registration date</div>
-          <div style="font-size:0.82rem;color:#44615D;">Up to ${SSX.esc(p.studentLimit)} students</div>
+          <div style="font-size:0.82rem;color:#44615D;">Up to ${SSX.esc(p.staffLimit || 0)} staff</div>
           <ul>
             ${included.map(l => `<li>&#10003; ${l}</li>`).join("")}
             ${excluded.map(l => `<li style="color:#8AA29E;">&#10007; ${l}</li>`).join("")}
@@ -625,22 +628,25 @@ document.getElementById("btnPrintAllPlans").addEventListener("click", () => prin
    generation logic.
    ═════════════════════════════════════════════════════════ */
 
-/* ── PRICING & ADD-ONS (shared by Add School wizard + Manage School) ──
-   Everything the super admin enters here is turned into a live price:
-     • Plan discount (permanent and/or first-year, % or Rs) cuts the plan price straight away.
-     • Offline / Hybrid app: a simple switch, Offline-or-Hybrid buttons, a Rs-per-student rate.
-       App price = rate x the school's student pack (custom limit, else the plan's limit).
-     • WhatsApp automation: switch + per-student rate, and a second switch for Dual automation
-       with its own per-student rate.
-     • Subtotal = discounted plan + app + WhatsApp (+ dual).
+/* ── PRICING (shared by Add School wizard + Manage School) ──
+   Plans carry NO price any more: a plan is just a student / staff pack + features.
+   The super admin prices each school by hand:
+     • School type: Online, Hybrid or Offline. Only ONE is chosen, so only one price is counted.
+     • Rate per student (Rs) for that type, with an optional discount % next to it.
+         e.g. Rs 10 per student, 40% off  ->  Rs 6 per student  x  students in the plan
+     • WhatsApp automation (Online / Hybrid only): a flat price typed by hand (not per student).
+       Dual automation (second number) has its own flat price, added only when switched on.
+     • Total = plan price + WhatsApp + Dual.
    `pfx` keeps ids unique per screen ("new" = Add School, "mg" = Manage School).
    PRICING[pfx] = { planId(): id, limit(): number|0, watch: [elements that change them] } */
 const PRICING = {};
 const fmtRs = n => "Rs " + Math.round(Number(n) || 0).toLocaleString();
-const rateChips = {
-  app: [300, 500, 800, 1000],
-  wa: [50, 100, 150, 200]
-};
+const fmtRate = n => "Rs " + (Math.round((Number(n) || 0) * 100) / 100).toLocaleString();
+const SCHOOL_TYPES = [
+  ["online", '<i class="fas fa-globe"></i> Online', "Everything runs on the website / app with internet. WhatsApp automation available."],
+  ["hybrid", '<i class="fas fa-arrows-rotate"></i> Hybrid', "Offline desktop/phone app + online features. Database support and WhatsApp automation available."],
+  ["offline", '<i class="fas fa-plug-circle-xmark"></i> Offline', "Works fully without internet, app only. The website and WhatsApp automation are not available."]
+];
 
 function segHtml(id, opts, val) {
   return `
@@ -654,76 +660,46 @@ function togglePill(id, checked) {
   return `<label class="sa-tgl"><input type="checkbox" id="${id}" ${checked ? "checked" : ""}><span class="track"></span></label>`;
 }
 
-function chipsHtml(target, values) {
-  return `<div class="sa-rate-chips">${values.map(v => `<button type="button" class="sa-rate-chip" data-fill="${target}" data-v="${v}">${v}</button>`).join("")}</div>`;
-}
-
 const numVal = v => (Number(v) > 0 ? SSX.esc(Number(v)) : "");
 
-/** One discount row (Permanent or First-year): a check-pill that reveals type + value. */
-function discountRow(pfx, key, title, hint, type, value) {
-  const t = type === "amount" ? "amount" : "percent";
-  const on = Number(value) > 0;
-  return `
-    <div class="sa-disc-row ${on ? "on" : ""}" id="${pfx}${key}Row">
-      <label class="sa-pill-check">
-        <input type="checkbox" id="${pfx}${key}On" ${on ? "checked" : ""}>
-        <span><i class="fas fa-check"></i> ${title}</span>
-      </label>
-      <p class="sa-hint">${hint}</p>
-      <div class="sa-disc-fields" ${on ? "" : "hidden"}>
-        ${segHtml(pfx + key + "DiscType", [["percent", "%"], ["amount", "Rs"]], t)}
-        <input type="number" id="${pfx}${key}DiscValue" min="0" step="any" placeholder="${t === "percent" ? "e.g. 10" : "e.g. 5000"}" value="${numVal(value)}">
-      </div>
-    </div>`;
+/** Older rows have no schoolType: offlineApp + databaseSupported was the old way of saying "hybrid". */
+function schoolTypeOf(s) {
+  s = s || {};
+  if (s.schoolType === "online" || s.schoolType === "hybrid" || s.schoolType === "offline") return s.schoolType;
+  if (!s.offlineApp) return "online";
+  return s.databaseSupported ? "hybrid" : "offline";
 }
 
-function discountPanelHtml(pfx, s) {
+/** School type (one of three) + rate per student + discount %. */
+function typePanelHtml(pfx, s) {
   s = s || {};
-  const has = Number(s.firstYearDiscountValue) > 0 || Number(s.permanentDiscountValue) > 0;
+  const type = schoolTypeOf(s);
+  const legacy = s.id && s.planRate == null;   // saved before per-student pricing existed
   return `
-    <div class="sa-disc-wrap">
-      <button type="button" class="sa-add-disc ${has ? "active" : ""}" id="${pfx}DiscBtn">
-        <i class="fas ${has ? "fa-xmark" : "fa-tag"}"></i> <span>${has ? "Remove discount" : "Add discount"}</span>
-      </button>
-      <div class="sa-disc-panel" id="${pfx}DiscPanel" ${has ? "" : "hidden"}>
-        ${discountRow(pfx, "Pm", "Every year", "Cut from the plan price every year.", s.permanentDiscountType, s.permanentDiscountValue)}
-        ${discountRow(pfx, "Fy", "First year only", "Extra cut in the first year, then the normal price.", s.firstYearDiscountType, s.firstYearDiscountValue)}
-      </div>
-      <div class="sa-disc-result" id="${pfx}DiscResult"></div>
-    </div>`;
-}
-
-function appPanelHtml(pfx, s) {
-  s = s || {};
-  const type = s.schoolType || (s.offlineApp ? "offline" : "online");
-  const on = type !== "online";
-  const kind = type === "hybrid" ? "hybrid" : "offline";
-  return `
-    <div class="sa-addon ${on ? "on" : ""}" id="${pfx}AppCard">
-      <div class="sa-addon-head">
-        <span class="ico"><i class="fas fa-desktop"></i></span>
-        <div class="txt"><b>Offline / Hybrid app</b><small>Desktop app for schools that work without (or alongside) internet</small></div>
-        ${togglePill(pfx + "AppOn", on)}
-      </div>
-      <div class="sa-addon-body" id="${pfx}AppBody" ${on ? "" : "hidden"}>
-        ${segHtml(pfx + "AppKind", [["offline", '<i class="fas fa-plug-circle-xmark"></i> Offline'], ["hybrid", '<i class="fas fa-arrows-rotate"></i> Hybrid']], kind)}
-        <p class="sa-hint" id="${pfx}AppKindNote"></p>
-        <div class="sa-rate-row">
-          <div class="sa-field-group">
-            <label>Rate per student (Rs)</label>
-            <input type="number" id="${pfx}AppRate" min="0" placeholder="e.g. 300" value="${numVal(s._offlineRate)}">
-          </div>
-          ${chipsHtml(pfx + "AppRate", rateChips.app)}
+    <div class="sa-type-box">
+      <label class="sa-mini-label">School type <span class="sa-opt">(only one is charged)</span></label>
+      ${segHtml(pfx + "Type", SCHOOL_TYPES.map(t => [t[0], t[1]]), type)}
+      <p class="sa-hint" id="${pfx}TypeNote"></p>
+      <div class="sa-rate-grid">
+        <div class="sa-field-group">
+          <label>Price per student (Rs)</label>
+          <input type="number" id="${pfx}Rate" min="0" step="any" placeholder="e.g. 10" value="${numVal(s.planRate)}">
         </div>
-        <div class="sa-calc" id="${pfx}AppCalc"></div>
+        <div class="sa-field-group">
+          <label>Discount (%)</label>
+          <input type="number" id="${pfx}Disc" min="0" max="100" step="any" placeholder="e.g. 40" value="${numVal(s.planDiscountPct)}">
+        </div>
       </div>
+      ${legacy ? `<p class="sa-hint sa-legacy-note"><i class="fas fa-circle-info"></i> This school is still on the old pricing (${fmtRs(schoolPriceBreakdown(s).plan)} for the plan). Leave the price empty to keep it, or type a price per student to switch.</p>` : ""}
+      <div class="sa-calc" id="${pfx}PlanCalc"></div>
     </div>`;
 }
 
 function waPanelHtml(pfx, s) {
   s = s || {};
   const wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
+  const dualPrice = Number(s.whatsappDualPrice) || 0;
+  const waOnly = Math.max(0, (Number(s.whatsappPrice) || 0) - dualPrice);
   return `
     <div class="sa-addon wa ${wa ? "on" : ""}" id="${pfx}WaCard">
       <div class="sa-addon-head">
@@ -732,12 +708,9 @@ function waPanelHtml(pfx, s) {
         ${togglePill(pfx + "Whatsapp", wa)}
       </div>
       <div class="sa-addon-body" id="${pfx}WaBody" ${wa ? "" : "hidden"}>
-        <div class="sa-rate-row">
-          <div class="sa-field-group">
-            <label>Automation rate per student (Rs)</label>
-            <input type="number" id="${pfx}WaRate" min="0" placeholder="e.g. 100" value="${numVal(s._whatsappRate)}">
-          </div>
-          ${chipsHtml(pfx + "WaRate", rateChips.wa)}
+        <div class="sa-field-group">
+          <label>WhatsApp automation price (Rs / year)</label>
+          <input type="number" id="${pfx}WaPrice" min="0" step="1" placeholder="e.g. 5000" value="${numVal(waOnly)}">
         </div>
 
         <div class="sa-subtoggle">
@@ -745,12 +718,9 @@ function waPanelHtml(pfx, s) {
           ${togglePill(pfx + "Dual", dual)}
         </div>
         <div id="${pfx}DualBody" ${dual ? "" : "hidden"}>
-          <div class="sa-rate-row">
-            <div class="sa-field-group">
-              <label>Dual automation rate per student (Rs)</label>
-              <input type="number" id="${pfx}DualRate" min="0" placeholder="e.g. 50" value="${numVal(s._whatsappDualRate)}">
-            </div>
-            ${chipsHtml(pfx + "DualRate", rateChips.wa)}
+          <div class="sa-field-group">
+            <label>Dual automation price (Rs / year)</label>
+            <input type="number" id="${pfx}DualPrice" min="0" step="1" placeholder="e.g. 3000" value="${numVal(dualPrice)}">
           </div>
         </div>
         <div class="sa-calc" id="${pfx}WaCalc"></div>
@@ -764,25 +734,11 @@ function summaryHtml(pfx) {
 
 /** Everything in one block (used by Manage School). */
 function deploymentBoxHtml(pfx, s) {
-  s = s || {};
-  // Remember the per-student rates; older schools only have the total, so work the rate back out.
-  const plan = getPlan(s.planId);
-  const lim = Number(s.studentLimit) || Number(plan.studentLimit) || 0;
-  const back = (rate, total) => Number(rate) > 0 ? Number(rate) : (Number(total) > 0 && lim ? Math.round(Number(total) / lim) : 0);
-  s = Object.assign({}, s, {
-    _offlineRate: back(s.offlineRate, s.offlinePrice),
-    // stored rate wins; older rows only have the total, so work the first-number rate out of it
-    _whatsappRate: Number(s.whatsappRate) > 0 ? Number(s.whatsappRate)
-      : back(0, s.whatsappPrice) - (s.whatsappDual ? Number(s.whatsappDualRate) || 0 : 0),
-    _whatsappDualRate: Number(s.whatsappDualRate) || 0
-  });
-  if (s._whatsappRate < 0) s._whatsappRate = 0;
   return `
     <div class="sa-limits-box sa-deploy-box">
-      <h4><i class="fas fa-tags"></i> Plan discount, apps &amp; pricing</h4>
-      ${discountPanelHtml(pfx, s)}
+      <h4><i class="fas fa-tags"></i> School type, price &amp; WhatsApp</h4>
+      ${typePanelHtml(pfx, s)}
       <div class="sa-sep"></div>
-      ${appPanelHtml(pfx, s)}
       ${waPanelHtml(pfx, s)}
       ${summaryHtml(pfx)}
     </div>`;
@@ -793,108 +749,73 @@ function calcPricing(pfx) {
   const $ = id => document.getElementById(pfx + id);
   const ctx = PRICING[pfx] || {};
   const plan = getPlan(ctx.planId ? ctx.planId() : "");
-  const base = Number(plan.price) || 0;
   const students = (ctx.limit && ctx.limit()) || Number(plan.studentLimit) || 0;
   const num = id => { const v = Number($(id) ? $(id).value : 0); return Number.isFinite(v) && v > 0 ? v : 0; };
-  const cut = (type, value) => type === "amount" ? Math.min(value, base) : base * Math.min(value, 100) / 100;
 
-  const pmOn = $("PmOn") && $("PmOn").checked, fyOn = $("FyOn") && $("FyOn").checked;
-  const pmCut = pmOn ? cut($("PmDiscType").value, num("PmDiscValue")) : 0;
-  const fyCut = fyOn ? cut($("FyDiscType").value, num("FyDiscValue")) : 0;
-  const firstYearPlan = Math.max(0, base - pmCut - fyCut);
-  const renewPlan = Math.max(0, base - pmCut);
+  const type = $("Type") ? $("Type").value : "online";
+  const rateTyped = $("Rate") && $("Rate").value.trim() !== "";
+  const rate = num("Rate");
+  const disc = Math.min(100, num("Disc"));
+  const perStudent = rate * (1 - disc / 100);
+  // An older school with no per-student price typed keeps its old plan price (Manage School only).
+  const legacyPlan = !rateTyped && ctx.legacy ? ctx.legacy.plan + ctx.legacy.app : null;
+  const planFull = legacyPlan != null ? legacyPlan : Math.round(rate * students);
+  const planPrice = legacyPlan != null ? legacyPlan : Math.round(perStudent * students);
 
-  const appOn = $("AppOn").checked;
-  const kind = $("AppKind").value === "hybrid" ? "hybrid" : "offline";
-  const appRate = appOn ? num("AppRate") : 0;
-  const appPrice = Math.round(appRate * students);
-
-  const waAllowed = !(appOn && kind === "offline");     // an offline-only school can't have WhatsApp automation
+  const waAllowed = type !== "offline";                 // an offline-only school can't have WhatsApp automation
   const waOn = waAllowed && $("Whatsapp").checked;
   const dualOn = waOn && $("Dual").checked;
-  const waRate = waOn ? num("WaRate") : 0;
-  const dualRate = dualOn ? num("DualRate") : 0;
-  const waPrice = Math.round(waRate * students);
-  const dualPrice = Math.round(dualRate * students);
+  const waPrice = waOn ? Math.round(num("WaPrice")) : 0;
+  const dualPrice = dualOn ? Math.round(num("DualPrice")) : 0;
 
-  const addons = appPrice + waPrice + dualPrice;
   return {
-    plan, base, students, pmCut, fyCut, pmOn, fyOn, firstYearPlan, renewPlan,
-    appOn, kind, appRate, appPrice, waAllowed, waOn, dualOn, waRate, dualRate, waPrice, dualPrice,
-    addons, total: firstYearPlan + addons, renewTotal: renewPlan + addons,
-    hasDiscount: pmCut + fyCut > 0
+    plan, students, type, rateTyped, rate, disc, perStudent, planFull, planPrice, legacyPlan,
+    waAllowed, waOn, dualOn, waPrice, dualPrice,
+    total: planPrice + waPrice + dualPrice
   };
 }
 
-/** Repaints every live number (discount result, per-add-on calculation, subtotal, plan card price). */
+/** Repaints every live number (per-student calc, WhatsApp, total). */
 function refreshPricing(pfx) {
   const $ = id => document.getElementById(pfx + id);
-  if (!$("AppOn")) return;
+  if (!$("Type")) return;
   const c = calcPricing(pfx);
   const stu = c.students ? c.students.toLocaleString() + " students" : "no student limit yet";
+  const typeInfo = SCHOOL_TYPES.find(t => t[0] === c.type) || SCHOOL_TYPES[0];
 
-  // add-on cards
-  $("AppCard").classList.toggle("on", c.appOn);
-  $("AppBody").hidden = !c.appOn;
-  $("AppKindNote").innerHTML = c.kind === "hybrid"
-    ? '<i class="fas fa-database"></i> Hybrid = offline app + online features. Database support is always included.'
-    : '<i class="fas fa-plug-circle-xmark"></i> Offline = works fully without internet. WhatsApp automation is not available.';
-  $("AppCalc").innerHTML = c.appOn
-    ? `<span>${stu} × ${fmtRs(c.appRate)}</span><b>${fmtRs(c.appPrice)}</b>`
-    : "";
+  $("TypeNote").textContent = typeInfo[2];
+  $("PlanCalc").innerHTML = c.legacyPlan != null
+    ? `<span>Old pricing (kept until you type a price per student)</span><b>${fmtRs(c.legacyPlan)}</b>`
+    : !c.rate
+    ? `<span>Type a price per student to price this plan</span><b>—</b>`
+    : (c.disc > 0
+        ? `<span><s>${fmtRate(c.rate)}</s> − ${SSX.esc(Math.round(c.disc * 100) / 100)}% = <b class="sa-inline">${fmtRate(c.perStudent)}</b> / student × ${stu}</span><b>${fmtRs(c.planPrice)}</b>`
+        : `<span>${fmtRate(c.rate)} / student × ${stu}</span><b>${fmtRs(c.planPrice)}</b>`);
 
   const waCard = $("WaCard");
   waCard.classList.toggle("disabled", !c.waAllowed);
   waCard.classList.toggle("on", c.waOn);
   $("Whatsapp").disabled = !c.waAllowed;
-  $("WaSub").textContent = c.waAllowed ? "Automatic fee, attendance and notice messages" : "Not available with the Offline app — pick Hybrid or turn the app off";
+  $("WaSub").textContent = c.waAllowed ? "Automatic fee, attendance and notice messages" : "Not available for Offline schools — choose Online or Hybrid";
   $("WaBody").hidden = !c.waOn;
   $("DualBody").hidden = !c.dualOn;
   $("WaCalc").innerHTML = c.waOn
-    ? `<span>${stu} × ${fmtRs(c.waRate)}</span><b>${fmtRs(c.waPrice)}</b>` +
-      (c.dualOn ? `<span>Dual: ${stu} × ${fmtRs(c.dualRate)}</span><b>${fmtRs(c.dualPrice)}</b>` : "")
+    ? `<span>WhatsApp automation</span><b>${fmtRs(c.waPrice)}</b>` +
+      (c.dualOn ? `<span>Dual automation</span><b>${fmtRs(c.dualPrice)}</b>` : "")
     : "";
 
-  // discount rows + live "price cut" result
-  ["Pm", "Fy"].forEach(k => {
-    const on = $(k + "On").checked;
-    $(k + "Row").classList.toggle("on", on);
-    $(k + "Row").querySelector(".sa-disc-fields").hidden = !on;
-    const pct = $(k + "DiscType").value === "percent";
-    $(k + "DiscValue").placeholder = pct ? "e.g. 10" : "e.g. 5000";
-  });
-  const cutTotal = c.pmCut + c.fyCut;
-  $("DiscResult").innerHTML = c.hasDiscount
-    ? `<div class="sa-disc-line"><s>${fmtRs(c.base)}</s><i class="fas fa-arrow-right"></i><b>${fmtRs(c.firstYearPlan)}</b><em>− ${fmtRs(cutTotal)}</em></div>` +
-      (c.fyCut > 0 ? `<div class="sa-hint">From the 2nd year the plan is ${fmtRs(c.renewPlan)}.</div>` : "")
-    : "";
-
-  // plan cards (Add School wizard)
-  document.querySelectorAll(".sa-plan-card").forEach(card => {
-    const pr = card.querySelector(".sa-pc-price");
-    if (!pr) return;
-    const id = card.getAttribute("data-plan");
-    const p = getPlan(id), isSel = PRICING[pfx] && PRICING[pfx].planId() === id;
-    pr.innerHTML = isSel && c.hasDiscount
-      ? `<s>${fmtRs(p.price)}</s> <b>${fmtRs(c.firstYearPlan)}</b>`
-      : `<b>${fmtRs(p.price)}</b>`;
-    card.querySelector(".sa-pc-badge").hidden = !(isSel && c.hasDiscount);
-  });
-
-  // summary
+  // summary + total
   const row = (label, val, cls) => `<div class="sa-sum-row ${cls || ""}"><span>${label}</span><b>${val}</b></div>`;
-  let html = row(`Plan · ${SSX.esc(c.plan.label || "—")}`, fmtRs(c.base));
-  if (c.pmCut > 0) html += row("Discount (every year)", "− " + fmtRs(c.pmCut), "neg");
-  if (c.fyCut > 0) html += row("Discount (first year)", "− " + fmtRs(c.fyCut), "neg");
-  if (c.appOn) html += row(`${c.kind === "hybrid" ? "Hybrid" : "Offline"} app · ${stu}`, fmtRs(c.appPrice));
+  const typeLabel = c.type.charAt(0).toUpperCase() + c.type.slice(1);
+  let html = row(`Plan · ${SSX.esc(c.plan.label || "—")} · ${typeLabel} · ${stu}`, c.rate || c.legacyPlan != null ? fmtRs(c.planFull) : "—");
+  if (c.rate && c.disc > 0) html += row(`Discount ${SSX.esc(Math.round(c.disc * 100) / 100)}%`, "− " + fmtRs(c.planFull - c.planPrice), "neg");
   if (c.waOn) html += row("WhatsApp automation", fmtRs(c.waPrice));
   if (c.dualOn) html += row("Dual automation", fmtRs(c.dualPrice));
-  html += `<div class="sa-sum-total"><span>Subtotal${c.fyCut > 0 ? " (first year)" : ""}</span><b>${fmtRs(c.total)}</b></div>`;
-  if (c.fyCut > 0) html += `<p class="sa-hint">From the 2nd year: ${fmtRs(c.renewTotal)}</p>`;
+  html += `<div class="sa-sum-total"><span>Total amount (per year)</span><b>${fmtRs(c.total)}</b></div>`;
   $("Summary").innerHTML = html;
 
   const foot = document.getElementById("wizTotal");
-  if (foot && pfx === "new") foot.innerHTML = `Subtotal <b>${fmtRs(c.total)}</b>`;
+  if (foot && pfx === "new") foot.innerHTML = `Total <b>${fmtRs(c.total)}</b>`;
 }
 
 function wireDeploymentBox(pfx, ctx) {
@@ -902,7 +823,7 @@ function wireDeploymentBox(pfx, ctx) {
   const $ = id => document.getElementById(pfx + id);
   const refresh = () => refreshPricing(pfx);
 
-  // segmented buttons (% / Rs, Offline / Hybrid)
+  // segmented buttons (Online / Hybrid / Offline)
   document.querySelectorAll(`[data-seg^="${pfx}"]`).forEach(seg => {
     seg.addEventListener("click", e => {
       const b = e.target.closest("button[data-val]");
@@ -912,85 +833,67 @@ function wireDeploymentBox(pfx, ctx) {
       refresh();
     });
   });
-  // quick rate chips (300 / 500 / ...)
-  document.querySelectorAll(`[data-fill^="${pfx}"]`).forEach(chip => {
-    chip.addEventListener("click", () => {
-      document.getElementById(chip.getAttribute("data-fill")).value = chip.getAttribute("data-v");
-      refresh();
-    });
-  });
-  ["AppOn", "Whatsapp", "Dual", "PmOn", "FyOn", "AppRate", "WaRate", "DualRate", "PmDiscValue", "FyDiscValue"]
+  ["Whatsapp", "Dual", "Rate", "Disc", "WaPrice", "DualPrice"]
     .forEach(id => { $(id).addEventListener("input", refresh); $(id).addEventListener("change", refresh); });
-
-  // "Add discount" button
-  $("DiscBtn").addEventListener("click", () => {
-    const panel = $("DiscPanel"), btn = $("DiscBtn");
-    if (panel.hidden) {
-      panel.hidden = false;
-      $("PmOn").checked = true;
-      btn.classList.add("active");
-      btn.innerHTML = '<i class="fas fa-xmark"></i> <span>Remove discount</span>';
-      $("PmDiscValue").focus();
-    } else {
-      ["Pm", "Fy"].forEach(k => { $(k + "On").checked = false; $(k + "DiscValue").value = ""; });
-      panel.hidden = true;
-      btn.classList.remove("active");
-      btn.innerHTML = '<i class="fas fa-tag"></i> <span>Add discount</span>';
-    }
-    refresh();
-  });
 
   // things that change the pack size: the plan picker and the student limit
   if (ctx && ctx.watch) ctx.watch.forEach(el => { if (el) { el.addEventListener("input", refresh); el.addEventListener("change", refresh); } });
   refresh();
 }
 
-/** Reads the pricing controls back into API fields. Returns { error } on bad input. */
-function readDeploymentBox(pfx) {
+/** Reads the pricing controls back into API fields. Returns { error } on bad input.
+    keepLegacy = true (Manage School of an older school) leaves the old price untouched when no rate is typed. */
+function readDeploymentBox(pfx, keepLegacy) {
   const $ = id => document.getElementById(pfx + id);
   const c = calcPricing(pfx);
-  const check = (on, id, label) => {
-    if (!on) return null;
+  const bad = (id, label, max) => {
     const raw = ($(id).value || "").trim();
     if (raw === "") return null;
     const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0 || v > 10000000) return label + " must be a valid number.";
+    if (!Number.isFinite(v) || v < 0 || v > max) return label + " must be a valid number.";
     return null;
   };
-  for (const [on, id, label] of [[c.appOn, "AppRate", "App rate per student"], [c.waOn, "WaRate", "WhatsApp rate per student"], [c.dualOn, "DualRate", "Dual automation rate per student"]]) {
-    const err = check(on, id, label);
-    if (err) return { error: err };
+  const checks = [["Rate", "Price per student", 10000000], ["Disc", "Discount", 100]];
+  if (c.waOn) checks.push(["WaPrice", "WhatsApp automation price", 100000000]);
+  if (c.dualOn) checks.push(["DualPrice", "Dual automation price", 100000000]);
+  for (const [id, label, max] of checks) {
+    const err = bad(id, label, max);
+    if (err) return { error: id === "Disc" ? "Discount must be between 0 and 100%." : err };
   }
-  for (const [k, label] of [["Pm", "Discount"], ["Fy", "First-year discount"]]) {
-    if (!$(k + "On").checked) continue;
-    const v = Number($(k + "DiscValue").value || 0), type = $(k + "DiscType").value;
-    if (!Number.isFinite(v) || v < 0) return { error: label + " must be a valid positive number." };
-    if (type === "percent" && v > 100) return { error: label + " cannot be more than 100%." };
-    if (type === "amount" && v > 100000000) return { error: label + " amount is too large." };
-  }
-  const schoolType = c.appOn ? c.kind : "online";
-  const disc = k => $(k + "On").checked
-    ? { type: $(k + "DiscType").value === "amount" ? "amount" : "percent", value: Number($(k + "DiscValue").value) || 0 }
-    : { type: "percent", value: 0 };
-  const fy = disc("Fy"), pm = disc("Pm");
-  return {
-    schoolType,
-    offlineApp: schoolType !== "online",
-    databaseSupported: schoolType === "hybrid",     // always on for hybrid, off otherwise
+
+  const out = {
+    schoolType: c.type,
+    offlineApp: c.type !== "online",
+    databaseSupported: c.type === "hybrid",          // always on for hybrid, off otherwise
     whatsappAutomation: c.waOn,
     whatsappDual: c.dualOn,
-    price: 0,                                       // 0 = plan price minus discounts (+ add-ons below)
-    offlineRate: Math.round(c.appRate), offlinePrice: c.appPrice,
-    whatsappRate: Math.round(c.waRate), whatsappDualRate: Math.round(c.dualRate),
-    whatsappPrice: c.waPrice + c.dualPrice,         // WhatsApp total includes the dual number
-    firstYearDiscountType: fy.type, firstYearDiscountValue: fy.value,
-    permanentDiscountType: pm.type, permanentDiscountValue: pm.value
+    whatsappRate: 0, whatsappDualRate: 0,            // WhatsApp is a flat price now, not per student
+    whatsappPrice: c.waPrice + c.dualPrice,          // WhatsApp total includes the dual number
+    whatsappDualPrice: c.dualPrice
   };
+  if (!c.rateTyped && keepLegacy) return out;        // older school, no new price typed: keep its old price
+  return Object.assign(out, {
+    planRate: c.rate,
+    planDiscountPct: c.disc,
+    price: 0, offlinePrice: 0, offlineRate: 0,       // legacy price parts are replaced by the per-student price
+    firstYearDiscountType: "percent", firstYearDiscountValue: 0,
+    permanentDiscountType: "percent", permanentDiscountValue: 0
+  });
 }
 
-/** What this school is charged per year (first-year discount counts only while in the first year):
-    discounted plan price + offline/hybrid app + WhatsApp automation (incl. dual). */
+/** What this school is charged per year.
+    New schools: per-student plan price (after discount) + WhatsApp (incl. dual).
+    Older schools (no planRate): the old discounted plan price + offline app + WhatsApp. */
 function schoolPriceBreakdown(s) {
+  const wa = s.whatsappAutomation ? Number(s.whatsappPrice) || 0 : 0;
+  if (s.planRate != null) {
+    const students = Number(s.studentLimit) || 0;
+    const rate = Number(s.planRate) || 0;
+    const disc = Math.min(100, Number(s.planDiscountPct) || 0);
+    const base = Math.round(rate * students);
+    const plan = s.planPrice != null ? Number(s.planPrice) || 0 : Math.round(rate * (1 - disc / 100) * students);
+    return { base, plan, app: 0, wa, total: plan + wa, rate, disc };
+  }
   const base = Number(getPlan(s.planId).price) || 0;
   const cut = (type, value) => {
     const v = Number(value) || 0;
@@ -1009,7 +912,6 @@ function schoolPriceBreakdown(s) {
     plan = Math.max(0, Math.round(base - total));
   }
   const app = s.offlineApp ? Number(s.offlinePrice) || 0 : 0;
-  const wa = s.whatsappAutomation ? Number(s.whatsappPrice) || 0 : 0;
   return { base, plan, app, wa, total: plan + app + wa };
 }
 function schoolPriceValue(s) { return schoolPriceBreakdown(s).total; }
@@ -1077,9 +979,10 @@ async function openAddSchoolModal() {
   renderExtraLockOptions();
 
   // pricing parts live in different wizard steps but share one calculator
-  document.getElementById("newSchoolDiscount").innerHTML = discountPanelHtml("new", {});
-  document.getElementById("newSchoolAddons").innerHTML = appPanelHtml("new", {}) + waPanelHtml("new", {});
+  document.getElementById("newSchoolPricing").innerHTML = typePanelHtml("new", {});
+  document.getElementById("newSchoolAddons").innerHTML = waPanelHtml("new", {});
   document.getElementById("newSchoolSummary").innerHTML = summaryHtml("new");
+  syncNewStudentPlaceholder();
   const limitInput = document.getElementById("newSchoolStudentLimit");
   wireDeploymentBox("new", {
     planId: () => currentPlanId,
@@ -1161,7 +1064,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
     staffLimit: SSValidate.rules.integer({ required: false, min: 1, max: 10000, label: "Staff limit" }),
   };
   const deployment = readDeploymentBox("new");
-  if (deployment.error) { saToast(deployment.error, "error"); showWizStep(3); return; }
+  if (deployment.error) { saToast(deployment.error, "error"); showWizStep(/Price per student|Discount/.test(deployment.error) ? 2 : 3); return; }
   const city = document.getElementById("newSchoolCity").value.trim().replace(/[<>]/g, "").slice(0, 80);
   const contact = document.getElementById("newSchoolContact").value.trim().replace(/[^0-9+()\-\s]/g, "").slice(0, 40);
   const { ok, values, errors } = SSValidate.validate(
@@ -1363,7 +1266,8 @@ function renderSchoolsTable(filterText) {
       s.name.toLowerCase().includes(q) ||
       (s.schoolId || "").toLowerCase().includes(q) ||
       (s.city || "").toLowerCase().includes(q) ||
-      (s.contact || "").toLowerCase().includes(q)
+      (s.contact || "").toLowerCase().includes(q) ||
+      (q === "pending" && !isPaid(s)) || (q === "paid" && isPaid(s))
     );
   }
   if (!schools.length) {
@@ -1374,7 +1278,7 @@ function renderSchoolsTable(filterText) {
     <table class="sa-table">
       <thead>
         <tr>
-          <th>School</th><th>School ID</th><th>Plan</th><th>Students</th><th>Staff</th><th>Registered</th><th>Expires</th><th>Status</th>
+          <th>School</th><th>School ID</th><th>Plan</th><th>Students</th><th>Staff</th><th>Expires</th><th>Status</th><th>Payment</th><th>Date added</th>
         </tr>
       </thead>
       <tbody>
@@ -1386,7 +1290,7 @@ function renderSchoolsTable(filterText) {
               <div class="sa-school-cell">
                 ${schoolLogoCell(s)}
                 <div class="sa-school-text">
-                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="' + (s.schoolType === "hybrid" ? "Hybrid school" : "Offline app") + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> ' + (s.schoolType === "hybrid" ? "Hybrid" : "Offline") + '</span>' : ""}${s.whatsappDual && s.whatsappAutomation && s.schoolType !== "offline" ? ' <span class="sa-badge sa-badge-dual" title="Dual WhatsApp is enabled for this school"><i class="fab fa-whatsapp"></i> Dual</span>' : ""}</div>
+                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${schoolTypeOf(s) !== "online" ? ' <span class="sa-badge sa-badge-offline" title="' + (schoolTypeOf(s) === "hybrid" ? "Hybrid school + database" : "Offline app only") + '"><i class="fas ' + (schoolTypeOf(s) === "hybrid" ? "fa-arrows-rotate" : "fa-plug-circle-xmark") + '"></i> ' + (schoolTypeOf(s) === "hybrid" ? "Hybrid" : "Offline") + '</span>' : ""}${s.whatsappDual && s.whatsappAutomation && schoolTypeOf(s) !== "offline" ? ' <span class="sa-badge sa-badge-dual" title="Dual WhatsApp is enabled for this school"><i class="fab fa-whatsapp"></i> Dual</span>' : ""}</div>
                   ${s.city ? `<div class="sa-school-city"><i class="fas fa-location-dot"></i> ${SSValidate.escapeHtml(s.city)}</div>` : ""}
                   ${s.contact ? `<div class="sa-school-city"><i class="fas fa-phone"></i> ${SSValidate.escapeHtml(s.contact)}</div>` : ""}
                 </div>
@@ -1396,26 +1300,126 @@ function renderSchoolsTable(filterText) {
             <td>
               <span class="sa-badge ${planBadgeClass(s.planId)}">${plan.label}</span>
               ${(() => { const pb = schoolPriceBreakdown(s);
-                const tip = "Plan " + fmtRs(pb.plan) + (pb.plan < pb.base ? " (was " + fmtRs(pb.base) + ")" : "") + (pb.app ? " + App " + fmtRs(pb.app) : "") + (pb.wa ? " + WhatsApp " + fmtRs(pb.wa) : "");
-                return `<div class="sa-price-sub" title="${SSX.esc(tip)}">${pb.plan < pb.base ? `<s class="sa-price-was">${fmtRs(pb.base)}</s> ` : ""}${fmtRs(pb.total)}</div>` +
+                const tip = (pb.rate != null ? fmtRate(pb.rate) + "/student" + (pb.disc ? " − " + pb.disc + "%" : "") + " = " : "Plan ") + fmtRs(pb.plan) + (pb.app ? " + App " + fmtRs(pb.app) : "") + (pb.wa ? " + WhatsApp " + fmtRs(pb.wa) : "");
+                return `<div class="sa-price-sub" title="${SSX.esc(tip)}">${fmtRs(pb.total)}</div>` +
+                  (pb.rate != null && pb.rate > 0 ? `<div class="sa-price-addons">${fmtRate(pb.rate * (1 - pb.disc / 100))}/student${pb.disc ? " · " + pb.disc + "% off" : ""}</div>` : "") +
                   (pb.app || pb.wa ? `<div class="sa-price-addons">${pb.app ? "+ App " + fmtRs(pb.app) : ""}${pb.app && pb.wa ? " · " : ""}${pb.wa ? "+ WA " + fmtRs(pb.wa) : ""}</div>` : ""); })()}
             </td>
             <td>${usageCell(usageInfo(s.studentCount, s.studentLimit))}</td>
             <td>${usageCell(usageInfo(s.staffCount, s.staffLimit))}</td>
-            <td>${fmtDate(s.registeredAt)}</td>
             <td>
               <div>${fmtDate(s.expiryDate)}</div>
               <span class="sa-badge ${expiryInfo(s).cls}" style="margin-top:4px;">${expiryInfo(s).label}</span>
             </td>
             <td><span class="sa-badge ${s.status === "blocked" ? "sa-badge-blocked" : "sa-badge-active"}">${s.status === "blocked" ? "Blocked" : "Active"}</span></td>
+            <td>${paymentCell(s)}</td>
+            <td class="sa-date-added">${fmtDate(s.registeredAt)}</td>
           </tr>`;
         }).join("")}
       </tbody>
     </table>`;
   wrap.querySelectorAll("tbody tr").forEach(row => {
-    row.addEventListener("click", () => openManageSchool(row.getAttribute("data-id")));
+    row.addEventListener("click", e => {
+      if (e.target.closest(".sa-pay-cell")) return;   // payment buttons have their own actions
+      openManageSchool(row.getAttribute("data-id"));
+    });
   });
+  wrap.querySelectorAll("[data-pay-upload]").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation();
+    pickPaymentScreenshot(b.getAttribute("data-pay-upload"));
+  }));
+  wrap.querySelectorAll("[data-pay-view]").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation();
+    openPaymentViewer(b.getAttribute("data-pay-view"));
+  }));
 }
+
+/* ── PAYMENT SCREENSHOT ───────────────────────────────────────
+   Every school is "Pending" until a payment screenshot is uploaded from the
+   table, then "Paid". The image is stored on the server (school_payments)
+   and only fetched when you click View, so the table stays fast. */
+function isPaid(s) { return s.paymentStatus === "paid"; }
+
+function paymentCell(s) {
+  const id = SSX.esc(s.id);
+  return isPaid(s)
+    ? `<div class="sa-pay-cell">
+         <span class="sa-badge sa-badge-active"><i class="fas fa-circle-check"></i> Paid</span>
+         <button type="button" class="sa-pay-btn" data-pay-view="${id}"><i class="fas fa-image"></i> View</button>
+         ${s.paymentUploadedAt ? `<small>${fmtDate(s.paymentUploadedAt)}</small>` : ""}
+       </div>`
+    : `<div class="sa-pay-cell">
+         <span class="sa-badge sa-badge-pro"><i class="fas fa-hourglass-half"></i> Pending</span>
+         <button type="button" class="sa-pay-btn up" data-pay-upload="${id}"><i class="fas fa-upload"></i> Upload</button>
+       </div>`;
+}
+
+function apiUploadPayment(id, image) {
+  return apiRequest(`/schools/${id}/payment`, { method: "PUT", body: JSON.stringify({ image }) });
+}
+function apiGetPayment(id) { return apiRequest(`/schools/${id}/payment`); }
+function apiDeletePayment(id) { return apiRequest(`/schools/${id}/payment`, { method: "DELETE" }); }
+
+let paymentTargetId = null;
+function pickPaymentScreenshot(id) {
+  paymentTargetId = id;
+  const input = document.getElementById("paymentFileInput");
+  input.value = "";
+  input.click();
+}
+document.getElementById("paymentFileInput").addEventListener("change", async function () {
+  const file = this.files && this.files[0];
+  const id = paymentTargetId;
+  if (!file || !id) return;
+  if (!/^image\//.test(file.type)) { saToast("Please choose an image (screenshot).", "error"); return; }
+  try {
+    // keep it readable but small: up to 1600px, about 600 KB
+    const image = await compressLogoFile(file, 600, 1600);
+    await apiUploadPayment(id, image);
+    closePaymentViewer();
+    await renderAll();
+    saToast("Payment screenshot uploaded — marked as Paid.", "success");
+  } catch (err) {
+    saToast("Couldn't upload the screenshot: " + err.message, "error");
+  }
+});
+
+async function openPaymentViewer(id) {
+  const s = getCachedSchoolById(id);
+  if (!s) return;
+  paymentTargetId = id;
+  const body = document.getElementById("paymentViewBody");
+  document.getElementById("paymentViewTitle").innerHTML = `<i class="fas fa-receipt"></i> Payment · ${SSValidate.escapeHtml(s.name)}`;
+  body.innerHTML = '<div class="sa-empty">Loading screenshot…</div>';
+  document.getElementById("paymentViewOverlay").classList.add("open");
+  try {
+    const res = await apiGetPayment(id);
+    body.innerHTML = `
+      <img class="sa-pay-img" src="${SSX.url(res.image)}" alt="Payment screenshot">
+      <p class="sa-hint">Uploaded ${res.uploadedAt ? fmtDate(res.uploadedAt) : ""}</p>`;
+  } catch (err) {
+    body.innerHTML = `<div class="sa-empty">${SSX.esc(err.message)}</div>`;
+  }
+}
+function closePaymentViewer() {
+  document.getElementById("paymentViewOverlay").classList.remove("open");
+}
+document.getElementById("paymentViewClose").addEventListener("click", closePaymentViewer);
+document.getElementById("paymentViewDone").addEventListener("click", closePaymentViewer);
+document.getElementById("paymentViewOverlay").addEventListener("click", function (e) { if (e.target === this) closePaymentViewer(); });
+document.getElementById("paymentViewReplace").addEventListener("click", () => pickPaymentScreenshot(paymentTargetId));
+document.getElementById("paymentViewRemove").addEventListener("click", async () => {
+  const id = paymentTargetId;
+  if (!id || !confirm("Remove this payment screenshot? The school will show as Pending again.")) return;
+  try {
+    await apiDeletePayment(id);
+    closePaymentViewer();
+    await renderAll();
+    saToast("Screenshot removed — marked as Pending.", "success");
+  } catch (err) {
+    saToast("Couldn't remove it: " + err.message, "error");
+  }
+});
 
 function renderStats() {
   const schools = cachedSchools;
@@ -1483,7 +1487,7 @@ function openManageSchool(id) {
   const isBlocked = school.status === "blocked";
   const plans = planList();
   const planOptions = plans.length
-    ? plans.map(p => `<option value="${SSX.esc(p.id)}" ${p.id === school.planId ? "selected" : ""}>${p.label} — Rs ${Number(p.price).toLocaleString()}/year</option>`).join("")
+    ? plans.map(p => `<option value="${SSX.esc(p.id)}" ${p.id === school.planId ? "selected" : ""}>${SSX.esc(p.label)} — ${SSX.esc(p.studentLimit || 0)} students</option>`).join("")
     : `<option value="">No plans created yet</option>`;
   const orphanPlan = school.planId && !allPlans()[school.planId];
   const studentUsage = usageInfo(school.studentCount, school.studentLimit);
@@ -1618,6 +1622,7 @@ function openManageSchool(id) {
   `;
 
   wireDeploymentBox("mg", {
+    legacy: school.planRate == null ? schoolPriceBreakdown(school) : null,
     planId: () => document.getElementById("mgPlan").value,
     limit: () => Number(document.getElementById("mgStudentLimit").value) > 0 ? Number(document.getElementById("mgStudentLimit").value) : 0,
     watch: [document.getElementById("mgPlan"), document.getElementById("mgStudentLimit")]
@@ -1660,7 +1665,12 @@ function openManageSchool(id) {
 
   document.getElementById("mgToggleBlock").addEventListener("click", async function () {
     const s = getCachedSchoolById(managingSchoolId);
+    if (!s) return;
     const newStatus = s.status === "blocked" ? "active" : "blocked";
+    // Blocking logs the school out everywhere at once, so it must never happen from a stray click.
+    if (newStatus === "blocked" && !confirm(`Block "${s.name}"?\n\nThe school and all its staff are logged out right away and can't sign in until you unblock it. Its data is kept.`)) return;
+    const btn = this;
+    btn.disabled = true;
     try {
       await apiSetStatus(managingSchoolId, newStatus);
       saToast(newStatus === "blocked" ? "School blocked — their data is untouched." : "School unblocked.", newStatus === "blocked" ? "error" : "success");
@@ -1668,6 +1678,8 @@ function openManageSchool(id) {
       openManageSchool(managingSchoolId);
     } catch (err) {
       saToast("Couldn't update status: " + err.message, "error");
+    } finally {
+      btn.disabled = false;
     }
   });
 
@@ -1755,7 +1767,8 @@ document.getElementById("saveManageSchool").addEventListener("click", async func
   );
   if (!ok) { saToast(errors.name || errors.studentLimit || errors.staffLimit, "error"); return; }
   if (!planId) { saToast("Create a plan first, then assign it to this school.", "error"); return; }
-  const deployment = readDeploymentBox("mg");
+  const editing = getCachedSchoolById(managingSchoolId) || {};
+  const deployment = readDeploymentBox("mg", editing.planRate == null);
   if (deployment.error) { saToast(deployment.error, "error"); return; }
   const city = document.getElementById("mgCity").value.trim().replace(/[<>]/g, "").slice(0, 80);
   const contact = document.getElementById("mgContact").value.trim().replace(/[^0-9+()\-\s]/g, "").slice(0, 40);
@@ -1845,7 +1858,7 @@ function renderExistingPlans() {
       <div class="sa-plan-row">
         <div class="info">
           <b>${p.label}</b>
-          <small>Rs ${Number(p.price).toLocaleString()}/year · up to ${SSX.esc(p.studentLimit)} students · up to ${SSX.esc(p.staffLimit || 0)} staff · ${included}/${SSA.FEATURES.length} features</small>
+          <small>Up to ${SSX.esc(p.studentLimit)} students · up to ${SSX.esc(p.staffLimit || 0)} staff · ${included}/${SSA.FEATURES.length} features</small>
         </div>
         <div class="row-actions">
           <button class="icon-btn wa" data-share="${SSX.esc(p.id)}" title="Share on WhatsApp"><i class="fab fa-whatsapp"></i></button>
@@ -1889,7 +1902,6 @@ function renderExistingPlans() {
 
 async function openCreatePlanModal() {
   document.getElementById("newPlanName").value = "";
-  document.getElementById("newPlanPrice").value = "";
   document.getElementById("newPlanLimit").value = "";
   document.getElementById("newPlanStaffLimit").value = "";
   renderPlanFeatureToggles();
@@ -1914,12 +1926,10 @@ document.getElementById("createPlanOverlay").addEventListener("click", function 
 
 document.getElementById("saveNewPlan").addEventListener("click", async function () {
   const label = document.getElementById("newPlanName").value.trim();
-  const price = parseInt(document.getElementById("newPlanPrice").value, 10);
   const limit = parseInt(document.getElementById("newPlanLimit").value, 10);
   const staffLimit = parseInt(document.getElementById("newPlanStaffLimit").value, 10);
 
   if (!label) { saToast("Please enter a plan name.", "error"); return; }
-  if (isNaN(price) || price < 0) { saToast("Please enter the plan amount.", "error"); return; }
   if (isNaN(limit) || limit < 1) { saToast("Please enter the initial student limit.", "error"); return; }
   if (isNaN(staffLimit) || staffLimit < 1) { saToast("Please enter the initial staff limit.", "error"); return; }
   if (planList().some(p => p.label.toLowerCase() === label.toLowerCase())) {
@@ -1932,7 +1942,7 @@ document.getElementById("saveNewPlan").addEventListener("click", async function 
 
   const plan = {
     id: planIdFromName(label),
-    label, price, studentLimit: limit,
+    label, studentLimit: limit,
     staffLimit,
     features: chosen,
     defaultLocks,
@@ -1948,7 +1958,6 @@ document.getElementById("saveNewPlan").addEventListener("click", async function 
     renderExistingPlans();
     renderPlanFeatureToggles();
     document.getElementById("newPlanName").value = "";
-    document.getElementById("newPlanPrice").value = "";
     document.getElementById("newPlanLimit").value = "";
     document.getElementById("newPlanStaffLimit").value = "";
     renderAll();
@@ -2003,7 +2012,7 @@ function renderManagePlansList() {
       <div class="sa-plan-row">
         <div class="info">
           <b>${p.label}</b>
-          <small>Rs ${Number(p.price).toLocaleString()}/year · up to ${SSX.esc(p.studentLimit)} students · up to ${SSX.esc(p.staffLimit || 0)} staff · ${included}/${SSA.FEATURES.length} features</small>
+          <small>Up to ${SSX.esc(p.studentLimit)} students · up to ${SSX.esc(p.staffLimit || 0)} staff · ${included}/${SSA.FEATURES.length} features</small>
         </div>
         <div class="row-actions">
           <button class="icon-btn" data-edit="${SSX.esc(p.id)}" title="Edit plan"><i class="fas fa-pen"></i></button>
@@ -2054,15 +2063,9 @@ function renderManagePlanEditForm(planId) {
     </div>
     <div class="sa-form-row">
       <div class="sa-field-group">
-        <label>Amount (Rs / year — annual plan)</label>
-        <input type="number" id="editPlanPrice" min="0" value="${SSX.esc(plan.price)}">
-      </div>
-      <div class="sa-field-group">
         <label>Student limit</label>
         <input type="number" id="editPlanLimit" min="1" value="${SSX.esc(plan.studentLimit)}">
       </div>
-    </div>
-    <div class="sa-form-row">
       <div class="sa-field-group">
         <label>Staff limit</label>
         <input type="number" id="editPlanStaffLimit" min="1" value="${SSX.esc(plan.staffLimit || 0)}">
@@ -2098,12 +2101,10 @@ function renderManagePlanEditForm(planId) {
 
   document.getElementById("saveEditPlan").addEventListener("click", async function () {
     const label = document.getElementById("editPlanName").value.trim();
-    const price = parseInt(document.getElementById("editPlanPrice").value, 10);
     const limit = parseInt(document.getElementById("editPlanLimit").value, 10);
     const staffLimit = parseInt(document.getElementById("editPlanStaffLimit").value, 10);
 
     if (!label) { saToast("Please enter a plan name.", "error"); return; }
-    if (isNaN(price) || price < 0) { saToast("Please enter the plan amount.", "error"); return; }
     if (isNaN(limit) || limit < 1) { saToast("Please enter the student limit.", "error"); return; }
     if (isNaN(staffLimit) || staffLimit < 1) { saToast("Please enter a valid staff limit.", "error"); return; }
     if (planList().some(p => p.id !== editingPlanId && p.label.toLowerCase() === label.toLowerCase())) {
@@ -2116,7 +2117,7 @@ function renderManagePlanEditForm(planId) {
 
     const updated = {
       id: editingPlanId,
-      label, price, studentLimit: limit,
+      label, studentLimit: limit,
       staffLimit,
       defaultLocks
     };

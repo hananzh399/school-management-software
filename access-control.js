@@ -129,9 +129,11 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
     const username = session && session.school && session.school.username;
     if (!username) return;
 
-    function invalidate() {
+    /* reason: "blocked" (super admin blocked it) or "not_found" (account deleted / renamed).
+       Callers use it to show the right message instead of always "suspended". */
+    function invalidate(reason) {
       clearSession();
-      if (typeof onInvalid === "function") onInvalid();
+      if (typeof onInvalid === "function") onInvalid(reason || "blocked");
     }
 
     fetch(SCHOOL_API_BASE_URL + "/status?username=" + encodeURIComponent(username))
@@ -149,9 +151,9 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
       })
       .then(function (school) {
         if (!school) return;                              // temporary failure: keep the current session
-        if (school.__invalid) { invalidate(); return; }   // account deleted
+        if (school.__invalid) { invalidate("not_found"); return; }   // account deleted
         if (!school.schoolId) return;                     // not a real school record: never store it
-        if (school.status === "blocked") { invalidate(); return; }
+        if (school.status === "blocked") { invalidate("blocked"); return; }
         /* Keep the cached session fresh (locks/limits/plan may have changed). */
         const cached = getCurrentSchool() || {};
         setSession(Object.assign({}, cached, school));
@@ -331,14 +333,23 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
        database, so looking a school up there always failed and incorrectly
        treated every logged-in school as "not found" -> blocked. */
     const school = getCurrentSchool();
-    if (!school || school.status === "blocked") {
+    /* Only a school the super admin really blocked gets the "suspended" message.
+       A missing/garbled session just goes back to the login page, and an
+       expired plan says "expired" — both used to show "access suspended",
+       which made working schools look blocked. */
+    if (!school) {
+      clearSession();
+      window.location.href = "index.html";
+      return;
+    }
+    if (school.status === "blocked") {
       clearSession();
       window.location.href = "index.html?blocked=1";
       return;
     }
-    if (school.expiryDate && new Date(school.expiryDate) < new Date()) {
+    if (school.expiryDate && new Date(String(school.expiryDate).slice(0, 10) + "T23:59:59") < new Date()) {
       clearSession();
-      window.location.href = "index.html?blocked=1";
+      window.location.href = "index.html?expired=1";
       return;
     }
     const requiredFeature = PAGE_FEATURE[path];
@@ -352,8 +363,8 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
        logged in). Runs after the page has already rendered with the cached
        data, so it never blocks or delays the page — it only corrects things
        shortly after if something changed. */
-    revalidateSession(function () {
-      window.location.href = "index.html?blocked=1";
+    revalidateSession(function (reason) {
+      window.location.href = reason === "blocked" ? "index.html?blocked=1" : "index.html";
     });
 
     document.addEventListener("DOMContentLoaded", function () {

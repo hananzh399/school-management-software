@@ -131,7 +131,7 @@
       <div class="sa-stat accent-teal"><div class="num" id="statStudents">0</div><div class="lbl">Total Students</div></div>
       <div class="sa-stat accent-green"><div class="num" id="statActive">0</div><div class="lbl">Active</div></div>
       <div class="sa-stat accent-coral"><div class="num" id="statBlocked">0</div><div class="lbl">Blocked</div></div>
-      <div class="sa-stat accent-amber"><div class="num" id="statRevenue">Rs 0</div><div class="lbl">Annual Plan Value</div></div>
+      <div class="sa-stat accent-amber"><div class="num" id="statRevenue">Rs 0</div><div class="lbl">Annual Value</div></div>
     </div>
 
     <div class="sa-panel">
@@ -139,7 +139,7 @@
         <h2>Present Schools</h2>
         <div class="sa-search">
           <i class="fas fa-search"></i>
-          <input type="text" id="schoolSearch" placeholder="Search by name or ID…">
+          <input type="text" id="schoolSearch" placeholder="Search by name, ID, or pending…">
         </div>
       </div>
       <div id="schoolsTableWrap"></div>
@@ -225,7 +225,7 @@
     <div class="sa-stepper">
       <button type="button" class="sa-step on" data-step="1"><span class="n">1</span><span class="t">School</span></button>
       <button type="button" class="sa-step" data-step="2"><span class="n">2</span><span class="t">Plan</span></button>
-      <button type="button" class="sa-step" data-step="3"><span class="n">3</span><span class="t">Apps &amp; WhatsApp</span></button>
+      <button type="button" class="sa-step" data-step="3"><span class="n">3</span><span class="t">WhatsApp</span></button>
       <button type="button" class="sa-step" data-step="4"><span class="n">4</span><span class="t">Review</span></button>
     </div>
 
@@ -278,23 +278,29 @@
         </div>
       </div>
 
-      <!-- STEP 2 · plan + discount -->
+      <!-- STEP 2 · plan (students) + school type + price per student + discount -->
       <div class="sa-wiz-pane" data-step="2" hidden>
         <div class="sa-step-title">Select a plan</div>
         <div class="sa-plan-grid" id="planCards"></div>
-        <div class="sa-step-title" style="margin-top:20px;">Discount <span class="sa-opt">(optional)</span></div>
-        <div id="newSchoolDiscount"></div>
+        <div class="sa-form-row full sa-field-group" style="margin-top:16px;">
+          <div>
+            <label>Students <span class="sa-opt">(leave empty to use the plan's number)</span></label>
+            <input type="number" id="newSchoolStudentLimit" min="1" placeholder="Uses plan default">
+          </div>
+        </div>
+        <div class="sa-step-title" style="margin-top:6px;">Type &amp; price</div>
+        <div id="newSchoolPricing"></div>
       </div>
 
-      <!-- STEP 3 · offline/hybrid app + whatsapp -->
+      <!-- STEP 3 · whatsapp automation (flat prices) -->
       <div class="sa-wiz-pane" data-step="3" hidden>
-        <div class="sa-step-title">Extras <span class="sa-opt">(switch on what this school needs)</span></div>
+        <div class="sa-step-title">WhatsApp <span class="sa-opt">(optional · Online and Hybrid schools)</span></div>
         <div id="newSchoolAddons"></div>
       </div>
 
       <!-- STEP 4 · limits + summary -->
       <div class="sa-wiz-pane" data-step="4" hidden>
-        <div class="sa-step-title">Price summary</div>
+        <div class="sa-step-title">Total amount</div>
         <div id="newSchoolSummary"></div>
 
         <div class="sa-autocred-note" style="margin-top:16px;">
@@ -309,15 +315,10 @@
           <h4><i class="fas fa-sliders-h"></i> Add limitation (optional)</h4>
           <div class="sa-form-row">
             <div class="sa-field-group">
-              <label>Custom student limit</label>
-              <input type="number" id="newSchoolStudentLimit" placeholder="Uses plan default">
-            </div>
-            <div class="sa-field-group">
               <label>Custom staff limit</label>
               <input type="number" id="newSchoolStaffLimit" placeholder="Uses plan default">
             </div>
           </div>
-          <p class="sa-hint" style="margin-top:-6px;margin-bottom:12px;">A custom student limit also changes the per-student app / WhatsApp prices above.</p>
           <div class="sa-form-row">
             <div class="sa-field-group">
               <label>Extra features to lock</label>
@@ -333,7 +334,7 @@
     </div>
 
     <div class="sa-modal-foot sa-wiz-foot">
-      <div class="sa-wiz-total" id="wizTotal">Subtotal <b>Rs 0</b></div>
+      <div class="sa-wiz-total" id="wizTotal">Total <b>Rs 0</b></div>
       <div class="sa-wiz-actions">
         <button class="sa-btn-secondary" id="cancelAddSchool">Cancel</button>
         <button class="sa-btn-secondary" id="wizBack" hidden><i class="fas fa-arrow-left"></i> Back</button>
@@ -421,21 +422,15 @@
 
       <div class="sa-form-row">
         <div class="sa-field-group">
-          <label>Amount (Rs / year — annual plan)</label>
-          <input type="number" id="newPlanPrice" min="0" placeholder="e.g. 5000">
-        </div>
-        <div class="sa-field-group">
-          <label>Initial student limit</label>
+          <label>Students</label>
           <input type="number" id="newPlanLimit" min="1" placeholder="e.g. 300">
         </div>
-      </div>
-
-      <div class="sa-form-row">
         <div class="sa-field-group">
-          <label>Initial staff limit</label>
+          <label>Staff</label>
           <input type="number" id="newPlanStaffLimit" min="1" placeholder="e.g. 30">
         </div>
       </div>
+      <p class="sa-hint" style="margin-top:-6px;margin-bottom:14px;">Plans have no fixed price. You enter a price per student when you add a school to this plan.</p>
 
       <div class="sa-limits-box">
         <h4><i class="fas fa-unlock"></i> Features included in this plan — toggle ON to include</h4>
@@ -494,6 +489,24 @@
 </div>
 
 <div class="sa-toast-wrap" id="saToastWrap"></div>
+
+<!-- ══════════════ PAYMENT SCREENSHOT ══════════════
+     Upload / view / replace the payment proof of a school (Payment column of the table). -->
+<input type="file" id="paymentFileInput" accept="image/png,image/jpeg,image/webp" hidden>
+<div class="sa-modal-overlay" id="paymentViewOverlay">
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="paymentViewTitle">
+    <div class="sa-modal-head">
+      <h2 id="paymentViewTitle"><i class="fas fa-receipt"></i> Payment</h2>
+      <button type="button" class="sa-modal-close" id="paymentViewClose" aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body" id="paymentViewBody"></div>
+    <div class="sa-modal-foot">
+      <button type="button" class="sa-btn-danger" id="paymentViewRemove"><i class="fas fa-trash"></i> Remove</button>
+      <button type="button" class="sa-btn-secondary" id="paymentViewReplace"><i class="fas fa-upload"></i> Replace</button>
+      <button type="button" class="sa-btn-add" id="paymentViewDone"><i class="fas fa-check"></i> Done</button>
+    </div>
+  </div>
+</div>
 
 
 <!-- ══════════════ PLAN MANAGEMENT HUB ══════════════ -->
