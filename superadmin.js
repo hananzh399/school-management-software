@@ -240,6 +240,9 @@ function apiGetSchools() {
 function apiPreviewNextSchoolId() {
   return apiRequest("/schools/next-id");
 }
+function apiGenerateSecurityCode(id) {
+  return apiRequest("/schools/" + encodeURIComponent(id) + "/security-code", { method: "POST" });
+}
 function apiCreateSchool(payload) {
   return apiRequest("/schools", { method: "POST", body: JSON.stringify(payload) });
 }
@@ -421,18 +424,22 @@ function renderPlanCards() {
   }
   if (!allPlans()[currentPlanId]) currentPlanId = plans[0].id;
 
-  const summary = () => {
-    const p = getPlan(currentPlanId);
-    return `<b>Rs ${Number(p.price).toLocaleString()}</b> / year · up to ${SSX.esc(p.studentLimit)} students · up to ${SSX.esc(p.staffLimit || 0)} staff`;
-  };
-  wrap.innerHTML = `
-    <select id="newSchoolPlanSelect">
-      ${plans.map(plan => `<option value="${SSX.esc(plan.id)}" ${plan.id === currentPlanId ? "selected" : ""}>${plan.label} — Rs ${Number(plan.price).toLocaleString()}/year</option>`).join("")}
-    </select>
-    <p class="sa-hint" id="newSchoolPlanSummary" style="margin-top:8px;">${summary()}</p>`;
-  document.getElementById("newSchoolPlanSelect").addEventListener("change", e => {
-    currentPlanId = e.target.value;
-    document.getElementById("newSchoolPlanSummary").innerHTML = summary();
+  wrap.innerHTML = plans.map(plan => `
+    <button type="button" class="sa-plan-card ${plan.id === currentPlanId ? "selected" : ""}" data-plan="${SSX.esc(plan.id)}">
+      <span class="sa-pc-check"><i class="fas fa-check"></i></span>
+      <span class="sa-pc-badge" hidden><i class="fas fa-tag"></i> Discount</span>
+      <span class="sa-pc-name">${SSX.esc(plan.label)}</span>
+      <span class="sa-pc-price"><b>${fmtRs(plan.price)}</b></span>
+      <span class="sa-pc-per">per year</span>
+      <span class="sa-pc-meta"><i class="fas fa-user-graduate"></i> ${SSX.esc(plan.studentLimit)} students</span>
+      <span class="sa-pc-meta"><i class="fas fa-chalkboard-user"></i> ${SSX.esc(plan.staffLimit || 0)} staff</span>
+    </button>`).join("");
+  wrap.querySelectorAll(".sa-plan-card").forEach(card => {
+    card.addEventListener("click", () => {
+      currentPlanId = card.getAttribute("data-plan");
+      wrap.querySelectorAll(".sa-plan-card").forEach(c => c.classList.toggle("selected", c === card));
+      refreshPricing("new");
+    });
   });
 }
 
@@ -618,169 +625,432 @@ document.getElementById("btnPrintAllPlans").addEventListener("click", () => prin
    generation logic.
    ═════════════════════════════════════════════════════════ */
 
-/* ── DEPLOYMENT & PRICING BOX (shared by Add School + Manage School) ──
-   • "Offline app" ON  → shows "Database supported" + Offline app price
-                         (+ Database price once Database is ticked).
-   • "Offline app" OFF → shows "WhatsApp automation" (+ its price once ticked).
-   • Category dropdown: Online / Offline / Hybrid (hybrid shows both sections).
-   • Two optional discounts (first-year + permanent), each as % or Rs, can be combined.
-   `pfx` keeps element ids unique per modal ("new" or "mg"). */
-/** One discount form: a Percentage / Amount selector plus the value. */
-function discountBlock(pfx, key, icon, title, hint, type, value) {
-  const t = type === "amount" ? "amount" : "percent";
-  const v = Number(value) > 0 ? SSX.esc(Number(value)) : "";
+/* ── PRICING & ADD-ONS (shared by Add School wizard + Manage School) ──
+   Everything the super admin enters here is turned into a live price:
+     • Plan discount (permanent and/or first-year, % or Rs) cuts the plan price straight away.
+     • Offline / Hybrid app: a simple switch, Offline-or-Hybrid buttons, a Rs-per-student rate.
+       App price = rate x the school's student pack (custom limit, else the plan's limit).
+     • WhatsApp automation: switch + per-student rate, and a second switch for Dual automation
+       with its own per-student rate.
+     • Subtotal = discounted plan + app + WhatsApp (+ dual).
+   `pfx` keeps ids unique per screen ("new" = Add School, "mg" = Manage School).
+   PRICING[pfx] = { planId(): id, limit(): number|0, watch: [elements that change them] } */
+const PRICING = {};
+const fmtRs = n => "Rs " + Math.round(Number(n) || 0).toLocaleString();
+const rateChips = {
+  app: [300, 500, 800, 1000],
+  wa: [50, 100, 150, 200]
+};
+
+function segHtml(id, opts, val) {
   return `
-      <div class="sa-discount-card">
-        <div class="sa-discount-title"><i class="${icon}"></i> ${title}</div>
-        <p class="sa-hint" style="margin:0 0 10px;">${hint}</p>
-        <div class="sa-form-row">
-          <div class="sa-field-group">
-            <label>Discount type</label>
-            <select id="${pfx}${key}DiscType">
-              <option value="percent" ${t === "percent" ? "selected" : ""}>Percentage (%)</option>
-              <option value="amount" ${t === "amount" ? "selected" : ""}>Amount (Rs)</option>
-            </select>
-          </div>
-          <div class="sa-field-group">
-            <label>Discount value</label>
-            <input type="number" id="${pfx}${key}DiscValue" min="0" step="any" placeholder="0" value="${v}">
-          </div>
-        </div>
-      </div>`;
+    <div class="sa-seg" data-seg="${id}">
+      ${opts.map(o => `<button type="button" data-val="${o[0]}" class="${o[0] === val ? "on" : ""}">${o[1]}</button>`).join("")}
+    </div>
+    <input type="hidden" id="${id}" value="${val}">`;
 }
 
-function deploymentBoxHtml(pfx, s) {
+function togglePill(id, checked) {
+  return `<label class="sa-tgl"><input type="checkbox" id="${id}" ${checked ? "checked" : ""}><span class="track"></span></label>`;
+}
+
+function chipsHtml(target, values) {
+  return `<div class="sa-rate-chips">${values.map(v => `<button type="button" class="sa-rate-chip" data-fill="${target}" data-v="${v}">${v}</button>`).join("")}</div>`;
+}
+
+const numVal = v => (Number(v) > 0 ? SSX.esc(Number(v)) : "");
+
+/** One discount row (Permanent or First-year): a check-pill that reveals type + value. */
+function discountRow(pfx, key, title, hint, type, value) {
+  const t = type === "amount" ? "amount" : "percent";
+  const on = Number(value) > 0;
+  return `
+    <div class="sa-disc-row ${on ? "on" : ""}" id="${pfx}${key}Row">
+      <label class="sa-pill-check">
+        <input type="checkbox" id="${pfx}${key}On" ${on ? "checked" : ""}>
+        <span><i class="fas fa-check"></i> ${title}</span>
+      </label>
+      <p class="sa-hint">${hint}</p>
+      <div class="sa-disc-fields" ${on ? "" : "hidden"}>
+        ${segHtml(pfx + key + "DiscType", [["percent", "%"], ["amount", "Rs"]], t)}
+        <input type="number" id="${pfx}${key}DiscValue" min="0" step="any" placeholder="${t === "percent" ? "e.g. 10" : "e.g. 5000"}" value="${numVal(value)}">
+      </div>
+    </div>`;
+}
+
+function discountPanelHtml(pfx, s) {
+  s = s || {};
+  const has = Number(s.firstYearDiscountValue) > 0 || Number(s.permanentDiscountValue) > 0;
+  return `
+    <div class="sa-disc-wrap">
+      <button type="button" class="sa-add-disc ${has ? "active" : ""}" id="${pfx}DiscBtn">
+        <i class="fas ${has ? "fa-xmark" : "fa-tag"}"></i> <span>${has ? "Remove discount" : "Add discount"}</span>
+      </button>
+      <div class="sa-disc-panel" id="${pfx}DiscPanel" ${has ? "" : "hidden"}>
+        ${discountRow(pfx, "Pm", "Every year", "Cut from the plan price every year.", s.permanentDiscountType, s.permanentDiscountValue)}
+        ${discountRow(pfx, "Fy", "First year only", "Extra cut in the first year, then the normal price.", s.firstYearDiscountType, s.firstYearDiscountValue)}
+      </div>
+      <div class="sa-disc-result" id="${pfx}DiscResult"></div>
+    </div>`;
+}
+
+function appPanelHtml(pfx, s) {
   s = s || {};
   const type = s.schoolType || (s.offlineApp ? "offline" : "online");
-  const off = type !== "online", onl = type !== "offline";
+  const on = type !== "online";
+  const kind = type === "hybrid" ? "hybrid" : "offline";
+  return `
+    <div class="sa-addon ${on ? "on" : ""}" id="${pfx}AppCard">
+      <div class="sa-addon-head">
+        <span class="ico"><i class="fas fa-desktop"></i></span>
+        <div class="txt"><b>Offline / Hybrid app</b><small>Desktop app for schools that work without (or alongside) internet</small></div>
+        ${togglePill(pfx + "AppOn", on)}
+      </div>
+      <div class="sa-addon-body" id="${pfx}AppBody" ${on ? "" : "hidden"}>
+        ${segHtml(pfx + "AppKind", [["offline", '<i class="fas fa-plug-circle-xmark"></i> Offline'], ["hybrid", '<i class="fas fa-arrows-rotate"></i> Hybrid']], kind)}
+        <p class="sa-hint" id="${pfx}AppKindNote"></p>
+        <div class="sa-rate-row">
+          <div class="sa-field-group">
+            <label>Rate per student (Rs)</label>
+            <input type="number" id="${pfx}AppRate" min="0" placeholder="e.g. 300" value="${numVal(s._offlineRate)}">
+          </div>
+          ${chipsHtml(pfx + "AppRate", rateChips.app)}
+        </div>
+        <div class="sa-calc" id="${pfx}AppCalc"></div>
+      </div>
+    </div>`;
+}
+
+function waPanelHtml(pfx, s) {
+  s = s || {};
   const wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
-  const n = v => (Number(v) > 0 ? SSX.esc(Number(v)) : "");
-  const row = (id, icon, label, checked) => `
-    <div class="sa-lock-row">
-      <span class="name"><i class="${icon}"></i>${label}</span>
-      <label class="sa-switch"><input type="checkbox" id="${pfx}${id}" ${checked ? "checked" : ""}><span class="slider"></span></label>
+  return `
+    <div class="sa-addon wa ${wa ? "on" : ""}" id="${pfx}WaCard">
+      <div class="sa-addon-head">
+        <span class="ico wa"><i class="fab fa-whatsapp"></i></span>
+        <div class="txt"><b>WhatsApp automation</b><small id="${pfx}WaSub">Automatic fee, attendance and notice messages</small></div>
+        ${togglePill(pfx + "Whatsapp", wa)}
+      </div>
+      <div class="sa-addon-body" id="${pfx}WaBody" ${wa ? "" : "hidden"}>
+        <div class="sa-rate-row">
+          <div class="sa-field-group">
+            <label>Automation rate per student (Rs)</label>
+            <input type="number" id="${pfx}WaRate" min="0" placeholder="e.g. 100" value="${numVal(s._whatsappRate)}">
+          </div>
+          ${chipsHtml(pfx + "WaRate", rateChips.wa)}
+        </div>
+
+        <div class="sa-subtoggle">
+          <div class="txt"><b><i class="fas fa-clone"></i> Dual automation</b><small>A second WhatsApp number for this school (shown in its Settings only when enabled)</small></div>
+          ${togglePill(pfx + "Dual", dual)}
+        </div>
+        <div id="${pfx}DualBody" ${dual ? "" : "hidden"}>
+          <div class="sa-rate-row">
+            <div class="sa-field-group">
+              <label>Dual automation rate per student (Rs)</label>
+              <input type="number" id="${pfx}DualRate" min="0" placeholder="e.g. 50" value="${numVal(s._whatsappDualRate)}">
+            </div>
+            ${chipsHtml(pfx + "DualRate", rateChips.wa)}
+          </div>
+        </div>
+        <div class="sa-calc" id="${pfx}WaCalc"></div>
+      </div>
     </div>`;
-  const price = (id, label, val) => `
-    <div class="sa-field-group">
-      <label>${label}</label>
-      <input type="number" id="${pfx}${id}" min="0" placeholder="Rs" value="${n(val)}">
-    </div>`;
+}
+
+function summaryHtml(pfx) {
+  return `<div class="sa-summary" id="${pfx}Summary"></div>`;
+}
+
+/** Everything in one block (used by Manage School). */
+function deploymentBoxHtml(pfx, s) {
+  s = s || {};
+  // Remember the per-student rates; older schools only have the total, so work the rate back out.
+  const plan = getPlan(s.planId);
+  const lim = Number(s.studentLimit) || Number(plan.studentLimit) || 0;
+  const back = (rate, total) => Number(rate) > 0 ? Number(rate) : (Number(total) > 0 && lim ? Math.round(Number(total) / lim) : 0);
+  s = Object.assign({}, s, {
+    _offlineRate: back(s.offlineRate, s.offlinePrice),
+    // stored rate wins; older rows only have the total, so work the first-number rate out of it
+    _whatsappRate: Number(s.whatsappRate) > 0 ? Number(s.whatsappRate)
+      : back(0, s.whatsappPrice) - (s.whatsappDual ? Number(s.whatsappDualRate) || 0 : 0),
+    _whatsappDualRate: Number(s.whatsappDualRate) || 0
+  });
+  if (s._whatsappRate < 0) s._whatsappRate = 0;
   return `
     <div class="sa-limits-box sa-deploy-box">
-      <h4><i class="fas fa-tags"></i> School category &amp; pricing</h4>
-      <div class="sa-form-row full">
-        <div class="sa-field-group">
-          <label>School category</label>
-          <select id="${pfx}Type">
-            <option value="online" ${type === "online" ? "selected" : ""}>Online</option>
-            <option value="offline" ${type === "offline" ? "selected" : ""}>Offline</option>
-            <option value="hybrid" ${type === "hybrid" ? "selected" : ""}>Hybrid (online + offline)</option>
-          </select>
-        </div>
-      </div>
-
-      <div id="${pfx}OfflineSection" ${off ? "" : "hidden"}>
-        <p class="sa-hint" id="${pfx}HybridNote" ${type === "hybrid" ? "" : "hidden"}><i class="fas fa-database"></i> Database support is always included in hybrid schools.</p>
-      </div>
-
-      <div id="${pfx}OnlineSection" ${onl ? "" : "hidden"}>
-        <div class="sa-lock-list">
-          ${row("Whatsapp", "fab fa-whatsapp", "WhatsApp automation", wa)}
-        </div>
-        <div id="${pfx}DualWrap" ${wa ? "" : "hidden"}>
-          <div class="sa-lock-list">
-            ${row("Dual", "fas fa-clone", "Two WhatsApp numbers (dual sending)", dual)}
-          </div>
-          <p class="sa-hint">Tick to show this school a <b>second WhatsApp number</b> in Settings. Schools with more than 500 active students get it automatically. Each number sends up to 400 messages a day; extra messages wait in the queue.</p>
-        </div>
-      </div>
-
-      ${discountBlock(pfx, "Fy", "fas fa-gift", "First-year discount", "Applies to the first year only, then the school pays the normal price.", s.firstYearDiscountType, s.firstYearDiscountValue)}
-      ${discountBlock(pfx, "Pm", "fas fa-percent", "Permanent discount", "Applies every year, for as long as the school stays with us.", s.permanentDiscountType, s.permanentDiscountValue)}
-      <p class="sa-hint">Both discounts are optional and can be used together — in the first year they add up. Leave a value empty for no discount.</p>
-      <p class="sa-hint">Offline and hybrid schools are marked with a tag in the schools list.</p>
+      <h4><i class="fas fa-tags"></i> Plan discount, apps &amp; pricing</h4>
+      ${discountPanelHtml(pfx, s)}
+      <div class="sa-sep"></div>
+      ${appPanelHtml(pfx, s)}
+      ${waPanelHtml(pfx, s)}
+      ${summaryHtml(pfx)}
     </div>`;
 }
 
-function wireDeploymentBox(pfx) {
+/** Works out every number from what is currently typed/ticked. */
+function calcPricing(pfx) {
   const $ = id => document.getElementById(pfx + id);
-  const sync = () => {
-    const type = $("Type").value;
-    const off = type !== "online", onl = type !== "offline";
-    $("OfflineSection").hidden = !off;
-    $("OnlineSection").hidden = !onl;
-    $("HybridNote").hidden = type !== "hybrid";
-    $("DualWrap").hidden = !(onl && $("Whatsapp").checked);
-    ["Fy", "Pm"].forEach(k => {
-      const pct = $(k + "DiscType").value === "percent";
-      $(k + "DiscValue").placeholder = pct ? "e.g. 10 (%)" : "e.g. 5000 (Rs)";
-    });
+  const ctx = PRICING[pfx] || {};
+  const plan = getPlan(ctx.planId ? ctx.planId() : "");
+  const base = Number(plan.price) || 0;
+  const students = (ctx.limit && ctx.limit()) || Number(plan.studentLimit) || 0;
+  const num = id => { const v = Number($(id) ? $(id).value : 0); return Number.isFinite(v) && v > 0 ? v : 0; };
+  const cut = (type, value) => type === "amount" ? Math.min(value, base) : base * Math.min(value, 100) / 100;
+
+  const pmOn = $("PmOn") && $("PmOn").checked, fyOn = $("FyOn") && $("FyOn").checked;
+  const pmCut = pmOn ? cut($("PmDiscType").value, num("PmDiscValue")) : 0;
+  const fyCut = fyOn ? cut($("FyDiscType").value, num("FyDiscValue")) : 0;
+  const firstYearPlan = Math.max(0, base - pmCut - fyCut);
+  const renewPlan = Math.max(0, base - pmCut);
+
+  const appOn = $("AppOn").checked;
+  const kind = $("AppKind").value === "hybrid" ? "hybrid" : "offline";
+  const appRate = appOn ? num("AppRate") : 0;
+  const appPrice = Math.round(appRate * students);
+
+  const waAllowed = !(appOn && kind === "offline");     // an offline-only school can't have WhatsApp automation
+  const waOn = waAllowed && $("Whatsapp").checked;
+  const dualOn = waOn && $("Dual").checked;
+  const waRate = waOn ? num("WaRate") : 0;
+  const dualRate = dualOn ? num("DualRate") : 0;
+  const waPrice = Math.round(waRate * students);
+  const dualPrice = Math.round(dualRate * students);
+
+  const addons = appPrice + waPrice + dualPrice;
+  return {
+    plan, base, students, pmCut, fyCut, pmOn, fyOn, firstYearPlan, renewPlan,
+    appOn, kind, appRate, appPrice, waAllowed, waOn, dualOn, waRate, dualRate, waPrice, dualPrice,
+    addons, total: firstYearPlan + addons, renewTotal: renewPlan + addons,
+    hasDiscount: pmCut + fyCut > 0
   };
-  ["Type", "Whatsapp", "FyDiscType", "PmDiscType"].forEach(id => $(id).addEventListener("change", sync));
-  sync();
 }
 
-/** Reads the box back into the API fields. Returns { error } on bad input. */
+/** Repaints every live number (discount result, per-add-on calculation, subtotal, plan card price). */
+function refreshPricing(pfx) {
+  const $ = id => document.getElementById(pfx + id);
+  if (!$("AppOn")) return;
+  const c = calcPricing(pfx);
+  const stu = c.students ? c.students.toLocaleString() + " students" : "no student limit yet";
+
+  // add-on cards
+  $("AppCard").classList.toggle("on", c.appOn);
+  $("AppBody").hidden = !c.appOn;
+  $("AppKindNote").innerHTML = c.kind === "hybrid"
+    ? '<i class="fas fa-database"></i> Hybrid = offline app + online features. Database support is always included.'
+    : '<i class="fas fa-plug-circle-xmark"></i> Offline = works fully without internet. WhatsApp automation is not available.';
+  $("AppCalc").innerHTML = c.appOn
+    ? `<span>${stu} × ${fmtRs(c.appRate)}</span><b>${fmtRs(c.appPrice)}</b>`
+    : "";
+
+  const waCard = $("WaCard");
+  waCard.classList.toggle("disabled", !c.waAllowed);
+  waCard.classList.toggle("on", c.waOn);
+  $("Whatsapp").disabled = !c.waAllowed;
+  $("WaSub").textContent = c.waAllowed ? "Automatic fee, attendance and notice messages" : "Not available with the Offline app — pick Hybrid or turn the app off";
+  $("WaBody").hidden = !c.waOn;
+  $("DualBody").hidden = !c.dualOn;
+  $("WaCalc").innerHTML = c.waOn
+    ? `<span>${stu} × ${fmtRs(c.waRate)}</span><b>${fmtRs(c.waPrice)}</b>` +
+      (c.dualOn ? `<span>Dual: ${stu} × ${fmtRs(c.dualRate)}</span><b>${fmtRs(c.dualPrice)}</b>` : "")
+    : "";
+
+  // discount rows + live "price cut" result
+  ["Pm", "Fy"].forEach(k => {
+    const on = $(k + "On").checked;
+    $(k + "Row").classList.toggle("on", on);
+    $(k + "Row").querySelector(".sa-disc-fields").hidden = !on;
+    const pct = $(k + "DiscType").value === "percent";
+    $(k + "DiscValue").placeholder = pct ? "e.g. 10" : "e.g. 5000";
+  });
+  const cutTotal = c.pmCut + c.fyCut;
+  $("DiscResult").innerHTML = c.hasDiscount
+    ? `<div class="sa-disc-line"><s>${fmtRs(c.base)}</s><i class="fas fa-arrow-right"></i><b>${fmtRs(c.firstYearPlan)}</b><em>− ${fmtRs(cutTotal)}</em></div>` +
+      (c.fyCut > 0 ? `<div class="sa-hint">From the 2nd year the plan is ${fmtRs(c.renewPlan)}.</div>` : "")
+    : "";
+
+  // plan cards (Add School wizard)
+  document.querySelectorAll(".sa-plan-card").forEach(card => {
+    const pr = card.querySelector(".sa-pc-price");
+    if (!pr) return;
+    const id = card.getAttribute("data-plan");
+    const p = getPlan(id), isSel = PRICING[pfx] && PRICING[pfx].planId() === id;
+    pr.innerHTML = isSel && c.hasDiscount
+      ? `<s>${fmtRs(p.price)}</s> <b>${fmtRs(c.firstYearPlan)}</b>`
+      : `<b>${fmtRs(p.price)}</b>`;
+    card.querySelector(".sa-pc-badge").hidden = !(isSel && c.hasDiscount);
+  });
+
+  // summary
+  const row = (label, val, cls) => `<div class="sa-sum-row ${cls || ""}"><span>${label}</span><b>${val}</b></div>`;
+  let html = row(`Plan · ${SSX.esc(c.plan.label || "—")}`, fmtRs(c.base));
+  if (c.pmCut > 0) html += row("Discount (every year)", "− " + fmtRs(c.pmCut), "neg");
+  if (c.fyCut > 0) html += row("Discount (first year)", "− " + fmtRs(c.fyCut), "neg");
+  if (c.appOn) html += row(`${c.kind === "hybrid" ? "Hybrid" : "Offline"} app · ${stu}`, fmtRs(c.appPrice));
+  if (c.waOn) html += row("WhatsApp automation", fmtRs(c.waPrice));
+  if (c.dualOn) html += row("Dual automation", fmtRs(c.dualPrice));
+  html += `<div class="sa-sum-total"><span>Subtotal${c.fyCut > 0 ? " (first year)" : ""}</span><b>${fmtRs(c.total)}</b></div>`;
+  if (c.fyCut > 0) html += `<p class="sa-hint">From the 2nd year: ${fmtRs(c.renewTotal)}</p>`;
+  $("Summary").innerHTML = html;
+
+  const foot = document.getElementById("wizTotal");
+  if (foot && pfx === "new") foot.innerHTML = `Subtotal <b>${fmtRs(c.total)}</b>`;
+}
+
+function wireDeploymentBox(pfx, ctx) {
+  if (ctx) PRICING[pfx] = ctx;
+  const $ = id => document.getElementById(pfx + id);
+  const refresh = () => refreshPricing(pfx);
+
+  // segmented buttons (% / Rs, Offline / Hybrid)
+  document.querySelectorAll(`[data-seg^="${pfx}"]`).forEach(seg => {
+    seg.addEventListener("click", e => {
+      const b = e.target.closest("button[data-val]");
+      if (!b) return;
+      seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      document.getElementById(seg.getAttribute("data-seg")).value = b.getAttribute("data-val");
+      refresh();
+    });
+  });
+  // quick rate chips (300 / 500 / ...)
+  document.querySelectorAll(`[data-fill^="${pfx}"]`).forEach(chip => {
+    chip.addEventListener("click", () => {
+      document.getElementById(chip.getAttribute("data-fill")).value = chip.getAttribute("data-v");
+      refresh();
+    });
+  });
+  ["AppOn", "Whatsapp", "Dual", "PmOn", "FyOn", "AppRate", "WaRate", "DualRate", "PmDiscValue", "FyDiscValue"]
+    .forEach(id => { $(id).addEventListener("input", refresh); $(id).addEventListener("change", refresh); });
+
+  // "Add discount" button
+  $("DiscBtn").addEventListener("click", () => {
+    const panel = $("DiscPanel"), btn = $("DiscBtn");
+    if (panel.hidden) {
+      panel.hidden = false;
+      $("PmOn").checked = true;
+      btn.classList.add("active");
+      btn.innerHTML = '<i class="fas fa-xmark"></i> <span>Remove discount</span>';
+      $("PmDiscValue").focus();
+    } else {
+      ["Pm", "Fy"].forEach(k => { $(k + "On").checked = false; $(k + "DiscValue").value = ""; });
+      panel.hidden = true;
+      btn.classList.remove("active");
+      btn.innerHTML = '<i class="fas fa-tag"></i> <span>Add discount</span>';
+    }
+    refresh();
+  });
+
+  // things that change the pack size: the plan picker and the student limit
+  if (ctx && ctx.watch) ctx.watch.forEach(el => { if (el) { el.addEventListener("input", refresh); el.addEventListener("change", refresh); } });
+  refresh();
+}
+
+/** Reads the pricing controls back into API fields. Returns { error } on bad input. */
 function readDeploymentBox(pfx) {
   const $ = id => document.getElementById(pfx + id);
-  const money = id => {
+  const c = calcPricing(pfx);
+  const check = (on, id, label) => {
+    if (!on) return null;
     const raw = ($(id).value || "").trim();
-    if (raw === "") return 0;
+    if (raw === "") return null;
     const v = Number(raw);
-    if (!Number.isFinite(v) || v < 0 || v > 100000000) return NaN;
-    return Math.round(v);
+    if (!Number.isFinite(v) || v < 0 || v > 10000000) return label + " must be a valid number.";
+    return null;
   };
-  const schoolType = $("Type").value;
-  const offlineApp = schoolType !== "online";
-  const onlineSide = schoolType !== "offline";
-  const databaseSupported = schoolType === "hybrid";   // only hybrid schools, always on
-  const whatsappAutomation = onlineSide && $("Whatsapp").checked;
-  const whatsappDual = whatsappAutomation && $("Dual").checked;
-  const disc = key => {
-    const type = $(key + "DiscType").value === "amount" ? "amount" : "percent";
-    const raw = ($(key + "DiscValue").value || "").trim();
-    const value = raw === "" ? 0 : Number(raw);
-    return { type, value };
-  };
-  const fy = disc("Fy"), pm = disc("Pm");
-  for (const [d, label] of [[fy, "First-year discount"], [pm, "Permanent discount"]]) {
-    if (!Number.isFinite(d.value) || d.value < 0) return { error: label + " must be a valid positive number." };
-    if (d.type === "percent" && d.value > 100) return { error: label + " cannot be more than 100%." };
-    if (d.type === "amount" && d.value > 100000000) return { error: label + " amount is too large." };
+  for (const [on, id, label] of [[c.appOn, "AppRate", "App rate per student"], [c.waOn, "WaRate", "WhatsApp rate per student"], [c.dualOn, "DualRate", "Dual automation rate per student"]]) {
+    const err = check(on, id, label);
+    if (err) return { error: err };
   }
-  const out = {
-    schoolType, offlineApp, databaseSupported, whatsappAutomation, whatsappDual,
-    // "price" 0 = no custom price: the school pays its plan price minus the discounts below.
-    price: 0,
+  for (const [k, label] of [["Pm", "Discount"], ["Fy", "First-year discount"]]) {
+    if (!$(k + "On").checked) continue;
+    const v = Number($(k + "DiscValue").value || 0), type = $(k + "DiscType").value;
+    if (!Number.isFinite(v) || v < 0) return { error: label + " must be a valid positive number." };
+    if (type === "percent" && v > 100) return { error: label + " cannot be more than 100%." };
+    if (type === "amount" && v > 100000000) return { error: label + " amount is too large." };
+  }
+  const schoolType = c.appOn ? c.kind : "online";
+  const disc = k => $(k + "On").checked
+    ? { type: $(k + "DiscType").value === "amount" ? "amount" : "percent", value: Number($(k + "DiscValue").value) || 0 }
+    : { type: "percent", value: 0 };
+  const fy = disc("Fy"), pm = disc("Pm");
+  return {
+    schoolType,
+    offlineApp: schoolType !== "online",
+    databaseSupported: schoolType === "hybrid",     // always on for hybrid, off otherwise
+    whatsappAutomation: c.waOn,
+    whatsappDual: c.dualOn,
+    price: 0,                                       // 0 = plan price minus discounts (+ add-ons below)
+    offlineRate: Math.round(c.appRate), offlinePrice: c.appPrice,
+    whatsappRate: Math.round(c.waRate), whatsappDualRate: Math.round(c.dualRate),
+    whatsappPrice: c.waPrice + c.dualPrice,         // WhatsApp total includes the dual number
     firstYearDiscountType: fy.type, firstYearDiscountValue: fy.value,
-    permanentDiscountType: pm.type, permanentDiscountValue: pm.value,
-    // add-on prices (offline app / database / WhatsApp) are no longer entered here
+    permanentDiscountType: pm.type, permanentDiscountValue: pm.value
   };
-  return out;
 }
 
-/** What this school is charged: its own price if set, else its plan price. */
-function schoolPriceValue(s) {
+/** What this school is charged per year (first-year discount counts only while in the first year):
+    discounted plan price + offline/hybrid app + WhatsApp automation (incl. dual). */
+function schoolPriceBreakdown(s) {
   const base = Number(getPlan(s.planId).price) || 0;
   const cut = (type, value) => {
     const v = Number(value) || 0;
-    return type === "amount" ? v : base * Math.min(v, 100) / 100;
+    return type === "amount" ? Math.min(v, base) : base * Math.min(v, 100) / 100;
   };
   const hasDiscount = Number(s.firstYearDiscountValue) > 0 || Number(s.permanentDiscountValue) > 0;
+  let plan;
   if (!hasDiscount) {
     const own = Number(s.price) || 0;           // older schools that still have a fixed custom price
-    return own > 0 ? own : base;
+    plan = own > 0 ? own : base;
+  } else {
+    const reg = s.registeredAt ? new Date(s.registeredAt).getTime() : NaN;
+    const inFirstYear = !Number.isFinite(reg) || Date.now() < reg + 365 * 24 * 3600 * 1000;
+    let total = cut(s.permanentDiscountType, s.permanentDiscountValue);
+    if (inFirstYear) total += cut(s.firstYearDiscountType, s.firstYearDiscountValue);
+    plan = Math.max(0, Math.round(base - total));
   }
-  // First-year discount only counts while the school is within its first year.
-  const reg = s.registeredAt ? new Date(s.registeredAt).getTime() : NaN;
-  const inFirstYear = !Number.isFinite(reg) || Date.now() < reg + 365 * 24 * 3600 * 1000;
-  let total = cut(s.permanentDiscountType, s.permanentDiscountValue);
-  if (inFirstYear) total += cut(s.firstYearDiscountType, s.firstYearDiscountValue);
-  return Math.max(0, Math.round(base - total));
+  const app = s.offlineApp ? Number(s.offlinePrice) || 0 : 0;
+  const wa = s.whatsappAutomation ? Number(s.whatsappPrice) || 0 : 0;
+  return { base, plan, app, wa, total: plan + app + wa };
 }
+function schoolPriceValue(s) { return schoolPriceBreakdown(s).total; }
 
 /* ── ADD SCHOOL MODAL ─────────────────────────────────────── */
 let newSchoolLogoData = "";
+
+const WIZ_STEPS = 4;
+let wizStep = 1;
+
+function showWizStep(n) {
+  wizStep = Math.max(1, Math.min(WIZ_STEPS, n));
+  document.querySelectorAll("#addSchoolOverlay .sa-wiz-pane").forEach(p => {
+    p.hidden = Number(p.getAttribute("data-step")) !== wizStep;
+  });
+  document.querySelectorAll("#addSchoolOverlay .sa-step").forEach(st => {
+    const i = Number(st.getAttribute("data-step"));
+    st.classList.toggle("on", i === wizStep);
+    st.classList.toggle("done", i < wizStep);
+  });
+  document.getElementById("wizBack").hidden = wizStep === 1;
+  document.getElementById("wizNext").hidden = wizStep === WIZ_STEPS;
+  document.getElementById("saveNewSchool").hidden = wizStep !== WIZ_STEPS;
+  const body = document.querySelector("#addSchoolOverlay .sa-modal-body");
+  if (body) body.scrollTop = 0;
+  refreshPricing("new");
+}
+
+/** Checks the fields of one step before moving on. Returns true when OK. */
+function validateWizStep(n) {
+  if (n === 1) {
+    const name = document.getElementById("newSchoolName").value.trim();
+    if (!name) { saToast("Please enter the school name.", "error"); document.getElementById("newSchoolName").focus(); return false; }
+    const prefix = document.getElementById("newSchoolPrefix").value.trim();
+    if (prefix && prefix.replace(/[^A-Za-z]/g, "").length < 2) { saToast("Prefix needs 2 to 5 letters (or leave it empty).", "error"); return false; }
+    const contact = document.getElementById("newSchoolContact").value.trim();
+    if (contact && contact.replace(/\D/g, "").length < 7) { saToast("Enter a valid contact number.", "error"); return false; }
+  }
+  if (n === 2 && !currentPlanId) { saToast("Please choose a plan.", "error"); return false; }
+  return true;
+}
 
 async function openAddSchoolModal() {
   try {
@@ -795,9 +1065,9 @@ async function openAddSchoolModal() {
   }
   document.getElementById("newSchoolName").value = "";
   document.getElementById("newSchoolPrefix").value = "";
+  document.getElementById("newSchoolPrefixPreview").textContent = "HRK";
   document.getElementById("newSchoolCity").value = "";
-  document.getElementById("newSchoolDeployment").innerHTML = deploymentBoxHtml("new", {});
-  wireDeploymentBox("new");
+  document.getElementById("newSchoolContact").value = "";
   document.getElementById("newSchoolStudentLimit").value = "";
   document.getElementById("newSchoolStaffLimit").value = "";
   newSchoolLogoData = "";
@@ -806,13 +1076,26 @@ async function openAddSchoolModal() {
   renderPlanCards();
   renderExtraLockOptions();
 
+  // pricing parts live in different wizard steps but share one calculator
+  document.getElementById("newSchoolDiscount").innerHTML = discountPanelHtml("new", {});
+  document.getElementById("newSchoolAddons").innerHTML = appPanelHtml("new", {}) + waPanelHtml("new", {});
+  document.getElementById("newSchoolSummary").innerHTML = summaryHtml("new");
+  const limitInput = document.getElementById("newSchoolStudentLimit");
+  wireDeploymentBox("new", {
+    planId: () => currentPlanId,
+    limit: () => Number(limitInput.value) > 0 ? Number(limitInput.value) : 0,
+    watch: [limitInput]
+  });
+
   const idPreview = document.getElementById("newSchoolIdPreview");
   idPreview.value = "Generating…";
   apiPreviewNextSchoolId()
     .then(res => { idPreview.value = res.schoolId; })
     .catch(() => { idPreview.value = "Assigned when saved"; });
 
+  showWizStep(1);
   document.getElementById("addSchoolOverlay").classList.add("open");
+  setTimeout(() => document.getElementById("newSchoolName").focus(), 60);
 }
 function closeAddSchoolModal() {
   document.getElementById("addSchoolOverlay").classList.remove("open");
@@ -823,6 +1106,23 @@ document.getElementById("closeAddSchool").addEventListener("click", closeAddScho
 document.getElementById("cancelAddSchool").addEventListener("click", closeAddSchoolModal);
 document.getElementById("addSchoolOverlay").addEventListener("click", function (e) {
   if (e.target === this) closeAddSchoolModal();
+});
+document.getElementById("wizNext").addEventListener("click", () => {
+  if (validateWizStep(wizStep)) showWizStep(wizStep + 1);
+});
+document.getElementById("wizBack").addEventListener("click", () => showWizStep(wizStep - 1));
+document.querySelectorAll("#addSchoolOverlay .sa-step").forEach(st => {
+  st.addEventListener("click", () => {
+    const target = Number(st.getAttribute("data-step"));
+    if (target <= wizStep) { showWizStep(target); return; }
+    for (let i = wizStep; i < target; i++) if (!validateWizStep(i)) { showWizStep(i); return; }
+    showWizStep(target);
+  });
+});
+// live "student IDs will look like ..." under the prefix box (up to 5 letters)
+document.getElementById("newSchoolPrefix").addEventListener("input", function () {
+  this.value = this.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
+  document.getElementById("newSchoolPrefixPreview").textContent = this.value || "HRK";
 });
 
 document.getElementById("newSchoolLogoInput").addEventListener("change", async function (e) {
@@ -845,13 +1145,13 @@ document.getElementById("newSchoolLogoInput").addEventListener("change", async f
 /* SECURITY: Add School is a privileged super-admin action, so every
    field is run through the shared schema validator (allow-list text
    for the name, real integer checks with sane bounds for the seat
-   limits) instead of only checking "name is non-empty". Prefix
-   sanitization is unchanged (still forced to A-Z, max 4 chars) since
-   it feeds directly into generated student/staff IDs. */
+   limits). Prefix is forced to A-Z, max 5 chars, because it feeds
+   directly into generated student/staff IDs. */
 document.getElementById("saveNewSchool").addEventListener("click", async function () {
   const btn = this;
+  for (let i = 1; i < WIZ_STEPS; i++) if (!validateWizStep(i)) { showWizStep(i); return; }
   const nameField = document.getElementById("newSchoolName");
-  const prefix = document.getElementById("newSchoolPrefix").value.trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  const prefix = document.getElementById("newSchoolPrefix").value.trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
   const customLimitField = document.getElementById("newSchoolStudentLimit");
   const customStaffLimitField = document.getElementById("newSchoolStaffLimit");
 
@@ -861,8 +1161,9 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
     staffLimit: SSValidate.rules.integer({ required: false, min: 1, max: 10000, label: "Staff limit" }),
   };
   const deployment = readDeploymentBox("new");
-  if (deployment.error) { saToast(deployment.error, "error"); return; }
+  if (deployment.error) { saToast(deployment.error, "error"); showWizStep(3); return; }
   const city = document.getElementById("newSchoolCity").value.trim().replace(/[<>]/g, "").slice(0, 80);
+  const contact = document.getElementById("newSchoolContact").value.trim().replace(/[^0-9+()\-\s]/g, "").slice(0, 40);
   const { ok, values, errors } = SSValidate.validate(
     {
       name: nameField.value,
@@ -883,7 +1184,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
   const customStaffLimit = values.staffLimit;
 
   // No username is generated or set here — schools log in with their
-  // School ID + the auto-generated permanent security code (password).
+  // School ID + the auto-generated ONE-TIME security code (valid 15 minutes).
 
   const plan = getPlan(currentPlanId);
   const locks = planLocks(plan).slice();
@@ -892,7 +1193,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
   btn.disabled = true;
   try {
     const created = await apiCreateSchool({
-      name, prefix, city,
+      name, prefix, city, contact,
       ...deployment,
       planId: currentPlanId,
       studentLimit: customLimit || plan.studentLimit,
@@ -906,7 +1207,8 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
     openCredentialsModal(
       created.name, created.password,
       `${created.name} added as ${created.schoolId}.`,
-      created.schoolId
+      created.schoolId,
+      created.expiresAt
     );
   } catch (err) {
     saToast("Couldn't add school: " + err.message, "error");
@@ -922,14 +1224,39 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
    one-time either — it can also be viewed later from that school's
    "Manage school" page.
    ═══════════════════════════════════════════════════════════ */
-function openCredentialsModal(schoolName, code, toastMsg, schoolId) {
+/* One-time code countdown: paints mm:ss into `el` until `expiresAt`, then marks it expired. */
+let codeTimers = [];
+function startCodeCountdown(wrapEl, expiresAt) {
+  if (!wrapEl) return;
+  const span = wrapEl.querySelector("span");
+  const end = expiresAt ? new Date(expiresAt).getTime() : Date.now() + 15 * 60 * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+    span.textContent = String(Math.floor(left / 60)).padStart(2, "0") + ":" + String(left % 60).padStart(2, "0");
+    wrapEl.classList.toggle("expired", left === 0);
+    wrapEl.classList.toggle("soon", left > 0 && left <= 120);
+    if (left === 0) { wrapEl.innerHTML = '<i class="fas fa-circle-xmark"></i> <span>Expired</span> — generate a new code'; clearInterval(id); }
+  };
+  const id = setInterval(tick, 1000);
+  codeTimers.push(id);
+  tick();
+}
+function stopCodeTimers() { codeTimers.forEach(clearInterval); codeTimers = []; }
+
+function openCredentialsModal(schoolName, code, toastMsg, schoolId, expiresAt) {
   document.getElementById("credSchoolName").textContent = schoolName;
   document.getElementById("credSchoolId").textContent = schoolId || "—";
   document.getElementById("credSecurityCode").textContent = code;
   document.getElementById("credentialsOverlay").classList.add("open");
+  stopCodeTimers();
+  const timer = document.getElementById("credTimer");
+  timer.className = "sa-code-timer";
+  timer.innerHTML = '<i class="fas fa-hourglass-half"></i> <span>15:00</span> left';
+  startCodeCountdown(timer, expiresAt);
   if (toastMsg) saToast(toastMsg, "success");
 }
 function closeCredentialsModal() {
+  stopCodeTimers();
   document.getElementById("credentialsOverlay").classList.remove("open");
   document.getElementById("credSecurityCode").textContent = "— — — — — — —";
   document.getElementById("credSchoolName").textContent = "—";
@@ -1035,7 +1362,8 @@ function renderSchoolsTable(filterText) {
     schools = schools.filter(s =>
       s.name.toLowerCase().includes(q) ||
       (s.schoolId || "").toLowerCase().includes(q) ||
-      (s.city || "").toLowerCase().includes(q)
+      (s.city || "").toLowerCase().includes(q) ||
+      (s.contact || "").toLowerCase().includes(q)
     );
   }
   if (!schools.length) {
@@ -1058,15 +1386,19 @@ function renderSchoolsTable(filterText) {
               <div class="sa-school-cell">
                 ${schoolLogoCell(s)}
                 <div class="sa-school-text">
-                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="' + (s.schoolType === "hybrid" ? "Hybrid school" : "Offline app") + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> ' + (s.schoolType === "hybrid" ? "Hybrid" : "Offline") + '</span>' : ""}${s.whatsappDualAllowed && s.schoolType !== "offline" && (s.schoolType === "hybrid" || !s.offlineApp) ? ' <span class="sa-badge" title="Can link two WhatsApp numbers' + (s.whatsappDual ? ' (switched on)' : ' (more than 500 students)') + '"><i class="fab fa-whatsapp"></i> x2</span>' : ""}</div>
+                  <div class="sa-school-name">${SSValidate.escapeHtml(s.name)}${s.offlineApp ? ' <span class="sa-badge sa-badge-offline" title="' + (s.schoolType === "hybrid" ? "Hybrid school" : "Offline app") + (s.databaseSupported ? ' + database' : '') + '"><i class="fas fa-plug-circle-xmark"></i> ' + (s.schoolType === "hybrid" ? "Hybrid" : "Offline") + '</span>' : ""}${s.whatsappDual && s.whatsappAutomation && s.schoolType !== "offline" ? ' <span class="sa-badge sa-badge-dual" title="Dual WhatsApp is enabled for this school"><i class="fab fa-whatsapp"></i> Dual</span>' : ""}</div>
                   ${s.city ? `<div class="sa-school-city"><i class="fas fa-location-dot"></i> ${SSValidate.escapeHtml(s.city)}</div>` : ""}
+                  ${s.contact ? `<div class="sa-school-city"><i class="fas fa-phone"></i> ${SSValidate.escapeHtml(s.contact)}</div>` : ""}
                 </div>
               </div>
             </td>
             <td><span class="sa-school-id">${SSValidate.escapeHtml(s.schoolId || "—")}</span></td>
             <td>
               <span class="sa-badge ${planBadgeClass(s.planId)}">${plan.label}</span>
-              <div class="sa-price-sub">Rs ${schoolPriceValue(s).toLocaleString()}</div>
+              ${(() => { const pb = schoolPriceBreakdown(s);
+                const tip = "Plan " + fmtRs(pb.plan) + (pb.plan < pb.base ? " (was " + fmtRs(pb.base) + ")" : "") + (pb.app ? " + App " + fmtRs(pb.app) : "") + (pb.wa ? " + WhatsApp " + fmtRs(pb.wa) : "");
+                return `<div class="sa-price-sub" title="${SSX.esc(tip)}">${pb.plan < pb.base ? `<s class="sa-price-was">${fmtRs(pb.base)}</s> ` : ""}${fmtRs(pb.total)}</div>` +
+                  (pb.app || pb.wa ? `<div class="sa-price-addons">${pb.app ? "+ App " + fmtRs(pb.app) : ""}${pb.app && pb.wa ? " · " : ""}${pb.wa ? "+ WA " + fmtRs(pb.wa) : ""}</div>` : ""); })()}
             </td>
             <td>${usageCell(usageInfo(s.studentCount, s.studentLimit))}</td>
             <td>${usageCell(usageInfo(s.staffCount, s.staffLimit))}</td>
@@ -1173,16 +1505,20 @@ function openManageSchool(id) {
         <input type="text" id="mgName" value="${SSX.esc(school.name)}">
       </div>
     </div>
-    <div class="sa-form-row full sa-field-group">
+    <div class="sa-form-row sa-field-group">
       <div>
-        <label>City</label>
+        <label>City / location</label>
         <input type="text" id="mgCity" value="${SSX.esc(school.city || "")}" maxlength="80" placeholder="e.g. Attock">
+      </div>
+      <div>
+        <label>Contact number</label>
+        <input type="tel" id="mgContact" value="${SSX.esc(school.contact || "")}" maxlength="40" placeholder="e.g. 0300 1234567">
       </div>
     </div>
     <div class="sa-form-row full sa-field-group">
       <div>
-        <label>Registration prefix <span style="font-size:0.76rem;font-weight:400;color:var(--ink-faint);">(2–4 letters · used in student IDs)</span></label>
-        <input type="text" id="mgPrefix" value="${SSX.esc(school.prefix || "")}" maxlength="4" placeholder="Auto from name" style="text-transform:uppercase;letter-spacing:0.08em;">
+        <label>Registration prefix <span style="font-size:0.76rem;font-weight:400;color:var(--ink-faint);">(2–5 letters · used in student IDs)</span></label>
+        <input type="text" id="mgPrefix" value="${SSX.esc(school.prefix || "")}" maxlength="5" placeholder="Auto from name" style="text-transform:uppercase;letter-spacing:0.08em;">
         <p class="sa-hint">Student IDs look like <strong>${school.prefix || "HRK"}_77001</strong>. Leave blank to auto-derive from school name initials.</p>
       </div>
     </div>
@@ -1235,7 +1571,7 @@ function openManageSchool(id) {
 
     <div class="sa-limits-box" style="margin-top:18px;">
       <h4><i class="fas fa-key"></i> Login credentials</h4>
-      <p class="sa-hint" style="margin-top:0;margin-bottom:10px;">This school logs in with its School ID and permanent security code below — there's no username.</p>
+      <p class="sa-hint" style="margin-top:0;margin-bottom:10px;">The school activates (or resets its password) with its School ID and a <b>one-time security code that expires after 15 minutes</b>. Codes can't be viewed later — generate a new one whenever the school needs it.</p>
       <div class="sa-cred-item">
         <label>School ID</label>
         <div class="sa-cred-value">
@@ -1245,12 +1581,15 @@ function openManageSchool(id) {
       </div>
       <div class="sa-cred-item">
         <label>Security code</label>
-        <div class="sa-cred-code-box">
-          <span class="sa-cred-code" id="mgCredCode">${SSX.esc(school.password || "—")}</span>
+        <div class="sa-code-status" id="mgCodeStatus"></div>
+        <div class="sa-cred-code-box" id="mgCodeBox" hidden>
+          <span class="sa-cred-code" id="mgCredCode">—</span>
           <button type="button" class="sa-cred-copy-btn" id="mgCopyCode" title="Copy security code"><i class="fas fa-copy"></i></button>
         </div>
+        <div class="sa-code-timer" id="mgCodeTimer" hidden><i class="fas fa-hourglass-half"></i> <span>15:00</span> left</div>
       </div>
-      <button type="button" class="sa-btn-secondary sa-cred-copy-all" id="mgCopyCredAll"><i class="fas fa-copy"></i> Copy School ID &amp; code together</button>
+      <button type="button" class="sa-btn-add sa-cred-copy-all" id="mgGenCode"><i class="fas fa-rotate"></i> Generate new one-time code</button>
+      <button type="button" class="sa-btn-secondary sa-cred-copy-all" id="mgCopyCredAll" hidden><i class="fas fa-copy"></i> Copy School ID &amp; code together</button>
     </div>
 
     <div class="sa-limits-box" style="margin-top:18px;">
@@ -1278,7 +1617,11 @@ function openManageSchool(id) {
     </div>
   `;
 
-  wireDeploymentBox("mg");
+  wireDeploymentBox("mg", {
+    planId: () => document.getElementById("mgPlan").value,
+    limit: () => Number(document.getElementById("mgStudentLimit").value) > 0 ? Number(document.getElementById("mgStudentLimit").value) : 0,
+    watch: [document.getElementById("mgPlan"), document.getElementById("mgStudentLimit")]
+  });
   document.getElementById("mgLogoInput").addEventListener("change", async function (e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -1340,10 +1683,47 @@ function openManageSchool(id) {
     copyText(`School ID: ${id}\nSecurity code: ${c}`, "School ID & security code copied.");
   });
 
+  // Status of the code on file (the code itself is never sent back to the browser)
+  const paintCodeStatus = expiresAt => {
+    const st = document.getElementById("mgCodeStatus");
+    const active = expiresAt && new Date(expiresAt).getTime() > Date.now();
+    st.className = "sa-code-status " + (active ? "active" : "none");
+    st.innerHTML = active
+      ? '<i class="fas fa-circle-check"></i> A code is active — it is hidden for security'
+      : '<i class="fas fa-circle-minus"></i> No active code (none yet, already used, or expired)';
+  };
+  stopCodeTimers();
+  paintCodeStatus(school.securityCodeExpiry);
+  document.getElementById("mgGenCode").addEventListener("click", async function () {
+    const btn = this;
+    const active = school.securityCodeExpiry && new Date(school.securityCodeExpiry).getTime() > Date.now();
+    if (active && !confirm("A code is already active. Generating a new one cancels it immediately. Continue?")) return;
+    btn.disabled = true;
+    try {
+      const res = await apiGenerateSecurityCode(school.id);
+      school.securityCodeExpiry = res.expiresAt;
+      document.getElementById("mgCredCode").textContent = res.password;
+      document.getElementById("mgCodeBox").hidden = false;
+      document.getElementById("mgCopyCredAll").hidden = false;
+      const timer = document.getElementById("mgCodeTimer");
+      timer.hidden = false; timer.className = "sa-code-timer";
+      timer.innerHTML = '<i class="fas fa-hourglass-half"></i> <span>15:00</span> left';
+      stopCodeTimers();
+      startCodeCountdown(timer, res.expiresAt);
+      paintCodeStatus(res.expiresAt);
+      saToast("New one-time code generated — valid for 15 minutes.", "success");
+    } catch (err) {
+      saToast("Couldn't generate a code: " + err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   document.getElementById("manageSchoolOverlay").classList.add("open");
 }
 
 function closeManageSchool() {
+  stopCodeTimers();
   document.getElementById("manageSchoolOverlay").classList.remove("open");
   managingSchoolId = null;
   managingLogoData = null;
@@ -1357,7 +1737,7 @@ document.getElementById("manageSchoolOverlay").addEventListener("click", functio
 /* SECURITY: same allow-list/length-limit schema as Add School. */
 document.getElementById("saveManageSchool").addEventListener("click", async function () {
   if (!managingSchoolId) return;
-  const prefix = document.getElementById("mgPrefix").value.trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  const prefix = document.getElementById("mgPrefix").value.trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
   const planId = document.getElementById("mgPlan").value;
 
   const mgSchema = {
@@ -1378,6 +1758,7 @@ document.getElementById("saveManageSchool").addEventListener("click", async func
   const deployment = readDeploymentBox("mg");
   if (deployment.error) { saToast(deployment.error, "error"); return; }
   const city = document.getElementById("mgCity").value.trim().replace(/[<>]/g, "").slice(0, 80);
+  const contact = document.getElementById("mgContact").value.trim().replace(/[^0-9+()\-\s]/g, "").slice(0, 40);
 
   const name = values.name;
   const studentLimit = values.studentLimit || getPlan(planId).studentLimit;
@@ -1387,7 +1768,7 @@ document.getElementById("saveManageSchool").addEventListener("click", async func
     .filter(cb => cb.checked)
     .map(cb => cb.getAttribute("data-feature"));
 
-  const patch = { name, prefix, city, planId, studentLimit, staffLimit, locks, ...deployment };
+  const patch = { name, prefix, city, contact, planId, studentLimit, staffLimit, locks, ...deployment };
   if (managingLogoData !== null) patch.logo = managingLogoData;
 
   const btn = this;

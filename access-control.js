@@ -176,7 +176,7 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
   function addSchool(data) {
     const schools = getSchools();
     const plan = PLANS[data.planId] || PLANS.basic;
-    const rawPrefix = (data.prefix || "").trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+    const rawPrefix = (data.prefix || "").trim().toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5);
     const record = {
       id: genSchoolId(),
       name: data.name,
