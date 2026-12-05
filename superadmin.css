@@ -866,3 +866,8 @@ table.sa-table-fit { table-layout: fixed; width: 100%; }
 .sa-usage-fill { height: 100%; background: var(--teal-500); border-radius: 999px; }
 .sa-usage-fill.warn { background: var(--amber-500); }
 .sa-usage-fill.danger { background: var(--red-600); }
+
+/* ── MODE FEE PRICE ── */
+.sa-mf-current { background: var(--teal-100); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; text-align: center; }
+.sa-mf-current small { color: var(--ink-soft); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; font-size: .72rem; }
+.sa-mf-amount { font-family: "Space Grotesk", Inter, sans-serif; font-size: 1.9rem; font-weight: 700; color: var(--teal-700); margin-top: 4px; }

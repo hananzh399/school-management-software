@@ -582,7 +582,7 @@
           <i class="fas fa-chevron-right sa-hub-arrow"></i>
         </button>
         <button type="button" class="sa-hub-item" data-fee-mode="offline">
-          <span class="sa-hub-ico hub-slate"><i class="fas fa-wifi-slash"></i></span>
+          <span class="sa-hub-ico hub-slate"><i class="fas fa-plug-circle-xmark"></i></span>
           <span class="sa-hub-txt"><strong>Offline</strong><small>Works without internet</small></span>
           <i class="fas fa-chevron-right sa-hub-arrow"></i>
         </button>
@@ -595,6 +595,31 @@
     </div>
     <div class="sa-modal-foot">
       <button type="button" class="sa-btn-secondary" id="modeFeesBack"><i class="fas fa-arrow-left"></i> Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ MODE FEE PRICE (per student) ══════════════ -->
+<div class="sa-modal-overlay sa-panel-overlay" id="modeFeePriceOverlay" hidden>
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="modeFeePriceTitle">
+    <div class="sa-modal-head">
+      <h2 id="modeFeePriceTitle"><i class="fas fa-coins"></i> <span id="modeFeePriceName">Mode</span> fees</h2>
+      <button type="button" class="sa-modal-close" id="modeFeePriceClose" aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body">
+      <div class="sa-mf-current">
+        <small>Current price</small>
+        <div class="sa-mf-amount" id="modeFeeCurrent">Loading…</div>
+      </div>
+      <div class="sa-field-group">
+        <label for="modeFeeInput">New price per student (Rs)</label>
+        <input type="number" id="modeFeeInput" min="0" step="any" placeholder="e.g. 10">
+        <p class="sa-hint" id="modeFeeHint"></p>
+      </div>
+    </div>
+    <div class="sa-modal-foot">
+      <button type="button" class="sa-btn-secondary" id="modeFeePriceBack"><i class="fas fa-arrow-left"></i> Back</button>
+      <button type="button" class="sa-btn-add" id="modeFeePriceSave"><i class="fas fa-check"></i> Update price</button>
     </div>
   </div>
 </div>

@@ -2673,16 +2673,88 @@ async function initSuperAdminApp() {
     feesOv.addEventListener("click", (e) => {
       if (e.target === feesOv || e.target.closest("[data-modefees-close]")) { closeFees(); return; }
       const modeBtn = e.target.closest("[data-fee-mode]");
-      if (modeBtn) {
-        const mode = modeBtn.getAttribute("data-fee-mode");
-        document.dispatchEvent(new CustomEvent("sa:modefee-select", { detail: { mode } }));
-        saToast(mode.charAt(0).toUpperCase() + mode.slice(1) + " selected", "success");
-      }
+      if (modeBtn) { closeFees(); openModeFeePrice(modeBtn.getAttribute("data-fee-mode")); }
     });
     const backBtn = document.getElementById("modeFeesBack");
     if (backBtn) backBtn.addEventListener("click", () => { closeFees(); if (payHub) payHub.classList.add("open"); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeFees(); });
   }
+
+  /* ── Price per student for the chosen mode (view + update) ──
+     Server: GET/PUT /mode-fees  ->  { online, hybrid, offline }  (Rs per student).
+     If the server has no such endpoint yet, the values are kept in this browser instead. */
+  const priceOv = document.getElementById("modeFeePriceOverlay");
+  if (!priceOv) return;
+  const LABELS = { online: "Online", hybrid: "Hybrid", offline: "Offline" };
+  const CACHE_KEY = "sa_mode_fees";
+  const nameEl = document.getElementById("modeFeePriceName");
+  const curEl = document.getElementById("modeFeeCurrent");
+  const inputEl = document.getElementById("modeFeeInput");
+  const hintEl = document.getElementById("modeFeeHint");
+  const saveBtn = document.getElementById("modeFeePriceSave");
+  let fees = { online: 0, hybrid: 0, offline: 0 };
+  let current = "online";
+  let remote = true;
+
+  const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch (e) { return {}; } };
+  const writeCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(fees)); } catch (e) {} };
+  const paint = () => {
+    const v = Number(fees[current]) || 0;
+    curEl.textContent = v > 0 ? fmtRate(v) + " / student" : "Not set yet";
+    inputEl.value = v > 0 ? v : "";
+  };
+  const closePrice = () => { priceOv.hidden = true; };
+  const backToModes = () => { closePrice(); document.getElementById("modeFeesOverlay").classList.add("open"); };
+
+  async function openModeFeePrice(mode) {
+    current = mode;
+    nameEl.textContent = LABELS[mode] || mode;
+    hintEl.textContent = "";
+    curEl.textContent = "Loading…";
+    inputEl.value = "";
+    priceOv.hidden = false;
+    try {
+      const data = await apiRequest("/mode-fees");
+      fees = Object.assign({ online: 0, hybrid: 0, offline: 0 }, data || {});
+      remote = true;
+      writeCache();
+    } catch (err) {
+      if (err && /session expired/i.test(err.message)) return;
+      fees = Object.assign({ online: 0, hybrid: 0, offline: 0 }, readCache());
+      remote = false;
+      hintEl.textContent = "Server price list not reachable — showing and saving on this browser only.";
+    }
+    paint();
+    inputEl.focus();
+  }
+
+  saveBtn.addEventListener("click", async function () {
+    const raw = inputEl.value.trim();
+    const val = Number(raw);
+    if (raw === "" || !Number.isFinite(val) || val < 0) { saToast("Enter a valid price per student", "error"); return; }
+    this.disabled = true;
+    const next = Object.assign({}, fees, { [current]: val });
+    try {
+      if (remote) {
+        const saved = await apiRequest("/mode-fees", { method: "PUT", body: JSON.stringify(next) });
+        fees = Object.assign(next, saved || {});
+      } else {
+        fees = next;
+      }
+      writeCache();
+      paint();
+      saToast(LABELS[current] + " price updated to " + fmtRate(val) + " / student", "success");
+    } catch (err) { saToast("Couldn't save: " + err.message, "error"); }
+    finally { this.disabled = false; }
+  });
+  inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter") saveBtn.click(); });
+  document.getElementById("modeFeePriceClose").addEventListener("click", closePrice);
+  document.getElementById("modeFeePriceBack").addEventListener("click", backToModes);
+  priceOv.addEventListener("click", (e) => { if (e.target === priceOv) closePrice(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePrice(); });
+
+  // openModeFeePrice is used by the Mode Fees click handler above
+  window.__openModeFeePrice = openModeFeePrice;
 })();
 
 /* Close the centered settings windows by clicking outside them or pressing Esc */
