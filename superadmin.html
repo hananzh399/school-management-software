@@ -39,6 +39,7 @@
       </div>
       <div class="sa-header-actions">
         <button class="sa-btn-secondary" id="btnPlanManagement"><i class="fas fa-layer-group"></i> Plan Management</button>
+        <button class="sa-btn-secondary" id="btnPaymentManagement"><i class="fas fa-money-check-dollar"></i> Payment Management</button>
         <button class="sa-btn-secondary" id="btnOpenEventImage"><i class="fas fa-image"></i> Event Image</button>
         <button class="sa-btn-secondary" id="btnAppVersionHub"><i class="fas fa-mobile-screen-button"></i> App Version</button>
         <button class="sa-btn-secondary" id="btnOpenFeedback"><i class="fas fa-comments"></i> Feedback</button>
@@ -541,6 +542,59 @@
           <i class="fas fa-chevron-right sa-hub-arrow"></i>
         </button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ PAYMENT MANAGEMENT HUB ══════════════ -->
+<div class="sa-modal-overlay" id="paymentHubOverlay">
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="paymentHubTitle">
+    <div class="sa-modal-head">
+      <h2 id="paymentHubTitle"><i class="fas fa-money-check-dollar"></i> Payment Management</h2>
+      <button type="button" class="sa-modal-close" data-hub-close aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body">
+      <p class="sa-hub-sub">Choose what you would like to manage.</p>
+      <div class="sa-hub-list">
+        <button type="button" class="sa-hub-item" id="btnOpenModeFees">
+          <span class="sa-hub-ico hub-amber"><i class="fas fa-coins"></i></span>
+          <span class="sa-hub-txt"><strong>Mode Fees</strong><small>Fees for Hybrid, Offline and Online schools</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ MODE FEES (Hybrid / Offline / Online) ══════════════ -->
+<div class="sa-modal-overlay" id="modeFeesOverlay">
+  <div class="sa-modal sa-hub-modal" role="dialog" aria-modal="true" aria-labelledby="modeFeesTitle">
+    <div class="sa-modal-head">
+      <h2 id="modeFeesTitle"><i class="fas fa-coins"></i> Mode Fees</h2>
+      <button type="button" class="sa-modal-close" data-modefees-close aria-label="Close"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="sa-modal-body">
+      <p class="sa-hub-sub">Select a school mode.</p>
+      <div class="sa-hub-list">
+        <button type="button" class="sa-hub-item" data-fee-mode="hybrid">
+          <span class="sa-hub-ico hub-teal"><i class="fas fa-shuffle"></i></span>
+          <span class="sa-hub-txt"><strong>Hybrid</strong><small>Online + offline together</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+        <button type="button" class="sa-hub-item" data-fee-mode="offline">
+          <span class="sa-hub-ico hub-slate"><i class="fas fa-wifi-slash"></i></span>
+          <span class="sa-hub-txt"><strong>Offline</strong><small>Works without internet</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+        <button type="button" class="sa-hub-item" data-fee-mode="online">
+          <span class="sa-hub-ico hub-blue"><i class="fas fa-globe"></i></span>
+          <span class="sa-hub-txt"><strong>Online</strong><small>Cloud based</small></span>
+          <i class="fas fa-chevron-right sa-hub-arrow"></i>
+        </button>
+      </div>
+    </div>
+    <div class="sa-modal-foot">
+      <button type="button" class="sa-btn-secondary" id="modeFeesBack"><i class="fas fa-arrow-left"></i> Back</button>
     </div>
   </div>
 </div>

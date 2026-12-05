@@ -2661,6 +2661,28 @@ async function initSuperAdminApp() {
   }
   wire("btnPlanManagement", "planHubOverlay");
   wire("btnAppVersionHub", "appHubOverlay");
+  wire("btnPaymentManagement", "paymentHubOverlay");
+
+  /* Payment Management → Mode Fees → Hybrid / Offline / Online */
+  const payHub = document.getElementById("paymentHubOverlay");
+  const feesOv = document.getElementById("modeFeesOverlay");
+  const openFees = document.getElementById("btnOpenModeFees");
+  if (feesOv && openFees) {
+    openFees.addEventListener("click", () => feesOv.classList.add("open"));
+    const closeFees = () => feesOv.classList.remove("open");
+    feesOv.addEventListener("click", (e) => {
+      if (e.target === feesOv || e.target.closest("[data-modefees-close]")) { closeFees(); return; }
+      const modeBtn = e.target.closest("[data-fee-mode]");
+      if (modeBtn) {
+        const mode = modeBtn.getAttribute("data-fee-mode");
+        document.dispatchEvent(new CustomEvent("sa:modefee-select", { detail: { mode } }));
+        saToast(mode.charAt(0).toUpperCase() + mode.slice(1) + " selected", "success");
+      }
+    });
+    const backBtn = document.getElementById("modeFeesBack");
+    if (backBtn) backBtn.addEventListener("click", () => { closeFees(); if (payHub) payHub.classList.add("open"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeFees(); });
+  }
 })();
 
 /* Close the centered settings windows by clicking outside them or pressing Esc */
