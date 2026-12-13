@@ -10424,6 +10424,10 @@ function _expBuildDirectory(students, mode) {
         csv ? 'Has B-Form / Certificate' : 'B-Form / Cert (Link)',
         'Status'
     ];
+    /* The school's own admission-form fields go at the end, under their own names, so this file can be imported back. */
+    let customCols = [];
+    try { customCols = getAdmissionFieldSettings().custom || []; } catch (e) { customCols = []; }
+    customCols.forEach(f => headers.push(f.label));
     const MONTH_NAMES = ['', 'January', 'February', 'March', 'April', 'May', 'June',
                          'July', 'August', 'September', 'October', 'November', 'December'];
     const rows = students.map(s => {
@@ -10491,7 +10495,10 @@ function _expBuildDirectory(students, mode) {
             csv ? (hasPhoto ? 'Yes' : 'No') : (hasPhoto ? '✔ Saved (see Photo Gallery HTML)' : '✘ Not uploaded'),
             csv ? (hasBform ? 'Yes' : 'No') : (hasBform ? '✔ Saved (see Photo Gallery HTML)' : '✘ Not uploaded'),
             status
-        ];
+        ].concat((() => {
+            const cv = _admParseCustom(s.customFields);
+            return customCols.map(f => cv[f.key] != null ? String(cv[f.key]) : '');
+        })());
     });
     return { headers, rows };
 }
@@ -10970,6 +10977,66 @@ const IMPORT_FIELD_GROUPS = [
     ]}
 ];
 const IMPORT_ALL_FIELDS = IMPORT_FIELD_GROUPS.flatMap(g => g.fields);
+
+/* ---------- Custom fields (Edit Admission Form → fields the school created itself) ----------
+   They are added to the importer as their own group every time an import starts, so a field
+   created (or renamed / deleted) since the page opened is picked up. Values are saved in
+   student.customFields, exactly like the admission form does. */
+const IMP_CUSTOM_GROUP_TITLE = 'Your Custom Fields';
+const IMP_TYPE_HINT = {
+    number: 'Whole number', decimal: 'Number', boolean: 'Yes / No', date: 'Date',
+    email: 'Email address', phone: 'Phone number', dropdown: 'One of the listed options', char: 'One character'
+};
+function _impSyncCustomFields() {
+    let custom = [];
+    try { custom = getAdmissionFieldSettings().custom || []; } catch (e) { custom = []; }
+    let sibKeys = [];
+    try { sibKeys = getSiblingMatchFields().filter(f => f.custom).map(f => f.key); } catch (e) { sibKeys = []; }
+
+    const at = IMPORT_FIELD_GROUPS.findIndex(g => g.customGroup);
+    if (at !== -1) IMPORT_FIELD_GROUPS.splice(at, 1);
+    if (custom.length) {
+        IMPORT_FIELD_GROUPS.push({
+            title: IMP_CUSTOM_GROUP_TITLE, icon: 'fa-pen-ruler', customGroup: true,
+            fields: custom.map(f => {
+                const hint = [];
+                if (f.type === 'dropdown' && f.config && Array.isArray(f.config.options) && f.config.options.length) {
+                    const o = f.config.options;
+                    hint.push('Options: ' + o.slice(0, 4).join(', ') + (o.length > 4 ? '…' : ''));
+                } else if (IMP_TYPE_HINT[f.type]) hint.push(IMP_TYPE_HINT[f.type]);
+                if (sibKeys.includes(f.key)) hint.push('Used to detect siblings');
+                return {
+                    key: f.key, label: f.label, custom: true, type: f.type, config: f.config || {}, req: !!f.required,
+                    hint: hint.join(' · '),
+                    aliases: [f.label, f.key.replace(/^custom_/, ''), f.key]
+                };
+            })
+        });
+    }
+    IMPORT_ALL_FIELDS.length = 0;
+    IMPORT_FIELD_GROUPS.forEach(g => g.fields.forEach(f => IMPORT_ALL_FIELDS.push(f)));
+    _impAliasSet.cache = null;        /* heading detection must know the new names */
+}
+function _impCustomFields() { return IMPORT_ALL_FIELDS.filter(f => f.custom); }
+
+/** One custom value from the file, in the form the admission form stores it ('' when unusable). */
+function _impCustomValue(f, raw) {
+    let v = _impCellText(raw).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (v === '') return '';
+    switch (f.type) {
+        case 'date':    return _impToIsoDate(raw) || v;
+        case 'boolean': return /^(yes|y|true|1|haan|han|ha)$/i.test(v) ? 'Yes' : /^(no|n|false|0|nahi|nahin)$/i.test(v) ? 'No' : v;
+        case 'number':
+        case 'decimal': { const c = v.replace(/,/g, ''); return /^-?\d+(\.\d+)?$/.test(c) ? String(Number(c)) : v; }
+        case 'phone':   return _impPhone(v);
+        case 'email':   return v.toLowerCase();
+        case 'dropdown': {
+            const opts = (f.config && f.config.options) || [];
+            return opts.find(o => o.toLowerCase() === v.toLowerCase()) || v;
+        }
+        default:        return v;
+    }
+}
 const IMP_SKIP = '__skip__', IMP_KEEP = '__keep__';
 /* Limits and required fields copied from the admission form's ADMISSION_SCHEMA, so imported students follow the same rules. */
 const IMP_MAX_LEN = { fullName: 80, guardianName: 80, fatherFullName: 80, previousSchool: 120, previousClass: 40, admissionClass: 40, medicalIssues: 300, permanentAddress: 300, mailingAddress: 300 };
@@ -11578,9 +11645,20 @@ function _tplExamples(which, mode) {
 
 /** The columns of a template, in order, with their heading for this file type. */
 function _tplColumns(which, mode) {
-    return TEMPLATE_FIELDS
+    const cols = TEMPLATE_FIELDS
         .filter(f => which === 'import' ? f.imp : f.exp)
         .map(f => Object.assign({}, f, { heading: (which === 'export' && mode === 'csv' && f.csvCol) ? f.csvCol : f.col }));
+    /* + the school's own admission-form fields (Edit Admission Form), last, under their own names */
+    let custom = [];
+    try { custom = getAdmissionFieldSettings().custom || []; } catch (e) { custom = []; }
+    custom.forEach(f => {
+        const opts = f.type === 'dropdown' && f.config && Array.isArray(f.config.options) ? f.config.options : [];
+        const fmt = opts.length ? 'One of: ' + opts.join(', ') : (IMP_TYPE_HINT[f.type] || 'Text') + (f.type === 'date' ? ' (DD/MM/YYYY)' : '');
+        cols.push({ col: f.label, heading: f.label, imp: true, exp: true, req: f.required ? 'Required on the form' : 'Optional', fmt,
+                    impNote: 'Your own field (Edit Admission Form). A value that doesn’t fit the field is left out and listed in the report.',
+                    src: 'Your own admission-form field', back: 'Yes' });
+    });
+    return cols;
 }
 
 function _tplGuideRows(which, cols, ex) {
@@ -11834,6 +11912,7 @@ function _impParseSheet(sheet) {
 }
 
 function _impStart(fileName, sheetsIn, source) {
+    _impSyncCustomFields();   /* the school's own admission-form fields become importable columns */
     /* The documentation sheets of our templates and exports hold no students — never treat them as data. */
     const realSheets = sheetsIn.filter(s => !/^(field guide|instructions|export contents|export info)$/i.test(String(s.name).trim()));
     if (realSheets.length) sheetsIn = realSheets;
@@ -12336,11 +12415,13 @@ function renderImportOptions() {
         `<div class="imp-panel-title"><i class="fas fa-sliders"></i> Import options</div>
          <div class="imp-fixed-row">
             <label>If a student already exists
-                <select class="imp-select" onchange="importState.dupMode = this.value; refreshImport();">
+                <select class="imp-select" onchange="importState.dupMode = this.value; renderImportOptions(); refreshImport();">
                     <option value="skip"${st.dupMode === 'skip' ? ' selected' : ''}>Skip them</option>
                     <option value="update"${st.dupMode === 'update' ? ' selected' : ''}${hasReg ? '' : ' disabled'}>Update them (matched by Registration No.)</option>
                 </select>
-                ${hasReg ? '' : '<small>Match the Registration No. column to enable updating.</small>'}
+                ${hasReg ? (st.dupMode === 'update'
+                    ? '<small>A row whose Registration No. matches a student you already have updates that student: the columns you matched (custom fields included) replace what is saved, empty cells change nothing. Siblings are checked again after the update.</small>'
+                    : '') : '<small>Match the Registration No. column to enable updating.</small>'}
             </label>
             <label>Roll numbers inside each class
                 <select class="imp-select" onchange="importState.order = this.value; refreshImport();">
@@ -12797,6 +12878,20 @@ function _impCleanRow(rec) {
     set('transportDiscount', num('transportDiscount'));
     set('siblingDiscount', num('siblingDiscount'));
     Object.keys(IMP_MAX_LEN).forEach(k => { if (typeof v[k] === 'string' && v[k].length > IMP_MAX_LEN[k]) v[k] = v[k].slice(0, IMP_MAX_LEN[k]).trim(); });
+
+    /* Custom fields: checked with the admission form's own rules. A value that breaks them is left out
+       (so the student is still saved) and reported in the data check. */
+    const cf = {}, cfIssues = [];
+    _impCustomFields().forEach(f => {
+        if (importState.mapping[f.key] === undefined) return;
+        const val = _impCustomValue(f, _impRaw(rec, f.key));
+        if (val === '') return;
+        const err = typeof _admValidateCustomValue === 'function' ? _admValidateCustomValue(f, val) : '';
+        if (err) { cfIssues.push({ key: f.key, problem: 'was not saved — ' + err.replace(f.label, '').replace(/^\s*[:]?\s*/, '').replace(/\.$/, '') }); return; }
+        cf[f.key] = val.slice(0, 2000);
+    });
+    if (Object.keys(cf).length) v.customFields = cf;
+    if (cfIssues.length) Object.defineProperty(v, '_cfIssues', { value: cfIssues, enumerable: false });
     return v;
 }
 
@@ -12837,6 +12932,7 @@ function _impBuildNewStudent(vals, cls, section, todayIso) {
         tuitionDiscount: vals.tuitionDiscount || 0, transportDiscount: vals.transportDiscount || 0,
         siblingDiscount: vals.siblingDiscount || 0,
         rollNo: vals.rollNo || '', regNo: vals.regNo || '',
+        customFields: Object.assign({}, vals.customFields || {}),
         status: 'active', isLifetime: false
     };
     s.netPayable = Math.max(0, (s.standardFee + s.admissionFee + s.transportFee + (Number(s.arrears) || 0))
@@ -12846,7 +12942,7 @@ function _impBuildNewStudent(vals, cls, section, todayIso) {
 
 /* ---------- 4. THE PLAN (shared by the live preview and the real import) ---------- */
 
-function _impRowIssues(rec, vals) {
+function _impRowIssues(rec, vals, opts) {
     const out = [];
     const label = k => (IMPORT_ALL_FIELDS.find(f => f.key === k) || { label: k }).label;
     const add = (k, problem, kind) => out.push({ field: k, label: label(k), problem, kind: kind || 'check', value: _impCell(rec, k), rowNo: rec.rowNo, sheet: rec.sheet, name: vals.fullName });
@@ -12865,7 +12961,12 @@ function _impRowIssues(rec, vals) {
     /* longer than the admission form allows → it was shortened */
     Object.keys(IMP_MAX_LEN).forEach(k => { if (_impCell(rec, k).length > IMP_MAX_LEN[k]) add(k, `was longer than ${IMP_MAX_LEN[k]} characters and was shortened`); });
     /* the admission form requires these — flag what is empty so it can be completed later via Edit Student */
-    IMP_FORM_REQUIRED.filter(isAdmissionFieldRequired).forEach(k => { if (!given(k) && !(k === 'permanentAddress' && vals.permanentAddress)) add(k, 'is empty', 'missing'); });
+    if (!(opts && opts.update)) IMP_FORM_REQUIRED.filter(isAdmissionFieldRequired).forEach(k => { if (!given(k) && !(k === 'permanentAddress' && vals.permanentAddress)) add(k, 'is empty', 'missing'); });
+    /* custom fields: values that broke the field's rules, and required ones left empty */
+    (vals._cfIssues || []).forEach(i => add(i.key, i.problem));
+    if (!opts || !opts.update) {
+        _impCustomFields().forEach(f => { if (f.req && !(vals.customFields && vals.customFields[f.key])) add(f.key, 'is empty', 'missing'); });
+    }
     return out;
 }
 
@@ -12884,6 +12985,9 @@ function _impIsActive(s) { return window.isActiveStudent ? window.isActiveStuden
 function _impSiblingKey(s) {
     return window.siblingMatchKey ? window.siblingMatchKey(s) : '';
 }
+
+/** Registration No. for comparing: no spaces, capital letters ignored. */
+function _impRegKey(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toUpperCase(); }
 
 function _impSiblingList(s) {
     let a = s.hasSiblings;
@@ -12932,10 +13036,33 @@ function _impApplyToLive(regNo, fields) {
     if (t) Object.assign(t, fields);
 }
 
-/** Runs after the import has saved: links every family that contains a newly imported student. */
-async function _impLinkSiblings(newRegs, out, extra) {
+const _IMP_SIB_FIELDS = ['siblingGroupId', 'isSibling', 'siblingOf', 'hasSiblings'];
+
+/** An updated student left family `groupId` (the server already saved that). Show the same thing on this page
+    for the members who stay: drop the student from their list; one member left alone is no longer a sibling. */
+function _impMirrorLeaveGroup(groupId, regNo) {
+    const rest = getDatabase().filter(s => String(s.siblingGroupId || '') === String(groupId) &&
+                                           String(s.regNo) !== String(regNo) && _impIsActive(s));
+    if (rest.length === 1) {
+        _impApplyToLive(rest[0].regNo, { isSibling: false, siblingGroupId: null, siblingOf: null, hasSiblings: [], id: rest[0].regNo });
+        return;
+    }
+    rest.forEach(m => {
+        const others = rest.filter(o => o !== m);
+        const names = others.map(o => o.fullName);
+        _impApplyToLive(m.regNo, {
+            siblingOf: typeof window.buildSiblingOfString === 'function' ? window.buildSiblingOfString(names) : names.join(', '),
+            hasSiblings: others.map(o => ({ name: o.fullName, regNo: o.regNo }))
+        });
+    });
+}
+
+/** Runs after the import has saved: links every family that contains a newly imported student,
+    or an existing student this import updated (updRegs). */
+async function _impLinkSiblings(newRegs, out, extra, updRegs) {
+    updRegs = updRegs || new Set();
     const cur = getDatabase();
-    const families = _impFindSiblingFamilies(cur, s => newRegs.has(String(s.regNo)));
+    const families = _impFindSiblingFamilies(cur, s => newRegs.has(String(s.regNo)) || updRegs.has(String(s.regNo)));
     if (!families.length) return;
     let groupNo = _impMaxGroupNo(cur);
 
@@ -12945,16 +13072,22 @@ async function _impLinkSiblings(newRegs, out, extra) {
         const jobs = [];
         members.forEach(m => {
             const others = members.filter(x => x !== m);
-            const list = _impSiblingList(m).slice();
-            others.forEach(o => { if (!list.some(e => e && String(e.regNo) === String(o.regNo))) list.push({ name: o.fullName, regNo: o.regNo }); });
+            /* keep entries for family members only, with their CURRENT names (an update may have renamed one) */
+            const famRegs = new Map(others.map(o => [String(o.regNo), o]));
+            const list = _impSiblingList(m)
+                .filter(e => e && famRegs.has(String(e.regNo)))
+                .map(e => ({ name: famRegs.get(String(e.regNo)).fullName, regNo: e.regNo }));
+            others.forEach(o => { if (!list.some(e => String(e.regNo) === String(o.regNo))) list.push({ name: o.fullName, regNo: o.regNo }); });
             const names = others.map(o => o.fullName);
             const siblingOf = typeof window.buildSiblingOfString === 'function' ? window.buildSiblingOfString(names) : names.join(', ');
-            const same = m.isSibling && String(m.siblingGroupId || '') === groupId && (m.siblingOf || '') === siblingOf && _impSiblingList(m).length === list.length;
-            if (!same) jobs.push({ m, patch: { isSibling: true, siblingGroupId: groupId, siblingOf, hasSiblings: list } });
+            const before = _impSiblingList(m);
+            const same = m.isSibling && String(m.siblingGroupId || '') === groupId && (m.siblingOf || '') === siblingOf &&
+                         before.length === list.length && list.every((e, i) => before[i] && String(before[i].regNo) === String(e.regNo) && before[i].name === e.name);
+            if (!same) jobs.push({ m, joined: !(m.isSibling && String(m.siblingGroupId || '') === groupId), patch: { isSibling: true, siblingGroupId: groupId, siblingOf, hasSiblings: list } });
         });
 
-        let saved = 0;
-        for (const { m, patch } of jobs) {
+        let saved = 0, famJoined = false;
+        for (const { m, patch, joined } of jobs) {
             const payload = Object.assign({}, m, patch);
             delete payload.photo;       /* untouched — the server keeps what it has */
             delete payload.certData;
@@ -12969,14 +13102,20 @@ async function _impLinkSiblings(newRegs, out, extra) {
                 out.applied.push({ regNo: m.regNo, fields });
                 _impApplyToLive(m.regNo, fields);
                 saved++;
-                if (newRegs.has(String(m.regNo))) out.linked++; else out.existingLinked++;
+                if (newRegs.has(String(m.regNo))) out.linked++;
+                else if (updRegs.has(String(m.regNo))) {
+                    const was = updRegs instanceof Map ? String(updRegs.get(String(m.regNo)) || '') : '';
+                    if (was !== groupId) out.updatedLinked = (out.updatedLinked || 0) + 1;
+                }
+                else out.existingLinked++;
+                if (joined) famJoined = true;
             } catch (err) {
                 out.failed++;
                 extra.push({ rowNo: '', sheet: '', name: m.fullName, status: 'Sibling link failed', reason: 'Saved, but could not be linked as a sibling: ' + ((err && err.message) || err) });
                 console.error('Import: could not link sibling', m.regNo, err);
             }
         }
-        if (saved) { out.families++; out.ids.push(groupId); }
+        if (saved && famJoined) { out.families++; out.ids.push(groupId); }
     }
 }
 
@@ -12988,8 +13127,12 @@ function buildImportPlan() {
     const classOrder = getClassConfigs().map(c => c.name);
     const t = st.target;
 
+    /* Existing students by Registration No. — compared without spaces and ignoring capital letters
+       ("SS-001", "ss-001 " and "SS - 001" are the same student). Only the real regNo counts: a sibling's
+       in-page id is the family code (001, 002 …) and must never be taken for a Registration No. */
     const byReg = new Map();
-    db.forEach(s => [s.regNo, s.id].forEach(k => { if (k) byReg.set(String(k), s); }));
+    db.forEach(s => { if (!s._impTemp && s.regNo) byReg.set(_impRegKey(s.regNo), s); });
+    db.forEach(s => { if (!s._impTemp && !s.regNo && s.id) { const k = _impRegKey(s.id); if (!byReg.has(k)) byReg.set(k, s); } });
     const dupKey = s => [s.fullName, s.guardianName, s.dob || s.phone1 || '', s.studentClass].map(_impNorm).join('|');
     const existingKeys = new Set(db.filter(s => s.fullName && (s.dob || s.phone1)).map(dupKey));
     const seenRegs = new Set();
@@ -13028,12 +13171,12 @@ function buildImportPlan() {
             section = sr ? _impMatchSection(c.cls, sr) : '';
         }
 
-        const regNo = vals.regNo ? String(vals.regNo) : '';
+        const regNo = vals.regNo ? _impRegKey(vals.regNo) : '';
         const existing = regNo ? byReg.get(regNo) : null;
         if (existing || (regNo && seenRegs.has(regNo))) {
             if (existing && st.dupMode === 'update' && !seenRegs.has(regNo)) {
                 seenRegs.add(regNo);
-                _impRowIssues(rec, vals).forEach(i => plan.issueList.push(i));
+                _impRowIssues(rec, vals, { update: true }).forEach(i => plan.issueList.push(i));
                 plan.update.push({ existing, vals, cls: c.cls, section, rec });
             } else skip(rec, 'dupes', existing ? 'Already exists (same Registration No.)' : 'Registration No. appears twice in the file', vals.fullName);
             return;
@@ -13086,7 +13229,12 @@ function buildImportPlan() {
     /* Updates: only the fields that were mapped and filled in change. */
     plan.update.forEach(u => {
         const changes = Object.assign({}, u.vals);
-        delete changes.regNo;
+        delete changes.regNo;   /* keep the regNo exactly as stored — the server finds the student by it */
+        /* Custom fields: the file's values replace those fields only; every other custom value the student has stays. */
+        if (u.vals.customFields) changes.customFields = Object.assign({}, _admParseCustom(u.existing.customFields), u.vals.customFields);
+        /* Remember the family details as they were, to see afterwards whether this update moved the student to another family. */
+        u.oldSibKey = _impSiblingKey(u.existing);
+        u.oldGroupId = u.existing.siblingGroupId ? String(u.existing.siblingGroupId) : '';
         if (!changes.admissionClass && !u.existing.admissionClass && u.existing.studentClass && u.existing.studentClass !== u.cls) {
             changes.admissionClass = u.existing.studentClass;   // class is changing — remember where they were admitted
         }
@@ -13101,12 +13249,24 @@ function buildImportPlan() {
         u.changes = changes;
     });
 
-    /* Siblings: new students whose guardian matches (name + CNIC + address + role) another active student. */
+    /* Siblings — the school's "How to detect siblings" fields, checked against everyone as they will be AFTER
+       the import: new students, and existing students with the file's updates applied. */
     {
         const newSet = new Set(plan.create);
-        const fams = _impFindSiblingFamilies(db.concat(plan.create), s => newSet.has(s));
-        plan.siblingFamilies = fams.length;
+        const updSet = new Set();
+        const after = new Map(plan.update.map(u => {
+            const m = Object.assign({}, u.existing, u.changes);
+            /* family details changed → this student leaves the old family (the server does the same) */
+            if (u.oldGroupId && _impSiblingKey(m) !== u.oldSibKey) { m.siblingGroupId = null; m.isSibling = false; m.hasSiblings = []; m.siblingOf = null; }
+            updSet.add(m);
+            return [u.existing, m];
+        }));
+        const world = db.map(s => after.get(s) || s).concat(plan.create);
+        const fams = _impFindSiblingFamilies(world, s => newSet.has(s) || updSet.has(s));
+        const fresh = m => newSet.has(m) || (updSet.has(m) && !m.siblingGroupId);   /* not already in this family */
+        plan.siblingFamilies = fams.filter(f => f.members.some(fresh)).length;
         plan.siblingStudents = fams.reduce((n, f) => n + f.members.filter(m => newSet.has(m)).length, 0);
+        plan.siblingUpdated  = fams.reduce((n, f) => n + f.members.filter(m => updSet.has(m) && !m.siblingGroupId).length, 0);
     }
 
     /* Group the data-check findings by kind. */
@@ -13158,6 +13318,7 @@ function refreshImport() {
 
     const notes = [];
     if (plan.update.length)    notes.push(`<span class="imp-pill imp-pill-info"><i class="fas fa-rotate"></i> ${plan.update.length} existing student${plan.update.length === 1 ? '' : 's'} will be updated</span>`);
+    if (plan.siblingUpdated)   notes.push(`<span class="imp-pill imp-pill-info"><i class="fas fa-people-roof"></i> ${plan.siblingUpdated} updated student${plan.siblingUpdated === 1 ? '' : 's'} will join a sibling family</span>`);
     if (plan.siblingStudents)  notes.push(`<span class="imp-pill imp-pill-info"><i class="fas fa-people-roof"></i> ${plan.siblingStudents} new student${plan.siblingStudents === 1 ? '' : 's'} will be linked as siblings (${plan.siblingFamilies} ${plan.siblingFamilies === 1 ? 'family' : 'families'})</span>`);
     if (plan.dupes)            notes.push(`<span class="imp-pill"><i class="fas fa-clone"></i> ${plan.dupes} already exist — skipped</span>`);
     if (plan.noName)           notes.push(`<span class="imp-pill imp-pill-warn"><i class="fas fa-user-slash"></i> ${plan.noName} with no name — skipped</span>`);
@@ -13238,6 +13399,7 @@ async function runStudentImport() {
     const result = { added: 0, updated: 0, failed: 0, perClass: {}, sec: {} };
     const extra = [];                 /* failed / not-done rows for the report */
     const savedNewRegs = new Set();   /* regNos of the NEW students that were really saved (used for sibling linking) */
+    const savedUpdRegs = new Map();   /* EXISTING students really updated: regNo → family code before the import (checked for siblings too) */
     const total = plan.create.length + plan.update.length;
     let done = 0;
 
@@ -13295,8 +13457,23 @@ async function runStudentImport() {
         delete payload.photo;      /* untouched — the server keeps what it has */
         delete payload.certData;
         try {
-            await apiSaveStudent(payload);
-            Object.assign(u.existing, u.changes);
+            const res = await apiSaveStudent(payload);
+            /* The server's copy wins: when the family details changed it has already taken the student out of the
+               old sibling group (and may have put them in a new one) — show exactly that. */
+            const back = Object.assign({}, res || {});
+            if (window.normalizeSiblingFieldsFromServer) window.normalizeSiblingFieldsFromServer(back);
+            Object.keys(back).forEach(k => { if ((back[k] === null || back[k] === '') && payload[k] !== undefined && payload[k] !== '' && !_IMP_SIB_FIELDS.includes(k)) delete back[k]; });
+            delete back.photo; delete back.certData; delete back.id;
+            const fields = Object.assign({}, u.changes, back);
+            const serverSib = !!res && Object.prototype.hasOwnProperty.call(back, 'siblingGroupId');
+            if (serverSib && !fields.siblingGroupId) {
+                /* no longer in a family — clear the link and give the student back their own in-page id */
+                Object.assign(fields, { isSibling: false, siblingGroupId: null, siblingOf: null, hasSiblings: [], id: u.existing.regNo });
+            }
+            Object.assign(u.existing, fields);
+            _impApplyToLive(u.existing.regNo, fields);
+            if (serverSib && u.oldGroupId && u.oldGroupId !== String(fields.siblingGroupId || '')) _impMirrorLeaveGroup(u.oldGroupId, u.existing.regNo);
+            savedUpdRegs.set(String(u.existing.regNo), u.oldGroupId);
             result.updated++;
         } catch (err) {
             result.failed++;
@@ -13317,16 +13494,16 @@ async function runStudentImport() {
 
     /* Sibling linking: students from this file who share a guardian (name + CNIC + address + role) with another
        active student get the same 00X sibling-group code, "Sibling of …" text and hasSiblings list. */
-    const sibling = { families: 0, linked: 0, existingLinked: 0, failed: 0, ids: [], applied: [] };
+    const sibling = { families: 0, linked: 0, updatedLinked: 0, existingLinked: 0, failed: 0, ids: [], applied: [] };
     sibling.applied = [];
-    if (savedNewRegs.size) {
+    if (savedNewRegs.size || savedUpdRegs.size) {
         label.textContent = 'Linking siblings…';
         /* Pause the background sync while links are saved: a poll that lands in the middle replaces the student list
            with copies, which made the already-enrolled students lose their new sibling link on screen. */
         const live = window.SoftSchoolLiveSync;
         if (live && live.stop) live.stop();
         for (let w = 0; w < 100 && live && live.isBusy && live.isBusy(); w++) await new Promise(r => setTimeout(r, 100));
-        try { await _impLinkSiblings(savedNewRegs, sibling, extra); }
+        try { await _impLinkSiblings(savedNewRegs, sibling, extra, savedUpdRegs); }
         catch (err) { console.error('Import: sibling linking failed', err); }
         sibling.applied.forEach(a => _impApplyToLive(a.regNo, a.fields));   /* make sure every linked student shows it */
         if (live && live.start) live.start();
@@ -13351,7 +13528,12 @@ async function runStudentImport() {
         parts.push(`<strong>${result.added} new student${result.added === 1 ? '' : 's'}</strong> imported from <em>${_impEsc(fileName)}</em> — ${byClass}.`);
     }
     if (result.updated)  parts.push(`<strong>${result.updated}</strong> existing student${result.updated === 1 ? '' : 's'} updated.`);
-    if (sibling.linked)  parts.push(`<strong>${sibling.linked}</strong> new student${sibling.linked === 1 ? '' : 's'} linked as siblings in <strong>${sibling.families}</strong> famil${sibling.families === 1 ? 'y' : 'ies'} (Sibling ID: ${sibling.ids.map(_impEsc).join(', ')})${sibling.existingLinked ? `, together with <strong>${sibling.existingLinked}</strong> already-enrolled student${sibling.existingLinked === 1 ? '' : 's'}` : ''}.`);
+    if (sibling.linked || sibling.updatedLinked) {
+        const who = [];
+        if (sibling.linked) who.push(`<strong>${sibling.linked}</strong> new student${sibling.linked === 1 ? '' : 's'}`);
+        if (sibling.updatedLinked) who.push(`<strong>${sibling.updatedLinked}</strong> updated student${sibling.updatedLinked === 1 ? '' : 's'}`);
+        parts.push(`Siblings detected: ${who.join(' and ')} linked in <strong>${sibling.families}</strong> famil${sibling.families === 1 ? 'y' : 'ies'} (Sibling ID: ${sibling.ids.map(_impEsc).join(', ')}).`);
+    }
     if (sibling.failed)  parts.push(`${sibling.failed} sibling link(s) couldn't be saved — open the student and use Edit Student, or see the report.`);
     if (!result.added && !result.updated) parts.push(`Nothing was imported from <em>${_impEsc(fileName)}</em>.`);
     if (wasStopped)      parts.push(`Import stopped — ${total - done} student${total - done === 1 ? '' : 's'} not imported.`);
@@ -13375,7 +13557,8 @@ async function runStudentImport() {
     }
     showDataIOStatus(parts.join(' '), (result.failed || sibling.failed) ? 'error' : (result.added || result.updated ? 'success' : 'info'));
     if (typeof showToast === 'function' && (result.added || result.updated)) {
-        showToast('Import Complete', `${result.added} added${result.updated ? `, ${result.updated} updated` : ''}${sibling.linked ? `, ${sibling.linked} linked as siblings` : ''}.`, 'success');
+        const sibN = sibling.linked + (sibling.updatedLinked || 0);
+        showToast('Import Complete', `${result.added} added${result.updated ? `, ${result.updated} updated` : ''}${sibN ? `, ${sibN} linked as siblings` : ''}.`, 'success');
     }
     /* Refresh every student view right away (works even if the server can't be reached), then re-sync. */
     if (window.SoftSchoolRefreshStudentViews) window.SoftSchoolRefreshStudentViews();
