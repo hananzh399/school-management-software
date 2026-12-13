@@ -10977,6 +10977,8 @@ const IMPORT_FIELD_GROUPS = [
     { title: 'Fees & Discounts', icon: 'fa-file-invoice-dollar', fields: [
         { key: 'standardFee', label: 'Standard Tuition Fee', hint: 'Uses the class fee from Settings if not matched',
           aliases: ['monthlytuitionfeepkr', 'tuitionfee', 'monthlyfee', 'standardfee', 'fee', 'fees', 'monthlytuitionfee', 'tuition', 'schoolfee', 'monthlyfees', 'feepermonth', 'tuitionfees'] },
+        { key: 'arrears', label: 'Arrears (Previous Dues)',
+          aliases: ['arrears', 'arrearspreviousdues', 'previousdues', 'previousbalance', 'oldbalance', 'arrearspkr'] },
         { key: 'admissionFee', label: 'Admission Fee',
           aliases: ['admissionfee', 'admissioncharges', 'registrationfee'] },
         { key: 'tuitionDiscount', label: 'Tuition Discount',
@@ -12885,6 +12887,7 @@ function _impCleanRow(rec) {
     set('transportFee', num('transportFee'));
     set('standardFee', num('standardFee'));
     set('admissionFee', num('admissionFee'));
+    set('arrears', num('arrears'));
     set('tuitionDiscount', num('tuitionDiscount'));
     set('transportDiscount', num('transportDiscount'));
     set('siblingDiscount', num('siblingDiscount'));
@@ -12940,6 +12943,7 @@ function _impBuildNewStudent(vals, cls, section, todayIso) {
         transportFee: vals.transportFee || 0,
         standardFee: vals.standardFee !== undefined ? vals.standardFee : getStandardFeeForClass(cls),
         admissionFee: vals.admissionFee || 0,
+        arrears: Math.max(0, Number(vals.arrears) || 0),
         tuitionDiscount: vals.tuitionDiscount || 0, transportDiscount: vals.transportDiscount || 0,
         siblingDiscount: vals.siblingDiscount || 0,
         rollNo: vals.rollNo || '', regNo: vals.regNo || '',
@@ -12966,7 +12970,7 @@ function _impRowIssues(rec, vals, opts) {
     if (given('gender') && vals.gender === 'Other' && !/^(o|other|transgender|trans)$/i.test(_impCell(rec, 'gender'))) add('gender', 'is not recognised (saved as Other)');
     ['studentBform', 'guardianCnic', 'fatherCnic'].forEach(k => { if (given(k) && _impCell(rec, k).replace(/\D/g, '').length !== 13) add(k, 'should have 13 digits'); });
     ['phone1', 'phone2'].forEach(k => { if (vals[k] && !/^03\d{2}-\d{7}$/.test(vals[k])) add(k, 'doesn’t look like a mobile number'); });
-    ['standardFee', 'admissionFee', 'transportFee', 'tuitionDiscount', 'transportDiscount', 'siblingDiscount'].forEach(k => {
+    ['standardFee', 'admissionFee', 'transportFee', 'arrears', 'tuitionDiscount', 'transportDiscount', 'siblingDiscount'].forEach(k => {
         if (given(k) && !/\d/.test(_impCell(rec, k))) add(k, 'is not a number');
     });
     /* longer than the admission form allows → it was shortened */

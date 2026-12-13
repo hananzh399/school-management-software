@@ -9547,6 +9547,9 @@ async function loadFeeDefaulters() {
         return;
     }
 
+    // One bulk status request for everyone, instead of one request per student.
+    try { await refreshStudentFeeStatusCache(); } catch (e) { /* use local data */ }
+
     const defaulters = [];
     for (const s of students) {
         // BUGFIX — "student deleted from Manage Students still owes fees —
@@ -9594,7 +9597,7 @@ async function loadFeeDefaulters() {
         const effectiveMonthKey = plan.targetMonthKey || monthKey;
 
         let finance = null;
-        try { if (typeof getFeeRowFinance === 'function') finance = await getFeeRowFinance(s, monthKey); } catch(e) {}
+        try { if (typeof getFeeRowFinance === 'function') finance = await getFeeRowFinance(s, monthKey, true); } catch(e) {}
         if (!finance) {
             // Defensive fallback only — getFeeRowFinance() above already
             // implements this exact plan itself, so this only runs if it
