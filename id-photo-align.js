@@ -222,6 +222,26 @@
         return best;
     }
 
+    // Detection confidence (0–1). The MediaPipe build keeps it in a minified field (an array of
+    // { index, <score>, label, displayName }), so look for it generically; null if not found.
+    function mpScore(d) {
+        try {
+            if (typeof d.score === 'number') return d.score;
+            if (d.score && typeof d.score[0] === 'number') return d.score[0];
+            for (var key in d) {
+                if (key === 'boundingBox' || key === 'landmarks') continue;
+                var v = d[key];
+                if (Array.isArray(v) && v[0] && typeof v[0] === 'object') {
+                    for (var k2 in v[0]) {
+                        var n = v[0][k2];
+                        if (k2 !== 'index' && typeof n === 'number' && n >= 0 && n <= 1) return n;
+                    }
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
     // Run the face detector on a region of the source image (sx,sy,sw,sh) and return the best face
     // in SOURCE-image coordinates.
     async function detectMPRegion(img, sx, sy, sw, sh, maxSide) {
@@ -234,17 +254,27 @@
             var faces = (res.detections || []).map(function (d) {
                 var b = d.boundingBox, bw = b.width * w, bh = b.height * h;
                 var f = { x: sx + (b.xCenter * w - bw / 2) * fx, y: sy + (b.yCenter * h - bh / 2) * fy, w: bw * fx, h: bh * fy,
-                          k: 1.85, eye: null, tilt: 0 };
+                          k: 1.85, eye: null, tilt: 0,
+                          score: mpScore(d) };
                 var lm = d.landmarks;
                 if (lm && lm.length >= 2) {
                     var a = { x: sx + lm[0].x * w * fx, y: sy + lm[0].y * h * fy }, e = { x: sx + lm[1].x * w * fx, y: sy + lm[1].y * h * fy };
                     var L = a.x < e.x ? a : e, R = a.x < e.x ? e : a;
                     f.eye = { x: (L.x + R.x) / 2, y: (L.y + R.y) / 2 };
                     f.tilt = Math.atan2(R.y - L.y, R.x - L.x) * 180 / Math.PI;
+                    // Full-circle roll (also right for upside-down faces): eyes→mouth points "down" the face.
+                    // Landmarks: 0 = right eye, 1 = left eye, 3 = mouth centre. Used by locateFace() only.
+                    if (lm.length >= 4) {
+                        var m = { x: sx + lm[3].x * w * fx, y: sy + lm[3].y * h * fy };
+                        var rollM = Math.atan2(-(m.x - f.eye.x), m.y - f.eye.y) * 180 / Math.PI;
+                        var rollE = Math.atan2(e.y - a.y, e.x - a.x) * 180 / Math.PI;      // right eye → left eye
+                        var diff = Math.abs(((rollE - rollM) % 360 + 540) % 360 - 180);
+                        f.roll = diff < 45 ? rollE : rollM;                                  // eye line is more precise
+                    }
                 }
                 return f;
             });
-            return pickBest(faces, img.naturalWidth, img.naturalHeight);
+            return pickBest(faces, img.naturalWidth || img.width, img.naturalHeight || img.height);
         } catch (e) { return null; }
     }
 
@@ -835,6 +865,237 @@
 
     function ready() { return Promise.resolve(); } // kept for compatibility; capture uses ensure(card)
 
+    /* ======================================================================
+       locateFace(srcOrImg)  —  WHERE is the face, and how is it turned?
+       Used by small round thumbnails (Manage Records) that zoom / centre /
+       straighten the photo with CSS instead of re-drawing it.
+
+       Resolves to null when the photo can't be read (no CORS etc.), or to
+         { iw, ih,            natural size of the photo
+           x, y,              head centre (natural px)
+           head,              head height hair→chin (natural px)
+           angle,             degrees the face is turned in the photo (eye line,
+                              clockwise +); rotate the photo by -angle to level it.
+                              Sideways (±90) and upside-down (180) photos included.
+           how,               'mediapipe' | 'native' | 'skin' | 'none'
+           fp }               4×4 colour fingerprint (detects a replaced photo)
+       { how:'none' } means no face was found (caller keeps its default crop).
+       ====================================================================== */
+    var FACE_LS_PREFIX = 'ss-face-v3:', FACE_LS_INDEX = 'ss-face-v3-index', FACE_LS_MAX = 1500;
+    var faceMem = new Map(), faceInflight = new Map();
+
+    function fingerprint(img) {
+        try {
+            var c = document.createElement('canvas'); c.width = 4; c.height = 4;
+            var ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(img, 0, 0, 4, 4);
+            var d = ctx.getImageData(0, 0, 4, 4).data, out = [];
+            for (var i = 0; i < d.length; i += 4) out.push(d[i], d[i + 1], d[i + 2]);
+            return out;
+        } catch (e) { return null; }   // tainted
+    }
+    function sameFingerprint(a, b) {
+        if (!a || !b || a.length !== b.length) return false;
+        var s = 0; for (var i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+        return s / a.length < 10;
+    }
+    function lsGet(key) {
+        try { var v = localStorage.getItem(FACE_LS_PREFIX + key); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+    }
+    function lsPut(key, val) {
+        try {
+            var idx = JSON.parse(localStorage.getItem(FACE_LS_INDEX) || '[]');
+            idx = idx.filter(function (k) { return k !== key; }); idx.push(key);
+            while (idx.length > FACE_LS_MAX) { localStorage.removeItem(FACE_LS_PREFIX + idx.shift()); }
+            localStorage.setItem(FACE_LS_PREFIX + key, JSON.stringify(val));
+            localStorage.setItem(FACE_LS_INDEX, JSON.stringify(idx));
+        } catch (e) { /* storage full / private mode: memory cache still works */ }
+    }
+
+    // Stable cache key: URL without the rotating media token / cache-buster; data: URIs are hashed.
+    function faceKey(src) {
+        if (/^data:/i.test(src)) {
+            var h = 2166136261, step = Math.max(1, Math.floor(src.length / 4096));
+            for (var i = 0; i < src.length; i += step) { h ^= src.charCodeAt(i); h = Math.imul(h, 16777619); }
+            return 'd' + src.length + '-' + (h >>> 0).toString(36);
+        }
+        try {
+            var u = new URL(src, global.location.href);
+            u.searchParams.delete('mt'); u.searchParams.delete('_cb');
+            return u.pathname + u.search;
+        } catch (e) { return src; }
+    }
+
+    // Draw region (sx,sy,sw,sh) of the photo, turned by `rot` (0/90/180/270, clockwise), into a ≤maxSide canvas.
+    function rotatedCanvas(img, rot, maxSide, sx, sy, sw, sh) {
+        var k = Math.min(1, maxSide / Math.max(sw, sh));
+        var w = Math.max(8, Math.round(sw * k)), h = Math.max(8, Math.round(sh * k));
+        var swap = rot === 90 || rot === 270, c = document.createElement('canvas');
+        c.width = swap ? h : w; c.height = swap ? w : h;
+        var ctx = c.getContext('2d');
+        ctx.translate(c.width / 2, c.height / 2); ctx.rotate(rot * Math.PI / 180);
+        ctx.drawImage(img, sx, sy, sw, sh, -w / 2, -h / 2, w, h);
+        return { canvas: c, k: k, w: w, h: h, sx: sx, sy: sy };
+    }
+    // Point in the rotated canvas → natural-pixel point in the original photo.
+    function unrotate(px, py, r, rot) {
+        var dx = px - r.canvas.width / 2, dy = py - r.canvas.height / 2, a = -rot * Math.PI / 180;
+        var x = dx * Math.cos(a) - dy * Math.sin(a) + r.w / 2, y = dx * Math.sin(a) + dy * Math.cos(a) + r.h / 2;
+        return { x: r.sx + x / r.k, y: r.sy + y / r.k };
+    }
+
+    // MediaPipe on a region of the photo turned by `rot`; result mapped back into ORIGINAL photo coordinates.
+    async function detectMPRotated(img, rot, region, maxSide) {
+        var R = region || { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+        var r = rotatedCanvas(img, rot, maxSide || 640, R.x, R.y, R.w, R.h);
+        var f = await detectMPRegion(r.canvas, 0, 0, r.canvas.width, r.canvas.height, maxSide || 640);
+        if (!f) return null;
+        var c = unrotate(f.x + f.w / 2, f.y + f.h / 2, r, rot);
+        var res = { cx: c.x, cy: c.y, fw: f.w / r.k, fh: f.h / r.k, k: f.k, angle: -rot, eyes: false, rot: rot,
+                    score: f.score == null ? null : f.score };
+        if (f.eye) {
+            // Face angle in the rotated canvas → same angle in the original photo (rotate back).
+            res.angle = (f.roll != null ? f.roll : f.tilt) - rot;
+            res.eyes = true;
+            var e = unrotate(f.eye.x, f.eye.y, r, rot); res.ex = e.x; res.ey = e.y;
+        }
+        return res;
+    }
+
+    // Try the 4 orientations and keep the most confident face. An upright, level face usually scores
+    // ≥ 0.85 straight away, so the other turns are only tried when needed (a face lying on its side can
+    // also be found upright, but with poor eye positions — so a strongly turned face always gets the full search). Without scores
+    // (unknown MediaPipe build) the first face found wins, upright first.
+    var ROTS = [0, 90, 270, 180];
+    async function bestOrientation(img, region, maxSide, earlyOk) {
+        var best = null;
+        for (var i = 0; i < ROTS.length; i++) {
+            var d = await detectMPRotated(img, ROTS[i], region, maxSide);
+            await yieldToUI();
+            if (!d) continue;
+            if (d.score == null) return d;
+            if (!best || d.score > best.score) best = d;
+            if (i === 0 && earlyOk && d.score >= 0.85 && Math.abs(d.angle) < 30) break;   // clear and nearly level
+        }
+        return best;
+    }
+
+    // Pass 1 finds the face anywhere in the photo; pass 2 looks again, zoomed in on it, in all four
+    // turns — small / blurry faces get a reliable orientation and precise eye positions that way.
+    async function detectMPAnyAngle(img) {
+        var iw = img.naturalWidth, ih = img.naturalHeight;
+        var rough = await bestOrientation(img, null, 640, true);
+        if (!rough) {
+            // Tiny face (full-body photo, student far from the camera): search zoomed-in tiles, then
+            // refine below like any other face — tile landmarks alone are too coarse for the angle.
+            var t = await detectMP(img);
+            if (!t) return null;
+            rough = { cx: t.x + t.w / 2, cy: t.y + t.h / 2, fw: t.w, fh: t.h, k: t.k, rot: 0, score: null,
+                      angle: t.roll != null ? t.roll : (t.tilt || 0), eyes: !!t.eye,
+                      ex: t.eye && t.eye.x, ey: t.eye && t.eye.y };
+        }
+        if (rough.rot === 0 && rough.score != null && rough.score >= 0.85 && Math.abs(rough.angle) < 30 &&
+            Math.max(rough.fw, rough.fh) > Math.min(iw, ih) * 0.25) {
+            return rough;                                   // big, clear, upright face: done
+        }
+        var side = Math.min(Math.max(iw, ih), Math.max(rough.fw, rough.fh) * 2.8);
+        var rx = Math.max(0, Math.min(iw - side, rough.cx - side / 2)), ry = Math.max(0, Math.min(ih - side, rough.cy - side / 2));
+        var region = { x: rx, y: ry, w: Math.min(side, iw), h: Math.min(side, ih) };
+        var fine = await bestOrientation(img, region, 384, false);
+        if (!fine) return rough;
+        if (rough.score != null && fine.score != null && fine.score < rough.score - 0.15) return rough;
+        return fine;
+    }
+
+    function normAngle(a) { a = ((a % 360) + 540) % 360 - 180; return Math.round(a * 10) / 10; }
+
+    // Head centre / size from a detection (all in original photo coordinates).
+    // det.headK: face box → whole head (hair → chin). MediaPipe's box ≈ brows → chin.
+    function headFrom(det) {
+        var headH = Math.max(det.fw, det.fh) * (det.headK || 1.3), a = det.angle * Math.PI / 180;
+        var up = { x: Math.sin(a), y: -Math.cos(a) };                  // "towards the top of the head"
+        var ax = det.eyes ? det.ex : det.cx, ay = det.eyes ? det.ey : det.cy;
+        var lift = det.eyes ? 0.03 : 0.12;                               // eyes ≈ middle of the head; box centre ≈ nose
+        return { x: ax + up.x * headH * lift, y: ay + up.y * headH * lift, head: headH };
+    }
+
+    async function doLocate(src, el) {
+        var img = null;
+        // Re-use the <img> already on screen when its pixels are readable (no second download).
+        if (el && el.complete && el.naturalWidth && fingerprint(el)) img = el;
+        if (!img) {
+            var loaded;
+            try { loaded = await loadImage(src); } catch (e) { return null; }
+            if (loaded.tainted) return null;
+            img = loaded.img;
+        }
+        var iw = img.naturalWidth, ih = img.naturalHeight;
+        if (!iw || !ih) return null;
+        var fp = fingerprint(img);
+        if (!fp) return null;
+
+        var key = faceKey(src), stored = faceMem.get(key) || lsGet(key);
+        if (stored && stored.iw === iw && stored.ih === ih && sameFingerprint(stored.fp, fp)) { faceMem.set(key, stored); return stored; }
+
+        var usedMP = await Promise.race([ensureMP(), sleep(25000).then(function () { return false; })]);
+        var det = null, how = 'none';
+        if (usedMP) {
+            // Upright, sideways or upside-down photos (taken with the phone turned) — whichever is most confident.
+            det = await detectMPAnyAngle(img);                               // incl. tiny faces in full-body photos
+            if (det) how = 'mediapipe';
+        }
+        if (!det) {
+            var work = makeWorkCanvas(img, 512), kk = work.k, f = await detectNative(work.canvas);
+            if (f) how = 'native';
+            if (!f) {
+                var sk = detectSkin(work.canvas), WW = work.canvas.width, WH = work.canvas.height;
+                var plausible = sk && (sk.w * sk.h) / (WW * WH) >= 0.01 && (sk.w * sk.h) / (WW * WH) <= 0.35 &&
+                                (sk.y + sk.h / 2) < WH * 0.55 && sk.h / sk.w >= 0.8 && sk.h / sk.w <= 1.6;
+                if (plausible) { f = { x: sk.x, y: sk.y, w: sk.w, h: sk.h, k: 1.3 }; how = 'skin'; }
+            }
+            if (f) det = { cx: (f.x + f.w / 2) / kk, cy: (f.y + f.h / 2) / kk, fw: f.w / kk, fh: f.h / kk, angle: 0, eyes: false,
+                           headK: how === 'skin' ? 1.15 : 1.4 };
+        }
+
+        var out = { iw: iw, ih: ih, fp: fp, how: how };
+        if (det) {
+            var hd = headFrom(det);
+            out.x = Math.round(hd.x * 10) / 10; out.y = Math.round(hd.y * 10) / 10;
+            out.head = Math.round(hd.head * 10) / 10; out.angle = normAngle(det.angle);
+        }
+        // Remember only results from the full detector (a temporary MediaPipe failure is retried next time).
+        if (usedMP || !mpWanted()) { faceMem.set(key, out); lsPut(key, out); }
+        return out;
+    }
+
+    var faceQueue = Promise.resolve();
+    function locateFace(src, el) {
+        if (!src) return Promise.resolve(null);
+        var key = faceKey(src), entry = faceInflight.get(key);
+        if (entry) {                                       // same photo already queued: join it
+            if (el) entry.els.push(el); else entry.anyone = true;
+            return entry.promise;
+        }
+        entry = { els: el ? [el] : [], anyone: !el, promise: null };
+        // One photo at a time (MediaPipe is single-threaded anyway); a small gap keeps scrolling smooth.
+        entry.promise = faceQueue.then(function () {
+            // Skip only if every row that asked has been re-rendered away (e.g. search typing).
+            var live = entry.els.filter(function (e) { return e.isConnected; });
+            if (!entry.anyone && !live.length) return null;
+            return doLocate(src, live[0] || null);
+        }).catch(function () { return null; }).then(function (r) { faceInflight.delete(key); return r; });
+        faceQueue = entry.promise.then(function () { return sleep(16); });
+        faceInflight.set(key, entry);
+        return entry.promise;
+    }
+    // Synchronous peek at a remembered result (so re-rendered rows snap into place without flicker).
+    function cachedFace(src) {
+        if (!src) return null;
+        var key = faceKey(src);
+        return faceMem.get(key) || lsGet(key);
+    }
+
     global.IdPhotoAlign = { scrollParent: scrollParent, options: options, frame: frame, applyToCards: applyToCards, ensure: ensure, loadPhoto: loadPhoto, ready: ready,
+        locateFace: locateFace, cachedFace: cachedFace, _sameFingerprint: sameFingerprint, _fingerprint: fingerprint,
         _detectSkin: detectSkin, _flood: alphaFromFloodFill, _computeCrop: computeCrop, _info: function () { return lastInfo; } };
 })(window);

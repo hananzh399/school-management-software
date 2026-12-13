@@ -6692,12 +6692,21 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; appe
     vertical-align: middle;
     transition: transform .15s ease, box-shadow .15s ease;
 }
+.vo-photo-thumb { position: relative; }
 .vo-photo-thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: 50% 22%;   /* until the face is found: favour the top, where faces usually are */
     display: block;
     cursor: zoom-in;
+}
+/* Face found: id-photo-align.js located the head; inline styles size, place and level the photo. */
+.vo-photo-thumb img.vo-face-framed {
+    position: absolute;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
 }
 .vo-photo-thumb:hover {
     transform: scale(1.06);

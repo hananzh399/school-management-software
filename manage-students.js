@@ -5770,18 +5770,70 @@ if (certUploadInput) {
                         title="No photo uploaded" onclick="openPhotoViewer('')"
                         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPhotoViewer('');}">${initials}</span></td>`;
         }
+        // crossorigin lets the face finder read the pixels of THIS image (no second download).
+        const cors = /^https?:/i.test(src) ? ' crossorigin="anonymous"' : '';
+        const framed = voFaceFrameStyle(window.IdPhotoAlign && IdPhotoAlign.cachedFace ? IdPhotoAlign.cachedFace(src) : null);
         return `<td class="vo-photo-cell"><span class="vo-photo-thumb" data-initials="${initials}">
-                    <img src="${SSX.url(src)}" alt="${SSValidate.escapeHtml(name)}" loading="lazy" decoding="async"
+                    <img src="${SSX.url(src)}" alt="${SSValidate.escapeHtml(name)}" loading="lazy" decoding="async"${cors}
+                         class="${framed ? 'vo-face-framed' : ''}" style="${framed}"
                          role="button" tabindex="0" title="Click to view full-size photo"
                          onclick="openPhotoViewer(this, '${nameArg}')"
                          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPhotoViewer(this, '${nameArg}');}"
-                         onerror="voPhotoFailed(this)">
+                         onload="voPhotoLoaded(this)" onerror="voPhotoFailed(this)">
                 </span></td>`;
     }
+
+    /* ── Face framing for the round thumbnails ───────────────────────────────
+       IdPhotoAlign.locateFace() (id-photo-align.js) finds the face — also in
+       tilted, sideways and upside-down photos — and the thumbnail is zoomed,
+       centred on the head and turned upright with CSS. The stored photo and
+       the full-size viewer are untouched. Results are remembered per photo,
+       so it runs once per photo, not on every render. Until (or unless) a face
+       is found the photo is shown cropped toward its top, where faces usually are. */
+    const VO_HEAD_FILL = 0.7;   // head (hair → chin) ≈ 70% of the circle's height (a little room around it)
+
+    /** Inline style that frames the face inside the square/round box, or '' to keep the default crop. */
+    function voFaceFrameStyle(r) {
+        if (!r || r.x == null || !r.head || !r.iw || !r.ih) return '';
+        const iw = r.iw, ih = r.ih;
+        let z = VO_HEAD_FILL / r.head;                       // box widths per photo pixel
+        z = Math.max(z, 1 / Math.min(iw, ih));              // never smaller than the box
+        const rad = 0.5 / z;                                 // circle radius in photo pixels
+        // Keep the whole circle on the photo (true at any rotation, since it is a circle).
+        const ax = Math.min(iw - rad, Math.max(rad, r.x));
+        const ay = Math.min(ih - rad, Math.max(rad, r.y));
+        const pct = v => (Math.round(v * 10000) / 100) + '%';
+        const angle = Math.abs(r.angle || 0) >= 3 ? -(r.angle) : 0;
+        return 'width:' + pct(iw * z) + ';height:' + pct(ih * z) +
+               ';left:' + pct(0.5 - ax * z) + ';top:' + pct(0.5 - ay * z) +
+               ';transform-origin:' + pct(ax / iw) + ' ' + pct(ay / ih) +
+               (angle ? ';transform:rotate(' + angle + 'deg)' : '');
+    }
+
+    window.voPhotoLoaded = function(img) {
+        if (!img || !window.IdPhotoAlign || !IdPhotoAlign.locateFace || img._faceAsked) return;
+        img._faceAsked = true;
+        IdPhotoAlign.locateFace(img.currentSrc || img.src, img).then(r => {
+            if (!img.isConnected) return;
+            const st = voFaceFrameStyle(r);
+            if (st) { img.setAttribute('style', st); img.classList.add('vo-face-framed'); }
+            else if (r) { img.removeAttribute('style'); img.classList.remove('vo-face-framed'); }   // no face: default crop
+        }).catch(() => {});
+    };
     // A photo that does not load falls back to the initials badge.
     window.voPhotoFailed = function(img) {
         const wrap = img && img.parentElement;
         if (!wrap) return;
+        // A CORS-mode request can fail where a plain one works (e.g. a copy cached without CORS
+        // headers): show the photo plainly then — it just won't be face-framed this time.
+        if (img.hasAttribute('crossorigin') && !img._plainRetry) {
+            img._plainRetry = true;
+            img._faceAsked = true;
+            img.removeAttribute('crossorigin');
+            img.removeAttribute('style'); img.classList.remove('vo-face-framed');
+            const src = img.src; img.src = ''; img.src = src;
+            return;
+        }
         wrap.classList.add('vo-photo-none');
         wrap.setAttribute('role', 'button');
         wrap.setAttribute('tabindex', '0');
