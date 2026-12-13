@@ -5748,6 +5748,48 @@ if (certUploadInput) {
     let _voFilterKey = '';
     let _voState = null;
 
+    /**
+     * Manage Records "Photo" cell: a round thumbnail (loaded lazily, as the rows
+     * scroll into view). Clicking it opens the shared full-size photo viewer.
+     * Students with no photo — or whose photo fails to load — get their
+     * initials instead, and clicking those says no photo has been uploaded.
+     */
+    function voInitials(name) {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (!parts.length) return '?';
+        return ((parts[0][0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+    }
+    function voPhotoCellHtml(s) {
+        const name = s.fullName || 'Student';
+        const initials = SSValidate.escapeHtml(voInitials(name));
+        const raw = (s.photo && !/placeholder\.com/i.test(s.photo)) ? s.photo : '';
+        const src = raw ? resolveStoredFileSrc(raw, s.regNo || s.id, getCurrentSchoolId(), 'photo') : '';
+        const nameArg = SSX.jsStr(name);
+        if (!src) {
+            return `<td class="vo-photo-cell"><span class="vo-photo-thumb vo-photo-none" role="button" tabindex="0"
+                        title="No photo uploaded" onclick="openPhotoViewer('')"
+                        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPhotoViewer('');}">${initials}</span></td>`;
+        }
+        return `<td class="vo-photo-cell"><span class="vo-photo-thumb" data-initials="${initials}">
+                    <img src="${SSX.url(src)}" alt="${SSValidate.escapeHtml(name)}" loading="lazy" decoding="async"
+                         role="button" tabindex="0" title="Click to view full-size photo"
+                         onclick="openPhotoViewer(this, '${nameArg}')"
+                         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openPhotoViewer(this, '${nameArg}');}"
+                         onerror="voPhotoFailed(this)">
+                </span></td>`;
+    }
+    // A photo that does not load falls back to the initials badge.
+    window.voPhotoFailed = function(img) {
+        const wrap = img && img.parentElement;
+        if (!wrap) return;
+        wrap.classList.add('vo-photo-none');
+        wrap.setAttribute('role', 'button');
+        wrap.setAttribute('tabindex', '0');
+        wrap.title = 'No photo uploaded';
+        wrap.onclick = () => openPhotoViewer('');
+        wrap.textContent = wrap.getAttribute('data-initials') || '?';
+    };
+
     function voRowHtml(s, idx, showClassCol, voPromoteMode) {
         const displayId = s.regNo || s.id;
         const siblingTag = (s.isSibling && s.siblingOf)
@@ -5761,8 +5803,8 @@ if (certUploadInput) {
         const safeDisplayId    = SSValidate.escapeHtml(displayId);
         const safeRollNo       = SSValidate.escapeHtml(s.rollNo || '—');
         const safeClassSection = SSValidate.escapeHtml(classSectionCell);
-        const safeGender       = SSValidate.escapeHtml(s.gender);
         const safeRegNoAttr    = String(s.regNo || '').replace(/['"\\]/g, '');
+        const photoCell        = voPhotoCellHtml(s);
         const voCheckboxCell = voPromoteMode
             ? `<td><input type="checkbox" class="vo-promote-checkbox" data-regno="${safeRegNoAttr}" checked style="width:18px;height:18px;"></td>`
             : '';
@@ -5775,6 +5817,7 @@ if (certUploadInput) {
             <tr class="${s.orphanStatus === 'Orphan' ? 'orphan-highlight' : ''}">
                 ${voCheckboxCell}
                 <td class="msc-sr-cell">${idx + 1}</td>
+                ${photoCell}
                 <td><span class="hrk-id-badge">${safeDisplayId}</span></td>
                 <td>${safeRollNo}</td>
                 <td>
@@ -5785,7 +5828,6 @@ if (certUploadInput) {
                 </td>
                 <td>${safeGuardianName}</td>
                 <td><span class="class-chip">${safeClassSection}</span></td>
-                <td>${safeGender}</td>
                 ${voStatusCell}
                 <td style="text-align:center;">
                     <div class="action-btn-group">
