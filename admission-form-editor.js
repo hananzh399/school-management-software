@@ -11,7 +11,9 @@
  *                                                  Net Payable are calculated or editable
  *
  * Where it is stored (same place as before, so existing schools keep their setup):
- *   SchoolSettings.admissionFieldConfig   JSON: { overrides, custom, deleted, categories, feeModes }
+ *   SchoolSettings.admissionFieldConfig   JSON: { overrides, custom, deleted, categories, feeModes, siblingMatch }
+ *     siblingMatch = keys of the fields that must ALL match to detect a sibling
+ *                    (built-in and/or custom_*); default fatherFullName + fatherCnic
  *   SchoolSettings.admissionOptionalFields comma list of built-in keys switched to "optional"
  * Both are written in ONE call:  PUT /api/settings/{schoolId}/admission-fields
  *
@@ -156,6 +158,7 @@
       categories: (S.categories || []).map(c => ({ id: c.id, title: c.title })),
       feeModes:   { standardFee: H().feeMode('standardFee'), netPayable: H().feeMode('netPayable') },
       optional:   new Set(Array.from(H().optional())),
+      siblingMatch: H().siblingMatchSaved ? H().siblingMatchSaved() : ['fatherFullName', 'fatherCnic'],
     };
   }
 
@@ -248,6 +251,17 @@
   color:var(--text-secondary,#8892a8);background:transparent;border:1px solid var(--border-subtle,rgba(255,255,255,.1));}
 .adm-ed-icon:hover{color:#fff;background:var(--accent-primary,#3b82f6);border-color:var(--accent-primary,#3b82f6);}
 .adm-ed-icon.del:hover{background:var(--accent-danger,#ef4444);border-color:var(--accent-danger,#ef4444);}
+/* "How to detect siblings" */
+.adm-ed-sib{padding:14px 0 8px;border-bottom:1px solid var(--border-subtle,rgba(255,255,255,.08));}
+.adm-ed-sib .tools{margin-left:auto;}
+.adm-ed-sib-sub{font-size:11px;font-weight:700;color:var(--text-muted,#556178);margin:10px 0 6px;text-transform:uppercase;letter-spacing:.05em;}
+.adm-ed-chips{display:flex;flex-wrap:wrap;gap:8px;}
+.adm-ed-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:99px;cursor:pointer;user-select:none;font-size:12.5px;font-weight:600;
+  border:1px solid var(--border-hover,rgba(255,255,255,.14));color:var(--text-secondary,#8892a8);transition:background .15s,border-color .15s,color .15s;}
+.adm-ed-chip input{accent-color:var(--accent-primary,#3b82f6);margin:0;cursor:pointer;}
+.adm-ed-chip.on{color:var(--text-primary,#e8ecf4);border-color:var(--accent-primary,#3b82f6);background:rgba(59,130,246,.14);}
+.adm-ed-sib-summary{font-size:12.5px;margin-top:10px;padding:8px 12px;border-radius:10px;background:rgba(16,185,129,.1);color:var(--text-primary,#e8ecf4);}
+.adm-ed-sib-summary b{color:#10b981;}
 .adm-ed-tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:800;vertical-align:middle;
   color:var(--accent-warning,#f59e0b);background:rgba(245,158,11,.14);}
 .adm-ed-tag.custom{color:var(--accent-tertiary-light,#c084fc);background:rgba(168,85,247,.16);}
@@ -364,6 +378,81 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
     st = null; dirty = false;
   }
 
+  // ── Sibling detection ─────────────────────────────────────────────────
+  const SIB_DEFAULT = () => (H().siblingMatchDefault ? H().siblingMatchDefault() : ['fatherFullName', 'fatherCnic']);
+  const SIB_MAX = () => H().siblingMatchMax || 10;
+
+  /** Every field that can be used to detect siblings right now, in display order. */
+  function siblingCandidates() {
+    const builtins = (H().siblingMatchBuiltins ? H().siblingMatchBuiltins() : [])
+      .filter(b => !st.deleted.includes(b.key))
+      .map(b => ({ key: b.key, label: (st.overrides[b.key] && st.overrides[b.key].label) || b.label, custom: false }));
+    const custom = st.custom.map(f => ({ key: f.key, label: f.label, custom: true }));
+    return { builtins, custom };
+  }
+
+  /** Selected keys that still exist (deleted fields drop out); default when none are left. */
+  function effectiveSiblingMatch() {
+    const c = siblingCandidates();
+    const valid = c.builtins.concat(c.custom).map(x => x.key);
+    const keys = st.siblingMatch.filter(k => valid.includes(k));
+    return keys.length ? keys : SIB_DEFAULT();
+  }
+
+  function siblingHtml() {
+    const c = siblingCandidates();
+    const sel = effectiveSiblingMatch();
+    const all = c.builtins.concat(c.custom);
+    const isDefault = sel.length === SIB_DEFAULT().length && SIB_DEFAULT().every(k => sel.includes(k));
+    const chip = f => `
+      <label class="adm-ed-chip ${sel.includes(f.key) ? 'on' : ''}">
+        <input type="checkbox" class="adm-ed-sibcb" data-key="${esc(f.key)}" ${sel.includes(f.key) ? 'checked' : ''}>
+        ${esc(f.label)}${f.custom ? ' <span class="adm-ed-tag custom">custom</span>' : ''}
+      </label>`;
+    const names = sel.map(k => (all.find(x => x.key === k) || { label: k }).label);
+    return `
+      <div class="adm-ed-sib">
+        <div class="adm-ed-gtitle"><i class="fas fa-user-friends"></i> How to detect siblings
+          <span class="tools">${isDefault ? '' : '<button type="button" class="adm-ed-btn" id="adm-ed-sibreset" style="padding:5px 10px;font-size:11.5px"><i class="fas fa-rotate-left"></i> Default</button>'}</span>
+        </div>
+        <div class="adm-ed-row-note" style="margin:0">Pick one or more fields. A new admission is offered as a sibling of an active student only when
+          <b>all</b> the selected fields are filled in and identical. CNIC and phone numbers are compared by digits only; names and addresses ignore case, spaces and punctuation.</div>
+        <div class="adm-ed-sib-sub">Standard fields</div>
+        <div class="adm-ed-chips">${c.builtins.map(chip).join('')}</div>
+        <div class="adm-ed-sib-sub">Custom fields</div>
+        <div class="adm-ed-chips">${c.custom.length ? c.custom.map(chip).join('')
+          : '<span class="adm-ed-row-note" style="margin:0">No custom fields yet. Fields you add with “Add Field” appear here.</span>'}</div>
+        <div class="adm-ed-sib-summary"><i class="fas fa-circle-check" style="color:#10b981"></i>
+          Siblings are matched by <b>${names.map(esc).join('</b> + <b>')}</b>${isDefault ? ' (default)' : ''}.</div>
+      </div>`;
+  }
+
+  function bindSibling(host) {
+    host.querySelectorAll('.adm-ed-sibcb').forEach(cb => cb.addEventListener('change', () => {
+      const k = cb.dataset.key;
+      let sel = effectiveSiblingMatch();
+      if (cb.checked) {
+        if (sel.length >= SIB_MAX()) {
+          cb.checked = false;
+          toast('Limit reached', 'You can use up to ' + SIB_MAX() + ' fields to detect siblings.', 'warning');
+          return;
+        }
+        if (!sel.includes(k)) sel.push(k);
+      } else {
+        if (sel.length <= 1) {
+          cb.checked = true;
+          toast('Keep at least one field', 'Siblings need at least one field to compare.', 'warning');
+          return;
+        }
+        sel = sel.filter(x => x !== k);
+      }
+      st.siblingMatch = sel;
+      markDirty(); render();
+    }));
+    const reset = host.querySelector('#adm-ed-sibreset');
+    if (reset) reset.addEventListener('click', () => { st.siblingMatch = SIB_DEFAULT(); markDirty(); render(); });
+  }
+
   function render() {
     if (!st) return;
     const host = document.getElementById('adm-ed-list');
@@ -429,7 +518,7 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
         </div>`;
     };
 
-    host.innerHTML = feeHtml + (categories().map(cat => {
+    host.innerHTML = siblingHtml() + feeHtml + (categories().map(cat => {
       const rows = all.filter(f => f.category === cat.id);
       if (!rows.length && !cat.custom) return '';
       const tools = cat.custom ? `
@@ -444,6 +533,7 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
         </div>`;
     }).join('') || '<div class="adm-ed-empty">No fields. Use “Add Field”, or “Restore deleted” to bring the original fields back.</div>');
 
+    bindSibling(host);
     // fee modes
     host.querySelectorAll('select[data-fee]').forEach(sel => {
       const f = FEE_FIELDS.find(x => x.key === sel.dataset.fee);
@@ -780,6 +870,7 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
       deleted: st.deleted,
       categories: st.categories,
       feeModes,
+      siblingMatch: effectiveSiblingMatch(),
     });
     // Keys of built-in fields switched to "optional". Deleted fields keep their old switch.
     const optional = Array.from(st.optional).filter(k => BUILTIN_KEYS.includes(k)).join(',');

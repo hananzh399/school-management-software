@@ -539,6 +539,102 @@ function admWrapProfile(key, html) {
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
+   SIBLING DETECTION FIELDS (Edit Admission Form → "How to detect siblings")
+   Stored in admissionFieldConfig.siblingMatch: [ key, ... ]  — built-in keys
+   from SIBLING_MATCH_BUILTINS and/or custom_* keys. Two ACTIVE students are
+   siblings only when EVERY selected field is filled in on both and equal.
+   Missing / empty / invalid setting → Father Full Name + Father CNIC (the old rule).
+   The backend (SiblingLinkService) applies the same rule.
+   ───────────────────────────────────────────────────────────────────────── */
+const SIBLING_MATCH_DEFAULT = ['fatherFullName', 'fatherCnic'];
+const SIBLING_MATCH_BUILTINS = [
+    { key: 'fatherFullName',   label: 'Father Full Name',     kind: 'name'  },
+    { key: 'fatherCnic',       label: 'Father CNIC Number',   kind: 'cnic'  },
+    { key: 'guardianName',     label: 'Guardian Full Name',   kind: 'name'  },
+    { key: 'guardianCnic',     label: 'Guardian CNIC Number', kind: 'cnic'  },
+    { key: 'phone1',           label: 'Primary Phone',        kind: 'phone' },
+    { key: 'phone2',           label: 'WhatsApp Number',      kind: 'phone' },
+    { key: 'permanentAddress', label: 'Permanent Address',    kind: 'text'  },
+    { key: 'mailingAddress',   label: 'Mailing Address',      kind: 'text'  }
+];
+const SIBLING_MATCH_MAX = 10;
+
+/** Clean list of the selected match keys from a parsed config object (no fallback applied). */
+function _sibCleanKeys(list, customKeys) {
+    const builtin = SIBLING_MATCH_BUILTINS.map(b => b.key);
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach(k => {
+        k = String(k || '');
+        if (out.includes(k)) return;
+        if (builtin.includes(k) || customKeys.includes(k)) out.push(k);
+    });
+    return out.slice(0, SIBLING_MATCH_MAX);
+}
+
+/**
+ * Fields used to detect siblings right now: [{ key, label, kind, custom }].
+ * Custom fields that were deleted, and built-ins the school removed from the form,
+ * are skipped. If nothing usable is left, the default (father name + CNIC) applies.
+ */
+function getSiblingMatchFields() {
+    let cfg = null;
+    const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+    if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+    const S = getAdmissionFieldSettings();
+    const customByKey = {};
+    S.custom.forEach(f => { customByKey[f.key] = f; });
+    let keys = _sibCleanKeys(cfg && cfg.siblingMatch, Object.keys(customByKey))
+        .filter(k => !S.deleted.has(k));
+    if (!keys.length) keys = SIBLING_MATCH_DEFAULT.slice();
+    return keys.map(k => {
+        const c = customByKey[k];
+        if (c) return { key: k, label: c.label, kind: c.type === 'phone' ? 'phone' : 'text', custom: true };
+        const b = SIBLING_MATCH_BUILTINS.find(x => x.key === k);
+        const o = S.overrides[k];
+        return { key: k, label: (o && o.label) || b.label, kind: b.kind, custom: false };
+    });
+}
+
+/** One field of a student, normalised for comparison; '' when blank/unusable. */
+function siblingFieldValue(s, f) {
+    if (!s) return '';
+    let v = f.custom ? _admParseCustom(s.customFields)[f.key] : s[f.key];
+    v = v == null ? '' : String(v);
+    if (f.kind === 'cnic') {
+        const d = v.replace(/\D/g, '');
+        return (d && !/^0+$/.test(d)) ? d : '';
+    }
+    if (f.kind === 'phone') {
+        const d = v.replace(/\D/g, '');
+        return d.length >= 7 ? d.slice(-10) : '';      // 0300…, +92300…, 92300… are the same number
+    }
+    return v.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Family key of a student for the given fields, or '' if any selected field is blank. */
+function siblingMatchKey(s, fields) {
+    fields = fields || getSiblingMatchFields();
+    const parts = [];
+    for (const f of fields) {
+        const v = siblingFieldValue(s, f);
+        if (!v) return '';
+        parts.push(v);
+    }
+    return parts.join('|');
+}
+
+/** True when every selected field is filled in on both students and identical. */
+function siblingRecordsMatch(a, b, fields) {
+    fields = fields || getSiblingMatchFields();
+    const ka = siblingMatchKey(a, fields);
+    return !!ka && ka === siblingMatchKey(b, fields);
+}
+
+window.getSiblingMatchFields = getSiblingMatchFields;
+window.siblingMatchKey       = siblingMatchKey;
+window.siblingRecordsMatch   = siblingRecordsMatch;
+
+/* ─────────────────────────────────────────────────────────────────────────
    "EDIT ADMISSION FORM" EDITOR — hooks (the editor itself is admission-form-editor.js)
    The button at the top of the admission form opens that editor. It reads the current
    field setup through these functions and, once the user presses Save Changes, hands the
@@ -548,6 +644,16 @@ window.ssAdmissionHooks = {
     settings:    () => getAdmissionFieldSettings(),
     optional:    () => getAdmissionOptionalSet(),
     feeMode:     key => admFeeMode(key),
+    siblingMatchSaved: () => {
+        let cfg = null;
+        const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+        if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+        const keys = _sibCleanKeys(cfg && cfg.siblingMatch, getAdmissionFieldSettings().custom.map(f => f.key));
+        return keys.length ? keys : SIBLING_MATCH_DEFAULT.slice();
+    },
+    siblingMatchBuiltins: () => SIBLING_MATCH_BUILTINS.map(b => Object.assign({}, b)),
+    siblingMatchDefault:  () => SIBLING_MATCH_DEFAULT.slice(),
+    siblingMatchMax:      SIBLING_MATCH_MAX,
     cleanConfig: (type, cfg) => _admsCleanConfig(type, cfg),
     getRow:      () => (SCHOOL_INFO_CACHE && typeof SCHOOL_INFO_CACHE === 'object') ? SCHOOL_INFO_CACHE : {},
     setRow:      row => {
@@ -2660,13 +2766,11 @@ if (certUploadInput) {
         return (value || "").toString().replace(/\D/g, "");
     }
 
+    // The fields compared are chosen per school in Edit Admission Form →
+    // "How to detect siblings" (default: Father Full Name + Father CNIC).
+    // Every selected field must be filled in on both records and identical.
     function fatherDetailsMatch(a, b) {
-        const nameA = normalizeForCompare(a.fatherFullName).replace(/\s+/g, " ");
-        const nameB = normalizeForCompare(b.fatherFullName).replace(/\s+/g, " ");
-        const cnicA = fatherCnicDigits(a.fatherCnic);
-        const cnicB = fatherCnicDigits(b.fatherCnic);
-        if (!nameA || !nameB || !cnicA || !cnicB) return false;
-        return nameA === nameB && cnicA === cnicB;
+        return siblingRecordsMatch(a, b);
     }
 
     function findGuardianMatch(newData, db) {
@@ -2694,16 +2798,16 @@ if (certUploadInput) {
         const groupId = oldRec.siblingGroupId ? String(oldRec.siblingGroupId) : '';
         if (!groupId) return false;
 
-        const newName = newData.fatherFullName !== undefined ? newData.fatherFullName : oldRec.fatherFullName;
-        const newCnic = newData.fatherCnic     !== undefined ? newData.fatherCnic     : oldRec.fatherCnic;
-        const norm = v => normalizeForCompare(v).replace(/\s+/g, ' ');
-        const fatherChanged = norm(oldRec.fatherFullName) !== norm(newName)
-                           || fatherCnicDigits(oldRec.fatherCnic) !== fatherCnicDigits(newCnic);
+        // Compare the school's sibling-detection fields before and after the edit.
+        const fields = getSiblingMatchFields();
+        const merged = Object.assign({}, oldRec, newData);
+        const fatherChanged = siblingMatchKey(oldRec, fields) !== siblingMatchKey(merged, fields)
+            || fields.some(f => siblingFieldValue(oldRec, f) !== siblingFieldValue(merged, f));
         if (!fatherChanged) return false;
 
         const others = db.filter(s => s !== oldRec && isActiveStudent(s)
             && s.siblingGroupId && String(s.siblingGroupId) === groupId);
-        const stillMatches = others.some(o => fatherDetailsMatch(o, { fatherFullName: newName, fatherCnic: newCnic }));
+        const stillMatches = others.some(o => siblingRecordsMatch(o, merged, fields));
         if (stillMatches) return false;
 
         // This student leaves the family.
@@ -3744,8 +3848,12 @@ if (certUploadInput) {
            markup (stored/reflected XSS defense). */
         const safeStudentName = SSValidate.escapeHtml(studentData.fullName);
         const safeMatchedName = SSValidate.escapeHtml(matchedName);
-        const safeFatherName  = SSValidate.escapeHtml((matchedStudent && matchedStudent.fatherFullName) || studentData.fatherFullName || '—');
-        const safeFatherCnic  = SSValidate.escapeHtml((matchedStudent && matchedStudent.fatherCnic) || studentData.fatherCnic || '—');
+        // Show the fields that actually matched (the school's sibling-detection fields).
+        const matchedFieldsHtml = getSiblingMatchFields().map(f => {
+            const src = matchedStudent || studentData;
+            const raw = f.custom ? _admParseCustom(src.customFields)[f.key] : src[f.key];
+            return SSValidate.escapeHtml(f.label) + ': <strong>' + SSValidate.escapeHtml(raw == null || raw === '' ? '—' : String(raw)) + '</strong>';
+        }).join(' &nbsp;·&nbsp; ');
         overlay.innerHTML = `
             <div class="sibling-dialog-box">
                 <div class="sibling-dialog-icon">
@@ -3753,14 +3861,14 @@ if (certUploadInput) {
                 </div>
                 <h3 class="sibling-dialog-title">Sibling Detected</h3>
                 <p class="sibling-dialog-body">
-                    The father details for <strong>${safeStudentName}</strong> match an existing record for:
+                    The family details for <strong>${safeStudentName}</strong> match an existing record for:
                 </p>
                 <div class="sibling-match-card">
                     <i class="fas fa-user-graduate"></i>
                     <span>${safeMatchedName}</span>
                 </div>
                 <p class="sibling-dialog-body" style="font-size:0.85rem;margin:6px 0 10px;">
-                    Father: <strong>${safeFatherName}</strong> &nbsp;·&nbsp; CNIC: <strong>${safeFatherCnic}</strong>
+                    ${matchedFieldsHtml}
                 </p>
                 <p class="sibling-dialog-question">
                     Would you like to register <strong>${safeStudentName}</strong>
@@ -12667,9 +12775,9 @@ function _impRowIssues(rec, vals) {
     return out;
 }
 
-/* ---------- 4b. SIBLINGS — same father = same family ----------
-   Uses the SAME rule as the admission form's findGuardianMatch(): Father Full Name + Father CNIC
-   must match (guardian details and address are NOT used), and only ACTIVE students count (graduated /
+/* ---------- 4b. SIBLINGS — same family details = same family ----------
+   Uses the SAME rule as the admission form's findGuardianMatch(): every field chosen in
+   Edit Admission Form → "How to detect siblings" must match (default Father Full Name + Father CNIC), and only ACTIVE students count (graduated /
    dropped students are never linked). A row missing either is never auto-linked, so two
    blanks can't look like "the same father". Only families that contain at least one student from
    THIS import are touched. The family shares one 00X code (siblingGroupId), exactly like the manual
@@ -12677,12 +12785,10 @@ function _impRowIssues(rec, vals) {
 
 function _impIsActive(s) { return window.isActiveStudent ? window.isActiveStudent(s) : (!s.status || s.status === 'active'); }
 
+/* Uses the school's "How to detect siblings" fields (default Father Full Name + Father CNIC).
+   CNICs/phones compare by digits only, so 12345-1234567-1 and 1234512345671 are the same. */
 function _impSiblingKey(s) {
-    const clean = v => String(v == null ? '' : v).toLowerCase().replace(/\s+/g, ' ').trim();
-    const name = clean(s.fatherFullName);
-    const cnic = String(s.fatherCnic == null ? '' : s.fatherCnic).replace(/\D/g, '');   /* 12345-1234567-1 and 1234512345671 are the same */
-    if (!name || !cnic || /^0+$/.test(cnic)) return '';
-    return [name, cnic].join('|');
+    return window.siblingMatchKey ? window.siblingMatchKey(s) : '';
 }
 
 function _impSiblingList(s) {
