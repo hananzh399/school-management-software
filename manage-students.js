@@ -4238,6 +4238,9 @@ if (certUploadInput) {
         .crest { width:46px; height:46px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:19px;
             background:linear-gradient(135deg, var(--steel) 0%, var(--steel-deep) 100%); box-shadow:0 3px 10px rgba(31,74,107,0.4); border:1.6px solid var(--gold); }
         .crest img { width:100%; height:100%; object-fit:cover; border-radius:50%; }
+        /* school logo: shown on its own — no circle, border or shadow, never cropped */
+        .crest.has-logo { width:72px; height:72px; background:none; border:0; box-shadow:none; border-radius:0; }
+        .crest.has-logo img { object-fit:contain; border-radius:0; }
         .school-name-title { font-size:18px; font-weight:800; color:var(--ink-900); line-height:1.15; }
         .school-sub { font-size:9px; color:var(--steel-dark); text-transform:uppercase; margin-top:2px; letter-spacing:0.5px; }
         .meta-badge { text-align:right; border:1px solid var(--steel-line); padding:5px 10px; border-radius:4px; background:var(--steel-light); }
@@ -4301,7 +4304,7 @@ if (certUploadInput) {
         <div class="watermark">${esc(schoolName).split(' ').slice(0,2).join(' ')}</div>
         <header class="doc-header">
             <div style="display:flex; gap:10px; align-items:center;">
-                <div class="crest">${crestInner}</div>
+                <div class="crest${schoolLogoUrl ? ' has-logo' : ''}">${crestInner}</div>
                 <div>
                     <div class="school-name-title">${esc(schoolName)}</div>
                     <div class="school-sub">Official Admission Record</div>
@@ -4619,6 +4622,8 @@ if (certUploadInput) {
         .rec-crest { width:44px; height:44px; border-radius:12px; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:18px;
             background:linear-gradient(135deg, var(--sg) 0%, var(--sg-deep) 100%); box-shadow:0 3px 10px rgba(19,77,50,0.35); overflow:hidden; }
         .rec-crest img { width:100%; height:100%; object-fit:cover; border-radius:12px; }
+        .rec-crest.has-logo { width:70px; height:70px; background:none; box-shadow:none; border-radius:0; overflow:visible; }
+        .rec-crest.has-logo img { object-fit:contain; border-radius:0; }
         .rec-school-name { font-size:17px; font-weight:800; color:var(--ink-900); line-height:1.15; }
         .rec-school-sub { font-size:8.6px; color:var(--sg-dark); text-transform:uppercase; margin-top:2px; letter-spacing:0.6px; font-weight:600; }
         .rec-meta-pill { display:flex; align-items:center; gap:6px; border:1px solid var(--sg-line); padding:5px 12px; border-radius:999px; background:var(--sg-light); }
@@ -4687,7 +4692,7 @@ if (certUploadInput) {
         <div class="watermark">${esc(schoolName).split(' ').slice(0,2).join(' ')}</div>
         <header class="rec-header">
             <div style="display:flex; gap:10px; align-items:center;">
-                <div class="rec-crest">${recCrestInner}</div>
+                <div class="rec-crest${schoolLogoUrl ? ' has-logo' : ''}">${recCrestInner}</div>
                 <div>
                     <div class="rec-school-name">${esc(schoolName)}</div>
                     <div class="rec-school-sub">${TL('Complete Student Record')}</div>
@@ -4977,6 +4982,8 @@ if (certUploadInput) {
         .sl-crest { width:44px; height:44px; border-radius:12px; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-size:18px;
             background:linear-gradient(135deg, var(--sg) 0%, var(--sg-deep) 100%); box-shadow:0 3px 10px rgba(19,77,50,0.35); overflow:hidden; }
         .sl-crest img { width:100%; height:100%; object-fit:cover; border-radius:12px; }
+        .sl-crest.has-logo { width:70px; height:70px; background:none; box-shadow:none; border-radius:0; overflow:visible; }
+        .sl-crest.has-logo img { object-fit:contain; border-radius:0; }
         .sl-school-name { font-size:17px; font-weight:800; color:var(--ink-900); line-height:1.15; }
         .sl-school-sub { font-size:8.6px; color:var(--sg-dark); text-transform:uppercase; margin-top:2px; letter-spacing:0.6px; font-weight:600; }
         .sl-meta-pill { display:flex; align-items:center; gap:6px; border:1px solid var(--sg-line); padding:5px 12px; border-radius:999px; background:var(--sg-light); }
@@ -5024,7 +5031,7 @@ if (certUploadInput) {
     <div class="sl-page">
         <header class="sl-header">
             <div style="display:flex; gap:10px; align-items:center;">
-                <div class="sl-crest">${slCrestInner}</div>
+                <div class="sl-crest${schoolLogoUrl ? ' has-logo' : ''}">${slCrestInner}</div>
                 <div>
                     <div class="sl-school-name">${esc(schoolName)}</div>
                     <div class="sl-school-sub">Student List Report</div>
@@ -9574,6 +9581,7 @@ body{font-family:'Cormorant Garamond',Georgia,serif;background:#eef2f7;padding:2
 
 .slc-l-header{display:flex;align-items:center;gap:18px;padding-bottom:14px;border-bottom:1px solid #e2e8f0}
 .slc-l-logo{width:54px;height:54px;border-radius:50%;background:linear-gradient(135deg,#2c5797,#3b6fb8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;box-shadow:0 4px 14px rgba(59,111,184,.4)}
+.slc-l-logo.has-logo{width:86px;height:86px;background:none;box-shadow:none;border-radius:0}.slc-l-logo.has-logo img{object-fit:contain!important;border-radius:0!important}
 .slc-l-school-block{flex:1;text-align:center}
 .slc-l-school-name{font-family:'Cormorant Garamond',serif;font-size:27px;font-weight:700;letter-spacing:.08em;color:#0f172a;text-transform:uppercase}
 .slc-l-school-meta{margin-top:4px;font-family:'Inter',sans-serif;font-size:11px;color:#64748b;letter-spacing:.04em}
@@ -9963,6 +9971,7 @@ body{font-family:'Cormorant Garamond',Georgia,serif;background:#eef2f7;padding:2
 .char-inner{position:relative;z-index:3;padding:64px 64px 50px;display:flex;flex-direction:column;align-items:center;text-align:center;height:100%}
 .char-l-header{display:flex;align-items:center;gap:20px;width:calc(100% - 30px);margin:56px 0 20px 30px}
 .char-l-logo{width:78px;height:78px;border-radius:50%;background:linear-gradient(135deg,#1a2744,#3b6fb8);color:#fff;display:flex;align-items:center;justify-content:center;font-size:32px;flex-shrink:0;box-shadow:0 4px 14px rgba(26,39,68,.35)}
+.char-l-logo.has-logo{width:104px;height:104px;background:none;box-shadow:none;border-radius:0;border:0}.char-l-logo.has-logo img{object-fit:contain!important;border-radius:0!important}
 .char-l-school-block{flex:1;text-align:center}
 .char-l-school-meta{margin-top:4px;font-family:'Inter',sans-serif;font-size:10.5px;color:#64748b;letter-spacing:.04em}
 .char-l-dot{margin:0 8px;color:#cbd5e1}
@@ -10028,6 +10037,8 @@ function printCertificate(docId) {
                 .cert-footer-band { margin-top: 0; }
                 .cert-school-header { display: flex; align-items: center; gap: 16px; padding: 20px 28px 12px; border-bottom: 1px solid #e5e7eb; }
                 .cert-school-logo { width:52px; height:52px; border-radius:50%; background:linear-gradient(135deg,#1e40af,#6d28d9); display:flex; align-items:center; justify-content:center; color:#fff; font-size:22px; flex-shrink:0; }
+                .cert-school-logo.has-logo { width:64px; height:64px; background:none; border-radius:0; box-shadow:none; }
+                .cert-school-logo.has-logo img { width:100%; height:100%; object-fit:contain; border-radius:0; }
                 .cert-school-name { font-size:20px; font-weight:700; color:#111827; }
                 .cert-school-tagline { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.04em; font-family:sans-serif; }
                 .cert-title-banner { background:#f8fafc; text-align:center; padding:16px 28px; border-bottom:1px solid #e5e7eb; }

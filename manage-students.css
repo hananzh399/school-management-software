@@ -6731,3 +6731,20 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; appe
     .vo-photo-thumb { width: 40px; height: 40px; }
     .vo-photo-none { font-size: 0.8rem; }
 }
+
+
+/* ── School logo without a container ─────────────────────────────────────
+   When the school has uploaded a logo it is shown on its own: no coloured
+   circle, border, ring or shadow around it, and never cropped (object-fit:
+   contain keeps round / shield crests whole). Schools without a logo keep
+   the icon badge. */
+#slc-preview .slc-l-logo.has-logo,
+.slc-l-logo.has-logo { width: 86px; height: 86px; background: none; box-shadow: none; border-radius: 0; }
+.char-l-logo.has-logo { width: 104px; height: 104px; background: none; box-shadow: none; border-radius: 0; border: 0; }
+.cert-school-logo.has-logo,
+.slc-cert-logo.has-logo { width: 72px; height: 72px; background: none; box-shadow: none; border-radius: 0; }
+.slc-cert-logo-wrap:has(.slc-cert-logo.has-logo) .slc-logo-ring { display: none; }
+.slc-l-logo.has-logo img,
+.char-l-logo.has-logo img,
+.cert-school-logo.has-logo img,
+.slc-cert-logo.has-logo img { width: 100%; height: 100%; object-fit: contain !important; border-radius: 0 !important; display: block; }

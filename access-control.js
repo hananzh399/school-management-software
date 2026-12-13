@@ -396,10 +396,12 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
         ["#slc-document .slc-l-logo", "#char-document .char-l-logo"].forEach(sel => {
           document.querySelectorAll(sel).forEach(el => {
             el.innerHTML = "";
+            /* The logo is shown on its own — no coloured circle, border or shadow around it, and never cropped. */
+            el.classList.add("has-logo");
             const logoImg = document.createElement("img");
             logoImg.src = school.logo;
             logoImg.alt = "School Logo";
-            logoImg.style.cssText = "width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;";
+            logoImg.style.cssText = "width:100%;height:100%;object-fit:contain;display:block;";
             el.appendChild(logoImg);
           });
         });
