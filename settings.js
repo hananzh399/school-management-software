@@ -586,49 +586,57 @@ function switchTab(name, btn) {
 }
 
 // ═══════════════════════════════════════════════
-//  FEES & FINANCE  —  hub with two sub-pages
-//    student-fees  → billing cutoff + late fee fine
+//  FEES & FINANCE  —  a menu of pages, opened one at a time
+//    student-fees  → menu: Late Fees, Voucher Management
+//      late-fees   → deadline, fine, grace days, repeat fine
+//      vouchers    → billing month cutoff day
 //    staff-pay     → global pay variables (leave penalty, bonus)
-//  The inputs keep their old ids, so loading and saveAll() are unchanged.
+//  The inputs keep their old ids, so loading and auto-save are unchanged.
 // ═══════════════════════════════════════════════
-const FINANCE_SUBS = ['student-fees', 'staff-pay'];
+const FINANCE_PAGES = {            // page → the page its Back button returns to (null = Fees & Finance menu)
+  'student-fees': null,
+  'late-fees':    'student-fees',
+  'vouchers':     'student-fees',
+  'staff-pay':    null,
+};
 
-function openFinanceSub(sub) {
-  if (FINANCE_SUBS.indexOf(sub) === -1) return closeFinanceSub();
+function openFinanceSub(page) {
+  if (!(page in FINANCE_PAGES)) return closeFinanceSub();
   const hub = document.getElementById('fin-hub');
   if (hub) hub.style.display = 'none';
-  FINANCE_SUBS.forEach(s => {
-    const el = document.getElementById('fin-sub-' + s);
-    if (el) el.classList.toggle('active', s === sub);
+  Object.keys(FINANCE_PAGES).forEach(p => {
+    const el = document.getElementById('fin-sub-' + p);
+    if (el) el.classList.toggle('active', p === page);
   });
-  if (location.hash !== '#' + sub) history.replaceState(null, '', '#' + sub);
+  if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function closeFinanceSub() {
   const hub = document.getElementById('fin-hub');
   if (hub) hub.style.display = '';
-  FINANCE_SUBS.forEach(s => {
-    const el = document.getElementById('fin-sub-' + s);
+  Object.keys(FINANCE_PAGES).forEach(p => {
+    const el = document.getElementById('fin-sub-' + p);
     if (el) el.classList.remove('active');
   });
-  if (FINANCE_SUBS.indexOf((location.hash || '').replace('#', '')) > -1) {
+  if ((location.hash || '').replace('#', '') in FINANCE_PAGES) {
     history.replaceState(null, '', '#finance');
   }
 }
 
 // ═══════════════════════════════════════════════
-//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #finance, #student-fees, #staff-pay,
-//  #attendance-timing, #teacherlogin, #appearance). Old #latefee / #variables links still work.
+//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #finance, #student-fees, #late-fees,
+//  #vouchers, #staff-pay, #attendance-timing, #teacherlogin, #appearance).
+//  Old #latefee / #variables links still work.
 //  Used by the dashboard setup card so its buttons land on the right tab.
 // ═══════════════════════════════════════════════
-const LEGACY_TAB_HASH = { latefee: 'student-fees', variables: 'staff-pay' };
+const LEGACY_TAB_HASH = { latefee: 'late-fees', variables: 'staff-pay' };
 
 function openTabFromHash() {
   let name = (location.hash || '').replace('#', '');
   if (LEGACY_TAB_HASH[name]) name = LEGACY_TAB_HASH[name];
   let sub = null;
-  if (FINANCE_SUBS.indexOf(name) > -1) { sub = name; name = 'finance'; }
+  if (name in FINANCE_PAGES) { sub = name; name = 'finance'; }
   if (!name || !document.getElementById('tab-' + name)) return;
   const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => (b.getAttribute('onclick') || '').indexOf("'" + name + "'") > -1);
   if (btn) switchTab(name, btn);
