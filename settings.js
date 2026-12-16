@@ -164,6 +164,10 @@ function loadVoucherPrint() {
   syncCopyNameBoxes();
   renderVsfList();
   renderVoucherLayoutPreview();
+
+  // Sibling payments (off unless switched on).
+  const sib = document.getElementById('sibling-combined-pay');
+  if (sib) sib.checked = s.siblingCombinedPay === true;
 }
 
 /** Only the name boxes for the chosen number of copies are shown. */
@@ -913,6 +917,7 @@ function switchTab(name, btn) {
 //    student-fees  → menu: Late Fees, Voucher Management
 //      late-fees   → deadline, fine, grace days, repeat fine
 //      vouchers    → billing month cutoff day
+//      sibling-pay → pay all siblings' fees from one sibling (on/off)
 //    staff-pay     → global pay variables (leave penalty, bonus)
 //  The inputs keep their old ids, so loading and auto-save are unchanged.
 // ═══════════════════════════════════════════════
@@ -920,6 +925,7 @@ const FINANCE_PAGES = {            // page → the page its Back button returns 
   'student-fees': null,
   'late-fees':    'student-fees',
   'vouchers':     'student-fees',
+  'sibling-pay':  'student-fees',
   'staff-pay':    null,
 };
 
@@ -1886,6 +1892,7 @@ async function saveAll(opts = {}) {
     billingCutoffDay:   lateFee.billingCutoffDay,
     voucherCopies:      voucherPrint.copies,
     voucherPages:       voucherPrint.pages,
+    siblingCombinedPay: !!(document.getElementById('sibling-combined-pay') || {}).checked,
     voucherCopyNames:     JSON.stringify(currentVoucherCopyNames()),
     voucherStudentFields: JSON.stringify(currentVoucherStudentFields()),
     lateFeeType:        lateFee.type,

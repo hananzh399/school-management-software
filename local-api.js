@@ -510,6 +510,7 @@
     schoolName: null, schoolAddress: null, schoolPhone: null, schoolPhoneAlt: null, schoolEmail: null, schoolWebsite: null, schoolPrincipal: null, schoolRegNo: null,
     lateFeeEnabled: true, lateFeeDeadlineDay: 10, lateFeeType: 'fixed', lateFeeAmount: 200, lateFeeGrace: 0, billingCutoffDay: 25,
     voucherCopies: 2, voucherPages: 1,   // voucher printing: copies per voucher (1-4), pages per voucher (1-copies)
+    siblingCombinedPay: false,            // Pay Bill: pay all siblings' fees from one sibling
     voucherCopyNames: null, voucherStudentFields: null,   // JSON text; null = standard copy names / standard four details
     payPenaltyType: 'percent', payPenaltyValue: 3, payBonus: 1000,
     autosave1Hour: 10, autosave1Minute: 0, autosave1Meridiem: 'AM', autosave1Enabled: true,
@@ -519,7 +520,7 @@
   };
   var SETTINGS_INFO = ['schoolName', 'schoolAddress', 'schoolPhone', 'schoolPhoneAlt', 'schoolEmail', 'schoolWebsite', 'schoolPrincipal', 'schoolRegNo',
                        'lateFeeEnabled', 'lateFeeDeadlineDay', 'lateFeeType', 'lateFeeAmount', 'lateFeeGrace', 'lateFeeRepeatEnabled', 'lateFeeIntervalDays', 'billingCutoffDay',
-                       'voucherCopies', 'voucherPages', 'voucherCopyNames', 'voucherStudentFields',
+                       'voucherCopies', 'voucherPages', 'voucherCopyNames', 'voucherStudentFields', 'siblingCombinedPay',
                        'payPenaltyType', 'payPenaltyValue', 'payBonus'];
   var SETTINGS_LANGUAGE = ['language'];
   var SETTINGS_TIMING = ['autosave1Hour', 'autosave1Minute', 'autosave1Meridiem', 'autosave1Enabled', 'autosave2Hour', 'autosave2Minute', 'autosave2Meridiem', 'autosave2Enabled', 'dailyAbsentNotify'];

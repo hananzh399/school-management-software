@@ -772,6 +772,7 @@ async function refreshLatefeeConfigCache() {
         voucherCopies: settings.voucherCopies,
         voucherPages: settings.voucherPages,
         voucherCopyNames: settings.voucherCopyNames,
+        siblingCombinedPay: settings.siblingCombinedPay === true,
         voucherStudentFields: settings.voucherStudentFields,
     };
 }
@@ -5662,6 +5663,120 @@ let afmCurrentPendingAmount = 0;
 // FEATURE — "Fine Waived Off": true while the waiver box is ticked in Pay Bill.
 let afmWaiveLateFine = false;
 
+/* ── SIBLING PAYMENT (Settings > Student Fees > Sibling Payments) ─────────────
+ * When the setting is on, Pay Bill for a student who is linked to siblings
+ * (same siblingGroupId in Student Management) lists those siblings with what each
+ * still owes this month. One amount is shared out — the opened student first, then
+ * each ticked sibling in list order — and every share is recorded on that child's
+ * own record (POST /pay + local feePayments), exactly as if each had been paid on
+ * its own. With the setting off, or no ticked siblings, nothing changes.
+ * Siblings are matched by the explicit sibling link only, never by guardian name,
+ * so two families whose guardians share a name can never be mixed up. */
+let afmSiblingRows = [];   // [{ student, pending, checked }]
+
+function siblingCombinedPayEnabled() {
+    return (_latefeeConfigCache || {}).siblingCombinedPay === true;
+}
+
+/** Billable students linked to `student` as siblings (same siblingGroupId). */
+function getLinkedSiblings(student) {
+    const gid = String((student && student.siblingGroupId) || '').trim();
+    if (!gid) return [];
+    const self = String(student.regNo || student.id || '');
+    return getRealStudents().filter(s =>
+        s && s !== student
+        && String(s.regNo || s.id || '') !== self
+        && String(s.siblingGroupId || '').trim() === gid
+        && isStudentBillable(s));
+}
+
+/** What `student` still owes for the fee month (late fine included once overdue,
+ *  a saved waiver already excluded) — the same figure their own Pay Bill shows. */
+function studentPendingThisMonth(student, monthKey) {
+    const f = computeFeeBreakdown(student);
+    return Math.max(0, f.payableNow - getPaidThisMonthAuthoritative(student, monthKey || getCurrentFeeMonthKey()));
+}
+
+/** Rebuilds afmSiblingRows for the opened student, keeping earlier ticks. */
+function refreshAfmSiblingRows() {
+    if (!siblingCombinedPayEnabled() || !afmCurrentStudent) { afmSiblingRows = []; return; }
+    const monthKey = getCurrentFeeMonthKey();
+    const ticked = new Map(afmSiblingRows.map(r => [r.student, r.checked]));
+    afmSiblingRows = getLinkedSiblings(afmCurrentStudent).map(s => {
+        const pending = studentPendingThisMonth(s, monthKey);
+        return { student: s, pending, checked: ticked.has(s) ? ticked.get(s) && pending > 0 : pending > 0 };
+    });
+}
+
+/** Shares `paid` and `discount` over the opened student and the ticked siblings.
+ *  Discount and payment each fill the pending amounts in order; anything left over
+ *  stays with the opened student (as an overpayment does today). Returns
+ *  [{ student, isMain, pending, paid, discount }]. Pure arithmetic — no side effects. */
+function allocateSiblingPayment(mainStudent, mainPending, siblings, paid, discount) {
+    const rows = [{ student: mainStudent, isMain: true, pending: mainPending, paid: 0, discount: 0 }]
+        .concat(siblings.map(r => ({ student: r.student, isMain: false, pending: r.pending, paid: 0, discount: 0 })));
+    const round = (n) => Math.round(n * 100) / 100;
+    let d = Math.max(0, discount), p = Math.max(0, paid);
+    rows.forEach(r => {
+        const take = Math.min(r.pending, d);
+        r.discount = round(take); d = round(d - take);
+    });
+    rows.forEach(r => {
+        const take = Math.min(Math.max(0, r.pending - r.discount), p);
+        r.paid = round(take); p = round(p - take);
+    });
+    rows[0].discount = round(rows[0].discount + d);
+    rows[0].paid = round(rows[0].paid + p);
+    return rows;
+}
+
+function _afmCheckedSiblings() {
+    return afmSiblingRows.filter(r => r.checked && r.pending > 0);
+}
+
+function renderAfmSiblingPanel() {
+    const panel = document.getElementById('afm-sibling-panel');
+    const list = document.getElementById('afm-sibling-list');
+    if (!panel || !list) return;
+    if (!afmSiblingRows.length) { panel.style.display = 'none'; list.innerHTML = ''; return; }
+    panel.style.display = '';
+    list.innerHTML = afmSiblingRows.map((r, i) => {
+        const s = r.student;
+        const cls = [s.studentClass, s.section].filter(Boolean).join(' - ');
+        const settled = r.pending <= 0;
+        return `
+            <label class="afm-sib-row${settled ? ' is-settled' : ''}">
+                <input type="checkbox" data-sib="${i}" ${r.checked ? 'checked' : ''} ${settled ? 'disabled' : ''} onchange="onAfmSiblingToggle(this)">
+                <span class="afm-sib-name">${SSX.esc(s.fullName || 'Student')}<small>${SSX.esc(cls || '')}${s.regNo ? ' · ' + SSX.esc(s.regNo) : ''}</small></span>
+                <strong class="afm-sib-due">${settled ? 'Paid' : 'Rs. ' + r.pending.toLocaleString()}</strong>
+            </label>`;
+    }).join('');
+}
+
+function onAfmSiblingToggle(cb) {
+    const r = afmSiblingRows[parseInt(cb.dataset.sib, 10)];
+    if (r) r.checked = !!cb.checked;
+    recalcSimpleAFTotal();
+}
+
+/** "How this payment is shared" box under the summary. */
+function renderAfmSplitBox(rows) {
+    const box = document.getElementById('afm-split-box');
+    if (!box) return;
+    if (!rows || rows.length < 2) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    box.style.display = '';
+    box.innerHTML = `
+        <div class="afm-split-title"><i class="fas fa-users"></i> Payment split</div>
+        ${rows.map(r => {
+            const left = Math.max(0, r.pending - r.discount - r.paid);
+            return `<div class="afm-split-row">
+                <span>${SSX.esc(r.student.fullName || 'Student')}${r.isMain ? ' <em>(this bill)</em>' : ''}</span>
+                <strong>Rs. ${r.paid.toLocaleString()}${r.discount > 0 ? ` <small>+ Rs. ${r.discount.toLocaleString()} disc.</small>` : ''}</strong>
+                <small class="${left > 0 ? 'afm-split-left' : 'afm-split-done'}">${left > 0 ? 'Rs. ' + left.toLocaleString() + ' left' : 'Fully paid'}</small>
+            </div>`;
+        }).join('')}`;
+}
+
 // BUGFIX — "Pay Bill doesn't show fines that View Voucher shows": this used
 // to be synchronous and never touched the backend at all — it rendered the
 // modal straight from whatever `student.backendFine` already happened to be
@@ -5700,6 +5815,10 @@ async function openAddFeesModal(studentId, fullName) {
         dateInput.max = todayIso;
     }
 
+    // Sibling payment: start with every sibling who still owes ticked.
+    afmSiblingRows = [];
+    refreshAfmSiblingRows();
+
     // Show the modal immediately with whatever is already known locally
     // (instant feedback, no blank/loading flash) ...
     renderAddFeesModal(student);
@@ -5714,6 +5833,10 @@ async function openAddFeesModal(studentId, fullName) {
         await ensureStudentPhotoLoaded(student);
     } catch (e) {
         // Backend unreachable — keep showing the locally-known figures.
+    }
+    // Siblings' fines too, so the amounts listed for them are as current as this bill.
+    if (afmSiblingRows.length) {
+        await Promise.all(afmSiblingRows.map(r => syncStudentFineFromBackend(r.student, monthKey).catch(() => {})));
     }
     // Guard against the modal having been closed / switched to a different
     // student while the fetch above was in flight.
@@ -5792,6 +5915,9 @@ function renderAddFeesModal(student) {
     const pendingAmount = Math.max(0, amountDueNow - thisMonthPaid);
     afmCurrentPendingAmount = pendingAmount;
 
+    refreshAfmSiblingRows();
+    renderAfmSiblingPanel();
+
     const payableEl = document.getElementById('afm-t-payable');
     if (payableEl) {
         payableEl.textContent = `Rs. ${pendingAmount.toLocaleString()}`;
@@ -5858,8 +5984,13 @@ function recalcSimpleAFTotal() {
     const discount = discountInput ? (parseFloat(discountInput.value) || 0) : 0;
     const paid = amountInput ? (parseFloat(amountInput.value) || 0) : 0;
 
-    // Net payable after the on-the-spot discount
-    const gross = afmCurrentPendingAmount;
+    // Net payable after the on-the-spot discount. With sibling payment, the
+    // ticked siblings' amounts are added and the split is shown.
+    const ticked = _afmCheckedSiblings();
+    const gross = afmCurrentPendingAmount + ticked.reduce((a, r) => a + r.pending, 0);
+    renderAfmSplitBox(ticked.length
+        ? allocateSiblingPayment(afmCurrentStudent, afmCurrentPendingAmount, ticked, paid, discount)
+        : null);
     const netPayable = Math.max(0, gross - discount);
     const remaining = Math.max(0, netPayable - paid);
 
@@ -6397,9 +6528,18 @@ function buildPaidStampHTML(dateLabel) {
 
 async function saveSimpleStudentFeePayment() {
     const studentId = document.getElementById('add-fees-student-id').value;
-    const paid = parseFloat(document.getElementById('afm-pay-amount').value) || 0;
+    const totalPaid = parseFloat(document.getElementById('afm-pay-amount').value) || 0;
     const discountInput = document.getElementById('afm-pay-discount');
-    const discount = discountInput ? (parseFloat(discountInput.value) || 0) : 0;
+    const totalDiscount = discountInput ? (parseFloat(discountInput.value) || 0) : 0;
+    // Sibling payment: share the amount out (see allocateSiblingPayment). With no
+    // ticked siblings the opened student simply gets all of it, as before.
+    const tickedSiblings = _afmCheckedSiblings();
+    const split = tickedSiblings.length
+        ? allocateSiblingPayment(afmCurrentStudent, afmCurrentPendingAmount, tickedSiblings, totalPaid, totalDiscount)
+        : [{ student: afmCurrentStudent, isMain: true, paid: totalPaid, discount: totalDiscount }];
+    const siblingShares = split.filter(r => !r.isMain && (r.paid > 0 || r.discount > 0));
+    const paid = split[0].paid;
+    const discount = split[0].discount;
     const notesInput = document.getElementById('af-fee-notes');
     const notes = notesInput ? notesInput.value.trim() : '';
     const dateInput = document.getElementById('afm-pay-date');
@@ -6414,7 +6554,7 @@ async function saveSimpleStudentFeePayment() {
 
     // FEATURE — "Fine Waived Off": ticking the waiver is enough on its own,
     // even when no money is being paid right now.
-    if (paid <= 0 && discount <= 0 && !afmWaiveLateFine) {
+    if (totalPaid <= 0 && totalDiscount <= 0 && !afmWaiveLateFine) {
         showFinanceToast('Please enter a payment amount.', 'error');
         return;
     }
@@ -6462,11 +6602,24 @@ async function saveSimpleStudentFeePayment() {
     // been saved (locally right away, and on the backend a moment later).
     // Awaiting the POST here guarantees the backend write is committed
     // before we re-render, so the very next /status GET reflects it.
-    try {
-        await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso });
-    } catch (e) {
-        // Backend unreachable/failed — local save below still keeps the
-        // UI correct via getFeeRowFinance()'s local fallback.
+    // The opened student's share is only sent when there is one: with sibling
+    // payment the whole amount can go to the siblings (this bill already paid).
+    if (paid > 0 || discount > 0 || siblingShares.length === 0) {
+        try {
+            await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso });
+        } catch (e) {
+            // Backend unreachable/failed — local save below still keeps the
+            // UI correct via getFeeRowFinance()'s local fallback.
+        }
+    }
+    // Each sibling's share is recorded on that sibling, the same way.
+    for (const share of siblingShares) {
+        try {
+            await apiRequest("/pay", "POST", {
+                regNo: share.student.regNo || share.student.id, monthKey,
+                amount: share.paid, discount: share.discount, paymentDate: paymentDateIso,
+            });
+        } catch (e) { /* local save below keeps the UI right until the next sync */ }
     }
 
     const students = getRealStudents();
@@ -6504,6 +6657,21 @@ async function saveSimpleStudentFeePayment() {
         });
     }
 
+    // Siblings' shares, on each sibling's own payment list.
+    const paidVia = `Paid together with ${student.fullName || 'sibling'} (sibling payment)`;
+    siblingShares.forEach(share => {
+        const sib = share.student;
+        if (!Array.isArray(sib.feePayments)) sib.feePayments = [];
+        if (share.paid > 0) {
+            sib.feePayments.push({ amount: share.paid, monthKey, monthLabel, feeType: 'Monthly Fee', method: 'cash',
+                date: paymentDateStamp, notes: notes ? `${notes} — ${paidVia}` : paidVia });
+        }
+        if (share.discount > 0) {
+            sib.feePayments.push({ amount: share.discount, monthKey, monthLabel, feeType: 'On-the-spot Discount', method: 'discount',
+                date: paymentDateStamp, notes: `Discount applied at time of payment — ${paidVia}` });
+        }
+    });
+
     saveStudentsCache(students);
     // Refresh the authoritative backend status cache now (rather than
     // waiting up to 10s for the next live-sync poll) so the Collected/
@@ -6513,10 +6681,15 @@ async function saveSimpleStudentFeePayment() {
     // FEATURE — auto-clear any fine once this payment fully settles the
     // bill (fee + fine). See autoSettleFinesIfFullyPaid() above.
     await autoSettleFinesIfFullyPaid(student, monthKey);
+    for (const share of siblingShares) await autoSettleFinesIfFullyPaid(share.student, monthKey);
     refreshFineRecordsListIfVisible();
 
     afmWaiveLateFine = false;
-    showFeeSuccessToast(paid > 0
+    afmSiblingRows = [];
+    const childCount = 1 + siblingShares.length - ((paid > 0 || discount > 0) ? 0 : 1);
+    showFeeSuccessToast(siblingShares.length
+        ? `Payment of Rs. ${totalPaid.toLocaleString()} recorded for ${childCount} children` + (waivedAmount > 0 ? ` (late fine Rs. ${waivedAmount} waived)` : '')
+        : paid > 0
         ? `Payment of Rs. ${paid} recorded successfully` + (waivedAmount > 0 ? ` (late fine Rs. ${waivedAmount} waived)` : '')
         : (waivedAmount > 0 ? `Late fine of Rs. ${waivedAmount} waived off` : 'Saved'));
     closeAddFeesModal();

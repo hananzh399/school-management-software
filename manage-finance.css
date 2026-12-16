@@ -8867,3 +8867,43 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 [data-theme="dark"] .afm-waive-text span { color:#fb923c; }
 [data-theme="dark"] .afm-waive-info { color:#4ade80; }
 [data-theme="dark"] .afm-waive-undo-btn { background:transparent; color:#fdba74; border-color:rgba(251,146,60,.5); }
+
+/* ── PAY BILL: sibling payment (Settings > Student Fees > Sibling Payments) ── */
+.afm-sibling-list { display: flex; flex-direction: column; gap: 8px; }
+.afm-sib-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    cursor: pointer;
+}
+.afm-sib-row:hover { border-color: #93c5fd; }
+.afm-sib-row input { width: 16px; height: 16px; accent-color: #2563eb; flex: 0 0 16px; }
+.afm-sib-row.is-settled { opacity: .6; cursor: default; }
+.afm-sib-name { flex: 1; min-width: 0; font-weight: 600; font-size: 0.88rem; color: #0f172a; display: flex; flex-direction: column; }
+.afm-sib-name small { font-weight: 500; font-size: 0.74rem; color: #64748b; }
+.afm-sib-due { font-size: 0.88rem; color: #c2410c; white-space: nowrap; }
+.afm-sib-row.is-settled .afm-sib-due { color: #16a34a; }
+.afm-split-box {
+    margin-top: 14px;
+    border: 1.5px dashed #93c5fd;
+    border-radius: 14px;
+    padding: 12px 14px;
+    background: #eff6ff;
+}
+.afm-split-title { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #1d4ed8; margin-bottom: 8px; }
+.afm-split-title i { margin-right: 6px; }
+.afm-split-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 0; border-top: 1px solid #dbeafe; font-size: 0.85rem; }
+.afm-split-row:first-of-type { border-top: 0; }
+.afm-split-row span { color: #0f172a; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.afm-split-row span em { font-style: normal; font-weight: 500; color: #64748b; font-size: 0.75rem; }
+.afm-split-row strong { color: #16a34a; text-align: right; }
+.afm-split-row strong small { color: #64748b; font-weight: 600; }
+.afm-split-row > small { grid-column: 1 / -1; font-size: 0.74rem; font-weight: 600; }
+.afm-split-left { color: #c2410c; }
+.afm-split-done { color: #16a34a; }
+[data-theme="dark"] .afm-sib-row { border-color: rgba(255,255,255,0.1); }
+[data-theme="dark"] .afm-sib-name { color: #e2e8f0; }
+[data-theme="dark"] .afm-split-box { background: rgba(37, 99, 235, 0.08); border-color: rgba(147, 197, 253, 0.35); }
+[data-theme="dark"] .afm-split-row { border-color: rgba(255,255,255,0.08); }
+[data-theme="dark"] .afm-split-row span { color: #e2e8f0; }

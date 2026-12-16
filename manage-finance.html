@@ -9,9 +9,9 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js"></script>
+<script src="admin-i18n.js?v=20261216e"></script>
 <link rel="stylesheet" href="manage-staff.css">
-    <link rel="stylesheet" href="manage-finance.css?v=20261216d">
+    <link rel="stylesheet" href="manage-finance.css?v=20261216e">
     <link rel="stylesheet" href="mobile-ui.css?v=2">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
 
@@ -23,7 +23,7 @@
 <script src="school-mode.js"></script>
 <script src="auto-refresh.js"></script>
 <script src="local-db.js"></script>
-<script src="local-api.js?v=20261216d"></script>
+<script src="local-api.js?v=20261216e"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -1164,6 +1164,14 @@
                                 </div>
                             </div>
 
+                            <!-- Sibling payment: only shown when Settings > Student Fees > Sibling Payments
+                                 is on and this student has linked siblings (same Family Code). -->
+                            <div class="afm-left-panel afm-sibling-panel" id="afm-sibling-panel" style="display:none;">
+                                <div class="afm-panel-title"><i class="fas fa-users"></i> <span data-i18n="fin.paySiblingsToo">Pay for Siblings Too</span></div>
+                                <div id="afm-sibling-list" class="afm-sibling-list"></div>
+                                <p class="afm-helper-text" data-i18n="fin.siblingSplitHint">Tick the siblings to include. The amount paid is shared out in this order; each child's share is saved on their own record.</p>
+                            </div>
+
                             <div class="afm-left-panel afm-paybill-panel">
                                 <div class="afm-panel-title"><i class="fas fa-money-bill-wave"></i> <span data-i18n="fin.payBill">Pay Bill</span></div>
                                 <div class="afm-paybill-grid">
@@ -1208,6 +1216,8 @@
                                 <div class="afm-total-divider"></div>
                                 <div class="afm-total-row afm-grand-total"><span data-i18n="fin.remaining">Remaining</span><strong id="afm-t-remaining" style="color:#c2410c;">Rs. 0</strong></div>
                             </div>
+                            <!-- How the payment is shared between siblings (sibling payment only) -->
+                            <div class="afm-split-box" id="afm-split-box" style="display:none;"></div>
                         </div>
                     </div>
 
@@ -2007,7 +2017,7 @@
 </div>
 
     <script src="shared-data.js"></script>
-    <script src="manage-finance.js?v=20261216d"></script>
+    <script src="manage-finance.js?v=20261216e"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
 <script src="mobile-ui.js?v=2"></script>

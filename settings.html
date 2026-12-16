@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261216d"></script>
-<link rel="stylesheet" href="settings.css?v=20261216d">
+<script src="admin-i18n.js?v=20261216e"></script>
+<link rel="stylesheet" href="settings.css?v=20261216e">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -24,7 +24,7 @@
     <script src="school-mode.js"></script>
     <script src="auto-refresh.js"></script>
     <script src="local-db.js"></script>
-    <script src="local-api.js?v=20261216d"></script>
+    <script src="local-api.js?v=20261216e"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -196,9 +196,9 @@
 
     <!-- ═══════════════════ TAB: FEES & FINANCE ═══════════════════
          Opens on a menu with two buttons:
-           Student Fees → its own menu: Late Fees, Voucher Management (each its own page)
+           Student Fees → its own menu: Late Fees, Voucher Management, Sibling Payments (each its own page)
            Staff Pay    → pay variables
-         Deep links: #finance, #student-fees, #late-fees, #vouchers, #staff-pay
+         Deep links: #finance, #student-fees, #late-fees, #vouchers, #sibling-pay, #staff-pay
          (old #latefee / #variables links still work). -->
     <div class="tab-panel" id="tab-finance">
 
@@ -208,7 +208,7 @@
           <span class="fin-hub-icon fin-hub-icon--fees"><i class="fas fa-user-graduate"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.studentFees">Student Fees</span>
-            <span class="fin-hub-sub" data-i18n="set.studentFeesSub">Late fees and voucher management.</span>
+            <span class="fin-hub-sub" data-i18n="set.studentFeesSub">Late fees, vouchers and sibling payments.</span>
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
@@ -247,8 +247,51 @@
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
+        <button type="button" class="fin-hub-card" onclick="openFinanceSub('sibling-pay')">
+          <span class="fin-hub-icon fin-hub-icon--sibling"><i class="fas fa-users"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.siblingPay">Sibling Payments</span>
+            <span class="fin-hub-sub" data-i18n="set.siblingPaySub">Pay all siblings' fees from one sibling.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
       </div>
       </div><!-- /fin-sub-student-fees -->
+
+      <!-- SUB-PAGE: STUDENT FEES › SIBLING PAYMENTS -->
+      <div class="fin-sub" id="fin-sub-sibling-pay">
+      <div class="fin-sub-bar">
+        <button type="button" class="fin-back-btn" onclick="openFinanceSub('student-fees')">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.studentFees">Student Fees</span>
+        </button>
+        <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.siblingPay">Sibling Payments</span></span>
+      </div>
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-users"></i> <span data-i18n="set.siblingPay">Sibling Payments</span></h2>
+            <p data-i18n="set.siblingPayCardSub">How fees are collected for brothers and sisters.</p>
+          </div>
+        </div>
+
+        <div class="latefee-toggle-bar">
+          <div>
+            <div class="toggle-label" data-i18n="set.siblingPayToggle">Pay all siblings' fees from one sibling</div>
+            <div class="toggle-sub" data-i18n="set.siblingPayToggleSub">On: Pay Bill for any sibling also lists the other siblings, and one payment can cover all of them. Off: each child's fee is paid separately, as before.</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="sibling-combined-pay">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="sib-info">
+          <div><i class="fas fa-link"></i> <span data-i18n="set.sibInfo1">Siblings are the students linked together as siblings (same Family Code) in Student Management.</span></div>
+          <div><i class="fas fa-scale-balanced"></i> <span data-i18n="set.sibInfo2">The amount paid is split automatically: first the student you opened, then each ticked sibling. The split is shown before you confirm.</span></div>
+          <div><i class="fas fa-receipt"></i> <span data-i18n="set.sibInfo3">Each child's share is saved on that child's own fee record, so balances, receipts and defaulter lists stay correct for every child.</span></div>
+        </div>
+      </div>
+      </div><!-- /fin-sub-sibling-pay -->
 
       <!-- SUB-PAGE: STUDENT FEES › VOUCHER MANAGEMENT -->
       <div class="fin-sub" id="fin-sub-vouchers">
@@ -1025,10 +1068,10 @@
 </div>
 
 <script src="shared-data.js"></script>
-<script src="settings.js?v=20261216d"></script>
-<script src="whatsapp-settings.js?v=20261216d"></script>
+<script src="settings.js?v=20261216e"></script>
+<script src="whatsapp-settings.js?v=20261216e"></script>
 <script src="wa-codes.js?v=1"></script>
-<script src="wa-default-templates.js?v=20261216d"></script>
+<script src="wa-default-templates.js?v=20261216e"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
 </body>
