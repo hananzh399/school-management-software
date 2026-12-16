@@ -9,9 +9,9 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=20261216f"></script>
+<script src="admin-i18n.js?v=20261216g"></script>
 <link rel="stylesheet" href="manage-staff.css">
-    <link rel="stylesheet" href="manage-finance.css?v=20261216f">
+    <link rel="stylesheet" href="manage-finance.css?v=20261216g">
     <link rel="stylesheet" href="mobile-ui.css?v=2">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
 
@@ -23,7 +23,7 @@
 <script src="school-mode.js"></script>
 <script src="auto-refresh.js"></script>
 <script src="local-db.js"></script>
-<script src="local-api.js?v=20261216f"></script>
+<script src="local-api.js?v=20261216g"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -234,6 +234,9 @@
                     <div class="class-level-actions">
                         <button type="button" class="btn-global-action btn-record-class" id="btn-fee-record-class" onclick="openFeeRecordList()">
                             <i class="fas fa-history"></i> <span data-i18n="fin.feeRecord">Fee Record</span>
+                        </button>
+                        <button type="button" class="btn-global-action btn-print-class" id="btn-print-class" onclick="openPrintVouchersForClass()">
+                            <i class="fas fa-print"></i> <span data-i18n="fin.printVouchers">Print Vouchers</span>
                         </button>
                         <button type="button" class="btn-global-action btn-generate-class" id="btn-generate-class" onclick="handleGenerateClassClick()">
                             <i class="fas fa-file-invoice"></i> <span data-i18n="fin.generateMonthlyFee">Generate Monthly Fee</span>
@@ -1416,46 +1419,22 @@
                 </div>
                 <div class="voucher-modal-scroll pv-scroll">
 
-                    <!-- Sibling detection toggle — persists across all steps below -->
-                    <label class="pv-sibling-toggle" for="pv-combine-siblings">
-                        <input type="checkbox" id="pv-combine-siblings" checked>
-                        <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
-                        <span class="pv-sibling-toggle-text">
-                            <strong><i class="fas fa-users"></i> Combine siblings into one Family Voucher</strong>
-                            <span>When children share the same guardian, print a single combined bill instead of separate ones.</span>
-                        </span>
-                    </label>
-
-                    <!-- Reprint override: by default a Family Voucher already marked Printed this month is skipped -->
-                    <label class="pv-sibling-toggle" for="pv-reprint-printed">
-                        <input type="checkbox" id="pv-reprint-printed">
-                        <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
-                        <span class="pv-sibling-toggle-text">
-                            <strong><i class="fas fa-redo"></i> Reprint already-printed Family Vouchers</strong>
-                            <span>Off by default: a Family Voucher already printed this month is skipped so no pages are wasted.</span>
-                        </span>
-                    </label>
-
-                    <!-- Clears this month's "Printed" marks (e.g. after cancelling the browser print box) -->
-                    <button type="button" class="pv-reset-print-btn" onclick="resetPrintStatusForMonth()">
-                        <i class="fas fa-undo"></i> Reset print status for this month
-                    </button>
-
                     <!-- Step 1: choose a mode -->
                     <div id="pv-mode-select">
+                        <p class="pv-step-label">Individual vouchers — one for each student</p>
                         <button type="button" class="pv-option-btn" onclick="printAllVouchers()">
                             <div class="pv-option-icon"><i class="fas fa-school"></i></div>
                             <div class="pv-option-text">
-                                <strong>Print All Vouchers</strong>
-                                <span>Prints vouchers for the entire school, sequentially by class.</span>
+                                <strong>Print All Students' Vouchers</strong>
+                                <span>The whole school, one voucher per student, class by class and section by section.</span>
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
                         <button type="button" class="pv-option-btn" onclick="showPrintClassPicker()">
                             <div class="pv-option-icon"><i class="fas fa-layer-group"></i></div>
                             <div class="pv-option-text">
-                                <strong>Print Class Voucher</strong>
-                                <span>Select a specific class and print vouchers for that class.</span>
+                                <strong>Print Class / Section Vouchers</strong>
+                                <span>Pick a class, or one section of a class, and print its students' vouchers.</span>
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
@@ -1467,12 +1446,37 @@
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
+
+                        <p class="pv-step-label pv-family-label">Family Vouchers — one combined voucher per family</p>
+                        <button type="button" class="pv-option-btn pv-option-family" onclick="printFamilyVouchers()">
+                            <div class="pv-option-icon"><i class="fas fa-users"></i></div>
+                            <div class="pv-option-text">
+                                <strong>Print Family Vouchers</strong>
+                                <span>Only families with two or more siblings (linked in Student Management) — every child is listed, a Rs. 0 fee included.</span>
+                            </div>
+                            <i class="fas fa-chevron-right pv-option-arrow"></i>
+                        </button>
+
+                        <!-- Reprint override: by default a Family Voucher already marked Printed this month is skipped -->
+                        <label class="pv-sibling-toggle" for="pv-reprint-printed">
+                            <input type="checkbox" id="pv-reprint-printed">
+                            <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
+                            <span class="pv-sibling-toggle-text">
+                                <strong><i class="fas fa-redo"></i> Reprint already-printed Family Vouchers</strong>
+                                <span>Off by default: a Family Voucher already printed this month is skipped so no pages are wasted.</span>
+                            </span>
+                        </label>
+
+                        <!-- Clears this month's "Printed" marks (e.g. after cancelling the browser print box) -->
+                        <button type="button" class="pv-reset-print-btn" onclick="resetPrintStatusForMonth()">
+                            <i class="fas fa-undo"></i> Reset Family Voucher print status for this month
+                        </button>
                     </div>
 
                     <!-- Step 2a: class picker -->
                     <div id="pv-class-picker" style="display:none;">
                         <button class="btn-ghost pv-back-btn" onclick="backToPrintModeSelect()"><i class="fas fa-chevron-left"></i> <span data-i18n="fin.back">Back</span></button>
-                        <p class="pv-step-label">Select a class to print</p>
+                        <p class="pv-step-label">Print a whole class, or just one section</p>
                         <div class="pv-class-list" id="pv-class-list"></div>
                     </div>
 
@@ -2017,7 +2021,7 @@
 </div>
 
     <script src="shared-data.js"></script>
-    <script src="manage-finance.js?v=20261216f"></script>
+    <script src="manage-finance.js?v=20261216g"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
 <script src="mobile-ui.js?v=2"></script>

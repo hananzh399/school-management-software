@@ -8863,25 +8863,48 @@ function backToPrintModeSelect() {
     document.getElementById('pv-student-search').style.display = 'none';
 }
 
-function showPrintClassPicker() {
+/** Class / section picker. Every class shows "Whole class" plus one button per section;
+ *  all of them print individual (single-student) vouchers. `onlyClass` limits the list
+ *  to one class (the Print Vouchers button on a class page). */
+function showPrintClassPicker(onlyClass) {
     document.getElementById('pv-mode-select').style.display = 'none';
     document.getElementById('pv-class-picker').style.display = 'block';
     document.getElementById('pv-student-search').style.display = 'none';
 
-    const classes = getAllClassNames();
+    const all = getAllClassNames();
+    const classes = onlyClass && all.includes(onlyClass) ? [onlyClass] : all;
+    const plural = (n) => `${n} student${n === 1 ? '' : 's'}`;
     const list = document.getElementById('pv-class-list');
     list.innerHTML = classes.map(name => {
-        // Only count billable (active) students — dropped-out/graduated/
-        // suspended students never get a voucher printed, so they shouldn't
-        // be counted here either.
-        const count = getRealStudents()
-            .filter(s => s.studentClass === name)
-            .filter(isStudentBillable).length;
-        return `<button type="button" class="pv-list-item" onclick="printClassVouchers('${escapeForAttr(name)}')">
-                    <span>${escapeHtml(name)}</span>
-                    <span class="pv-list-item-count">${count} student${count === 1 ? '' : 's'}</span>
-                </button>`;
+        // Only billable (active) students — dropped-out/graduated/suspended
+        // students never get a voucher printed, so they aren't counted.
+        const inClass = getRealStudents().filter(s => s.studentClass === name);
+        const sections = getClassSections(name);
+        const noSection = inClass.filter(s => !String(s.section || '').trim()).length;
+        const chips = sections.map(sec => {
+            const n = inClass.filter(s => String(s.section || '').trim().toLowerCase() === sec.toLowerCase()).length;
+            return `<button type="button" class="pv-section-chip" ${n ? '' : 'disabled'}
+                        onclick="printClassVouchers('${escapeForAttr(name)}', '${escapeForAttr(sec)}')">
+                        Section ${escapeHtml(sec)} <span>${n}</span>
+                    </button>`;
+        }).join('');
+        return `<div class="pv-class-block">
+                    <button type="button" class="pv-list-item" ${inClass.length ? '' : 'disabled'} onclick="printClassVouchers('${escapeForAttr(name)}')">
+                        <span><i class="fas fa-layer-group"></i> ${escapeHtml(name)} <span class="pv-list-item-sub">— whole class</span></span>
+                        <span class="pv-list-item-count">${plural(inClass.length)}</span>
+                    </button>
+                    ${chips || noSection ? `<div class="pv-section-row">${chips}${noSection && sections.length ? `<span class="pv-section-note">${plural(noSection)} without a section print with the whole class</span>` : ''}</div>` : ''}
+                </div>`;
     }).join('') || '<p class="pv-empty">No classes configured yet.</p>';
+    if (onlyClass) document.getElementById('print-vouchers-modal').style.display = 'flex';
+}
+
+/** The Print Vouchers button on a class page: opens straight onto that class. */
+function openPrintVouchersForClass() {
+    const name = currentFeeClassName;
+    backToPrintModeSelect();
+    document.getElementById('print-vouchers-modal').style.display = 'flex';
+    if (name && getAllClassNames().includes(name)) showPrintClassPicker(name);
 }
 
 function showPrintStudentSearch() {
@@ -8930,6 +8953,12 @@ function filterPrintStudentResults() {
  *  null when there's no usable guardian name (so that student is never
  *  grouped with anyone by accident). */
 function _familyKey(s) {
+    // Siblings linked in Student Management share a Family Code (siblingGroupId) — that
+    // link is the reliable one (it can match on father CNIC, phone…, so the guardian name
+    // may be spelled differently between siblings). Guardian name is only the fallback
+    // for students who were never linked.
+    const code = String((s && s.siblingGroupId) || '').trim().toLowerCase();
+    if (code) return 'family-code:' + code;
     const name = (s.guardianName || '').trim().toLowerCase();
     if (!name || name === '-' || name === 'n/a' || name === 'na') return null;
     return name;
@@ -8939,8 +8968,30 @@ function _familyKey(s) {
  *  Defaults to true if the toggle isn't present in the DOM (e.g. called
  *  from outside the Print Vouchers modal). */
 function _pvCombineSiblingsEnabled() {
+    // The Print Vouchers screen now has separate buttons for individual vouchers and
+    // Family Vouchers (no checkbox); View Voucher still shows a family's combined voucher.
     const el = document.getElementById('pv-combine-siblings');
     return el ? !!el.checked : true;
+}
+
+/** Sections of a class: the ones set up in Settings plus any found on its students. */
+function getClassSections(className) {
+    const set = new Map();
+    const add = (v) => { const t = String(v || '').trim(); if (t && !set.has(t.toLowerCase())) set.set(t.toLowerCase(), t); };
+    const cfg = (_classConfigsCache || []).find(c => c && c.name === className);
+    if (cfg) {
+        const secs = Array.isArray(cfg.sections) ? cfg.sections : String(cfg.sections || '').split(',');
+        secs.forEach(add);
+    }
+    getRealStudents().filter(s => s.studentClass === className).forEach(s => add(s.section));
+    return Array.from(set.values()).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+/** Billable students who belong to a Family Voucher (2+ siblings), grouped by family. */
+function getFamilyUnits() {
+    const students = getRealStudents().slice()
+        .sort((a, b) => (a.studentClass || '').localeCompare(b.studentClass || '') || (a.fullName || '').localeCompare(b.fullName || ''));
+    return groupStudentsForPrinting(students, true).filter(u => u.type === 'family' && u.students.length > 1);
 }
 
 /** Groups a flat student list into print "units" — each unit is either
@@ -9297,24 +9348,47 @@ async function printStudentsSequentially(students, emptyMessage, combineSiblings
     }
 }
 
-function printAllVouchers() {
-    const combineSiblings = _pvCombineSiblingsEnabled();
-    const students = getRealStudents().filter(isStudentBillable);
-    // Sequential by class, then by name, for a predictable print order.
-    students.sort((a, b) => (a.studentClass || '').localeCompare(b.studentClass || '') || (a.fullName || '').localeCompare(b.fullName || ''));
-    printStudentsSequentially(students, 'No active students found to print.', combineSiblings);
+/* The print buttons:
+ *   Print All Students' Vouchers / Class / Section / Student → individual vouchers only
+ *   Print Family Vouchers → only the combined Family Vouchers (every sibling, 0 fee too) */
+function _sortForPrint(students) {
+    // Sequential by class, then section, then name, for a predictable print order.
+    return students.sort((a, b) =>
+        (a.studentClass || '').localeCompare(b.studentClass || '', undefined, { numeric: true })
+        || (a.section || '').localeCompare(b.section || '', undefined, { numeric: true })
+        || (a.fullName || '').localeCompare(b.fullName || ''));
 }
 
-function printClassVouchers(className) {
-    const combineSiblings = _pvCombineSiblingsEnabled();
-    const students = getRealStudents()
+function printAllVouchers() {
+    const students = _sortForPrint(getRealStudents().filter(isStudentBillable));
+    printStudentsSequentially(students, 'No active students found to print.', false);
+}
+
+function printFamilyVouchers() {
+    const families = getFamilyUnits();
+    if (!families.length) {
+        showFinanceToast('No siblings found — link brothers and sisters in Student Management to print Family Vouchers.', 'info');
+        return;
+    }
+    // Every member of every family (fee 0 included) — printStudentsSequentially groups them back
+    // into one Family Voucher each.
+    const members = [];
+    families.forEach(u => u.students.forEach(s => members.push(s)));
+    printStudentsSequentially(members, 'No Family Vouchers to print.', true);
+}
+
+function printClassVouchers(className, section) {
+    const sec = String(section || '').trim().toLowerCase();
+    const students = _sortForPrint(getRealStudents()
         .filter(s => s.studentClass === className)
-        .filter(isStudentBillable);
-    printStudentsSequentially(students, `No active students found in ${className}.`, combineSiblings);
+        .filter(s => !sec || String(s.section || '').trim().toLowerCase() === sec)
+        .filter(isStudentBillable));
+    const where = sec ? `${className} — Section ${section}` : className;
+    printStudentsSequentially(students, `No active students found in ${where}.`, false);
 }
 
 function printStudentVoucher(studentId, fullName) {
-    const combineSiblings = _pvCombineSiblingsEnabled();
+    const combineSiblings = false;   // a single student's own voucher; Family Vouchers have their own button
     const students = getRealStudents();
     const student = findStudentExact(students, studentId, fullName);
     if (!student) { showFinanceToast('Student not found.', 'error'); return; }
@@ -9349,6 +9423,8 @@ window.showPrintStudentSearch = showPrintStudentSearch;
 window.filterPrintStudentResults = filterPrintStudentResults;
 window.printAllVouchers = printAllVouchers;
 window.printClassVouchers = printClassVouchers;
+window.printFamilyVouchers = printFamilyVouchers;
+window.openPrintVouchersForClass = openPrintVouchersForClass;
 window.printStudentVoucher = printStudentVoucher;
 
 
