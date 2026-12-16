@@ -195,9 +195,11 @@
     </div>
 
     <!-- ═══════════════════ TAB: FEES & FINANCE ═══════════════════
-         Opens on a hub with two buttons. Each button opens its own sub-page
-         (Student Fees = late fee settings, Staff Pay = pay variables).
-         Deep links: #finance, #student-fees, #staff-pay (old #latefee / #variables still work). -->
+         Opens on a menu with two buttons:
+           Student Fees → its own menu: Late Fees, Voucher Management (each its own page)
+           Staff Pay    → pay variables
+         Deep links: #finance, #student-fees, #late-fees, #vouchers, #staff-pay
+         (old #latefee / #variables links still work). -->
     <div class="tab-panel" id="tab-finance">
 
       <!-- HUB -->
@@ -206,7 +208,7 @@
           <span class="fin-hub-icon fin-hub-icon--fees"><i class="fas fa-user-graduate"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.studentFees">Student Fees</span>
-            <span class="fin-hub-sub" data-i18n="set.studentFeesSub">Billing cutoff and late fee fine.</span>
+            <span class="fin-hub-sub" data-i18n="set.studentFeesSub">Late fees and voucher management.</span>
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
@@ -220,7 +222,7 @@
         </button>
       </div>
 
-      <!-- SUB-PAGE: STUDENT FEES (late fee) -->
+      <!-- SUB-PAGE: STUDENT FEES — a menu with two buttons, each opening its own page below -->
       <div class="fin-sub" id="fin-sub-student-fees">
       <div class="fin-sub-bar">
         <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
@@ -228,15 +230,43 @@
         </button>
         <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.studentFees">Student Fees</span></span>
       </div>
+      <div class="fin-hub">
+        <button type="button" class="fin-hub-card" onclick="openFinanceSub('late-fees')">
+          <span class="fin-hub-icon fin-hub-icon--late"><i class="fas fa-hourglass-half"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.lateFees">Late Fees</span>
+            <span class="fin-hub-sub" data-i18n="set.lateFeesSub">Deadline, fine amount, grace days and repeat fine.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+        <button type="button" class="fin-hub-card" onclick="openFinanceSub('vouchers')">
+          <span class="fin-hub-icon fin-hub-icon--voucher"><i class="fas fa-file-invoice-dollar"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.voucherMgmt">Voucher Management</span>
+            <span class="fin-hub-sub" data-i18n="set.voucherMgmtSub">Which month new vouchers are made for.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+      </div>
+      </div><!-- /fin-sub-student-fees -->
+
+      <!-- SUB-PAGE: STUDENT FEES › VOUCHER MANAGEMENT -->
+      <div class="fin-sub" id="fin-sub-vouchers">
+      <div class="fin-sub-bar">
+        <button type="button" class="fin-back-btn" onclick="openFinanceSub('student-fees')">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.studentFees">Student Fees</span>
+        </button>
+        <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.voucherMgmt">Voucher Management</span></span>
+      </div>
       <div class="section-card">
         <div class="section-header">
           <div class="section-header-info">
-            <h2><i class="fas fa-hourglass-half"></i> <span data-i18n="set.lateFeeFine">Late Fee Fine</span></h2>
-            <p data-i18n="set.lateFeeFineSub">Fine for fees paid after the deadline.</p>
+            <h2><i class="fas fa-file-invoice-dollar"></i> <span data-i18n="set.voucherMgmt">Voucher Management</span></h2>
+            <p data-i18n="set.voucherMgmtCardSub">Rules used when fee vouchers are generated.</p>
           </div>
         </div>
 
-        <div class="variables-panel" style="padding: 24px; margin-bottom: 16px;">
+        <div class="variables-panel" style="padding: 24px;">
           <div class="var-item">
             <label data-i18n="set.billingCutoff">Billing Month Cutoff Day</label>
             <div class="input-prefix-wrap">
@@ -244,6 +274,24 @@
               <span class="input-suffix" data-i18n="set.ofEveryMonth">of every month</span>
             </div>
             <div class="var-hint" data-i18n="set.billingCutoffHint">Vouchers generated before this day are for the current month; on or after it they are for next month. "Move to Next Month" is allowed from this day. Enter 0 to turn this rule off.</div>
+          </div>
+        </div>
+      </div>
+      </div><!-- /fin-sub-vouchers -->
+
+      <!-- SUB-PAGE: STUDENT FEES › LATE FEES -->
+      <div class="fin-sub" id="fin-sub-late-fees">
+      <div class="fin-sub-bar">
+        <button type="button" class="fin-back-btn" onclick="openFinanceSub('student-fees')">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.studentFees">Student Fees</span>
+        </button>
+        <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.lateFees">Late Fees</span></span>
+      </div>
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-hourglass-half"></i> <span data-i18n="set.lateFeeFine">Late Fee Fine</span></h2>
+            <p data-i18n="set.lateFeeFineSub">Fine for fees paid after the deadline.</p>
           </div>
         </div>
 
@@ -327,7 +375,7 @@
           </div>
         </div>
       </div>
-      </div><!-- /fin-sub-student-fees -->
+      </div><!-- /fin-sub-late-fees -->
 
       <!-- SUB-PAGE: STAFF PAY (pay variables). Staff records and salaries live on the
            Staff Management page; this keeps only the global defaults. -->

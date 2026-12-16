@@ -372,7 +372,7 @@ body::after {
 @media (max-width: 600px) { .header-date { display: none; } }
 
 /* ── BODY ────────────────────────────────── */
-.page-body { padding: 28px 32px 48px; }
+.page-body { padding: 28px 32px 48px; flex: 1 0 auto; } /* fills the screen so the Reset bar sits at the bottom */
 
 .page-tabs {
   display: flex;
@@ -1706,6 +1706,8 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
 }
 .fin-hub-icon--fees { background: var(--green-light); color: var(--green); }
 .fin-hub-icon--pay  { background: rgba(168, 85, 247, 0.12); color: #a855f7; }
+.fin-hub-icon--late    { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
+.fin-hub-icon--voucher { background: rgba(245, 158, 11, 0.14); color: #f59e0b; }
 .fin-hub-text { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fin-hub-title { font-size: 15px; font-weight: 700; }
 .fin-hub-sub { font-size: 12.5px; color: var(--text-muted); }
