@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261216b"></script>
-<link rel="stylesheet" href="settings.css?v=20261216b">
+<script src="admin-i18n.js?v=20261216d"></script>
+<link rel="stylesheet" href="settings.css?v=20261216d">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -24,7 +24,7 @@
     <script src="school-mode.js"></script>
     <script src="auto-refresh.js"></script>
     <script src="local-db.js"></script>
-    <script src="local-api.js"></script>
+    <script src="local-api.js?v=20261216d"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -243,7 +243,7 @@
           <span class="fin-hub-icon fin-hub-icon--voucher"><i class="fas fa-file-invoice-dollar"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.voucherMgmt">Voucher Management</span>
-            <span class="fin-hub-sub" data-i18n="set.voucherMgmtSub">Which month new vouchers are made for.</span>
+            <span class="fin-hub-sub" data-i18n="set.voucherMgmtSub">Billing month, copies and pages per voucher.</span>
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
@@ -275,6 +275,85 @@
             </div>
             <div class="var-hint" data-i18n="set.billingCutoffHint">Vouchers generated before this day are for the current month; on or after it they are for next month. "Move to Next Month" is allowed from this day. Enter 0 to turn this rule off.</div>
           </div>
+        </div>
+      </div>
+
+      <!-- Print layout: copies per voucher + pages per voucher. Read by manage-finance.js
+           (preparePrintLayout) to arrange the copies on A4 paper. -->
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-print"></i> <span data-i18n="set.voucherPrint">Voucher Printing</span></h2>
+            <p data-i18n="set.voucherPrintSub">How many copies of each student's voucher are printed, and on how many A4 pages.</p>
+          </div>
+        </div>
+
+        <div class="variables-panel" style="padding: 24px;">
+          <div class="var-item">
+            <label for="voucher-copies" data-i18n="set.voucherCopies">Copies of Each Voucher</label>
+            <select id="voucher-copies" class="var-input">
+              <option value="1" data-i18n="set.vc1">1 copy</option>
+              <option value="2" data-i18n="set.vc2">2 copies</option>
+              <option value="3" data-i18n="set.vc3">3 copies</option>
+              <option value="4" data-i18n="set.vc4">4 copies</option>
+            </select>
+            <div class="var-hint" data-i18n="set.voucherCopiesHint">Every copy shows the same voucher with its own label (name the copies below).</div>
+          </div>
+
+          <div class="var-item">
+            <label for="voucher-pages" data-i18n="set.voucherPages">Pages per Voucher</label>
+            <select id="voucher-pages" class="var-input">
+              <option value="1" data-i18n="set.vp1">1 page</option>
+              <option value="2" data-i18n="set.vp2">2 pages</option>
+              <option value="3" data-i18n="set.vp3">3 pages</option>
+              <option value="4" data-i18n="set.vp4">4 pages</option>
+            </select>
+            <div class="var-hint" data-i18n="set.voucherPagesHint">The copies are shared out over these pages and sized to fit A4 automatically. Cannot be more than the number of copies.</div>
+          </div>
+        </div>
+
+        <!-- Copy names: one box per copy; only the boxes for the chosen number of copies show. -->
+        <div class="vc-names">
+          <div class="vc-names-title" data-i18n="set.copyNames">Copy Names</div>
+          <div class="var-hint" data-i18n="set.copyNamesHint">The name printed on the label of each copy. Leave a box empty to use the standard name.</div>
+          <div class="vc-names-grid">
+            <label class="vc-name" data-copy="1"><span class="vc-dot vc-dot--1"></span><span class="vc-name-num">1</span>
+              <input type="text" id="voucher-copy-name-1" class="var-input" maxlength="40" placeholder="Student Copy"></label>
+            <label class="vc-name" data-copy="2"><span class="vc-dot vc-dot--2"></span><span class="vc-name-num">2</span>
+              <input type="text" id="voucher-copy-name-2" class="var-input" maxlength="40" placeholder="School Copy"></label>
+            <label class="vc-name" data-copy="3"><span class="vc-dot vc-dot--3"></span><span class="vc-name-num">3</span>
+              <input type="text" id="voucher-copy-name-3" class="var-input" maxlength="40" placeholder="Bank Copy"></label>
+            <label class="vc-name" data-copy="4"><span class="vc-dot vc-dot--4"></span><span class="vc-name-num">4</span>
+              <input type="text" id="voucher-copy-name-4" class="var-input" maxlength="40" placeholder="Office Copy"></label>
+          </div>
+        </div>
+
+        <div class="vp-preview" id="voucher-layout-preview" aria-live="polite"></div>
+
+        <div class="vs-open-row">
+          <button type="button" class="btn-outline" onclick="openVoucherSample()">
+            <i class="fas fa-eye"></i> <span data-i18n="set.viewSample">View Sample Voucher</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Student details printed on the voucher (from Student Management). -->
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-id-card"></i> <span data-i18n="set.voucherStudentInfo">Student Details on Voucher</span></h2>
+            <p data-i18n="set.voucherStudentInfoSub">Choose which Student Management details print on each voucher, rename them and set their order.</p>
+          </div>
+        </div>
+        <div class="vsf-wrap">
+          <div class="vsf-list" id="vsf-list"></div>
+          <div class="vsf-add-row">
+            <select id="vsf-add" class="var-input" aria-label="Add a student detail" data-i18n-aria="set.addDetailAria"></select>
+            <button type="button" class="btn-outline" onclick="vsfResetDefaults()">
+              <i class="fas fa-undo"></i> <span data-i18n="set.vsfDefaults">Standard details</span>
+            </button>
+          </div>
+          <div class="var-hint" data-i18n="set.vsfHint">Family Vouchers keep their own family heading (guardian and children).</div>
         </div>
       </div>
       </div><!-- /fin-sub-vouchers -->
@@ -927,6 +1006,18 @@
   </div>
 </div>
 
+<!-- SAMPLE VOUCHER (Settings > Fees & Finance > Student Fees > Voucher Management) -->
+<div class="modal-overlay" id="vsample-modal" onclick="if (event.target === this) closeVoucherSample()">
+  <div class="vsample-box" role="dialog" aria-modal="true" aria-labelledby="vsample-title">
+    <div class="vsample-head">
+      <h3 id="vsample-title"><i class="fas fa-file-invoice-dollar"></i> <span data-i18n="set.sampleVoucher">Sample Voucher</span></h3>
+      <button type="button" class="vsample-close" onclick="closeVoucherSample()" aria-label="Close" data-i18n-aria="set.close"><i class="fas fa-times"></i></button>
+    </div>
+    <p class="vsample-sub" data-i18n="set.sampleVoucherSub">Sample student and fees, with your current copy names, details and pages. Changes you make are shown here straight away.</p>
+    <div class="vsample-body" id="vsample-body"></div>
+  </div>
+</div>
+
 <!-- TOAST -->
 <div class="toast" id="toast">
   <div class="toast-dot success" id="toast-dot"></div>
@@ -934,10 +1025,10 @@
 </div>
 
 <script src="shared-data.js"></script>
-<script src="settings.js?v=20261216b"></script>
-<script src="whatsapp-settings.js?v=20261216b"></script>
+<script src="settings.js?v=20261216d"></script>
+<script src="whatsapp-settings.js?v=20261216d"></script>
 <script src="wa-codes.js?v=1"></script>
-<script src="wa-default-templates.js?v=20261216b"></script>
+<script src="wa-default-templates.js?v=20261216d"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=1"></script>
 </body>

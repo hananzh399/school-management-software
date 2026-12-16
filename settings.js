@@ -32,6 +32,329 @@ const DEFAULT_LATEFEE = {
   grace:       0,
 };
 
+// Voucher printing (Fees & Finance › Student Fees › Voucher Management).
+// copies: how many labelled copies of each voucher are printed (1–4)
+// pages:  how many A4 pages those copies are shared out over (1–copies)
+// manage-finance.js reads the same two values when it lays out a print job.
+const DEFAULT_VOUCHER_PRINT = { copies: 2, pages: 1 };
+const VOUCHER_COPY_LABELS = ['Student Copy', 'School Copy', 'Bank Copy', 'Office Copy'];
+
+function _clampVoucherPrint(copies, pages) {
+  const c = Math.min(Math.max(parseInt(copies, 10) || DEFAULT_VOUCHER_PRINT.copies, 1), 4);
+  const p = Math.min(Math.max(parseInt(pages, 10) || DEFAULT_VOUCHER_PRINT.pages, 1), c);
+  return { copies: c, pages: p };
+}
+
+// Student details that can be printed on a voucher (all from Student Management).
+// The same catalogue is kept in manage-finance.js — keep the two in step.
+const VOUCHER_STUDENT_FIELD_CATALOG = {
+  regNo: 'Student ID', fullName: 'Student Name', studentClass: 'Class', section: 'Section',
+  classSection: 'Class & Section', rollNo: 'Roll No', guardianName: 'Guardian',
+  guardianRole: 'Guardian Relation', fatherFullName: 'Father Name', guardianCnic: 'Guardian CNIC',
+  fatherCnic: 'Father CNIC', phone1: 'Phone', phone2: 'Phone 2', gender: 'Gender',
+  dob: 'Date of Birth', age: 'Age', studentBform: 'B-Form No', admissionDate: 'Admission Date',
+  admissionClass: 'Admission Class', permanentAddress: 'Address', mailingAddress: 'Mailing Address',
+  transportMode: 'Transport', siblingGroupId: 'Family Code',
+};
+const VOUCHER_DEFAULT_STUDENT_FIELDS = ['regNo', 'fullName', 'studentClass', 'guardianName'];
+const VOUCHER_MAX_STUDENT_FIELDS = 16;
+// Current list (edited in place by the Student Details editor, saved by saveAll()).
+let _voucherStudentFields = VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
+
+function _voucherJson(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try { const v = JSON.parse(raw); return Array.isArray(v) ? v : null; } catch (e) { return null; }
+}
+
+/** Names of copy 1-4 as typed (an empty box = the standard name). */
+function currentVoucherCopyNames() {
+  return VOUCHER_COPY_LABELS.map((d, i) => {
+    const el = document.getElementById('voucher-copy-name-' + (i + 1));
+    const v = el ? el.value.trim() : '';
+    return v ? v.slice(0, 40) : d;
+  });
+}
+
+/** Student details as they will be saved (an empty label = the field's own name). */
+function currentVoucherStudentFields() {
+  return _voucherStudentFields.map(f => ({
+    key: f.key,
+    label: (f.label || '').trim().slice(0, 40) || VOUCHER_STUDENT_FIELD_CATALOG[f.key],
+  }));
+}
+
+/** Shares `copies` out over `pages` as evenly as possible, earlier pages first.
+ *  e.g. 3 copies on 2 pages → [[copy 1, copy 2], [copy 3]]. Same rule as manage-finance.js.
+ *  Each entry is { name, index } (index 0-3 = copy 1-4, which sets its label colour). */
+function voucherPagePlan(copies, pages) {
+  const { copies: c, pages: p } = _clampVoucherPrint(copies, pages);
+  const names = currentVoucherCopyNames();
+  const all = names.slice(0, c).map((name, index) => ({ name, index }));
+  const plan = [];
+  let i = 0;
+  for (let page = 0; page < p; page++) {
+    const n = Math.ceil((c - i) / (p - page));
+    plan.push(all.slice(i, i + n));
+    i += n;
+  }
+  return plan;
+}
+
+/** Pages can never outnumber copies: grey out the impossible choices. */
+function syncVoucherPagesOptions() {
+  const copiesEl = document.getElementById('voucher-copies');
+  const pagesEl  = document.getElementById('voucher-pages');
+  if (!copiesEl || !pagesEl) return;
+  const copies = parseInt(copiesEl.value, 10) || DEFAULT_VOUCHER_PRINT.copies;
+  Array.from(pagesEl.options).forEach(o => { o.disabled = parseInt(o.value, 10) > copies; });
+  if ((parseInt(pagesEl.value, 10) || 1) > copies) pagesEl.value = String(copies);
+}
+
+/** Small picture of the A4 pages with the copies each one will hold. */
+function renderVoucherLayoutPreview() {
+  const box = document.getElementById('voucher-layout-preview');
+  if (!box) return;
+  const copies = document.getElementById('voucher-copies').value;
+  const pages  = document.getElementById('voucher-pages').value;
+  const plan = voucherPagePlan(copies, pages);
+  const pageWord = Tp('set.vpPage', 'Page');
+  box.innerHTML =
+    '<div class="vp-pages">' +
+      plan.map((list, i) =>
+        '<div class="vp-page-wrap">' +
+          '<div class="vp-page vp-n' + list.length + '">' +
+            list.map(c => '<div class="vp-copy vp-copy--' + (c.index + 1) + '">' + SSX.esc(c.name) + '</div>').join('') +
+          '</div>' +
+          '<div class="vp-page-cap">' + SSX.esc(pageWord) + ' ' + (i + 1) + ' · A4</div>' +
+        '</div>'
+      ).join('') +
+    '</div>' +
+    '<p class="vp-note"><i class="fas fa-wand-magic-sparkles"></i> ' + SSX.esc(Tp('set.vpNote',
+      'When printing, each page picks the arrangement that keeps the voucher largest — stacked, side by side or 2 × 2, portrait or landscape.')) + '</p>';
+}
+
+function loadVoucherPrint() {
+  const s = _serverSettings || {};
+  const v = _clampVoucherPrint(s.voucherCopies ?? DEFAULT_VOUCHER_PRINT.copies, s.voucherPages ?? DEFAULT_VOUCHER_PRINT.pages);
+  const copiesEl = document.getElementById('voucher-copies');
+  const pagesEl  = document.getElementById('voucher-pages');
+  if (!copiesEl || !pagesEl) return;
+  copiesEl.value = String(v.copies);
+  pagesEl.value  = String(v.pages);
+
+  // Copy names: a box shows the saved name only when it differs from the standard one,
+  // so the standard name stays a placeholder.
+  const names = _voucherJson(s.voucherCopyNames) || [];
+  VOUCHER_COPY_LABELS.forEach((d, i) => {
+    const el = document.getElementById('voucher-copy-name-' + (i + 1));
+    if (!el) return;
+    const v = typeof names[i] === 'string' ? names[i].trim() : '';
+    el.value = v && v !== d ? v : '';
+  });
+
+  // Student details.
+  const fields = _voucherJson(s.voucherStudentFields);
+  _voucherStudentFields = fields
+    ? fields.filter(f => f && VOUCHER_STUDENT_FIELD_CATALOG[f.key])
+            .map(f => ({ key: f.key, label: String(f.label || VOUCHER_STUDENT_FIELD_CATALOG[f.key]) }))
+    : VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
+
+  syncVoucherPagesOptions();
+  syncCopyNameBoxes();
+  renderVsfList();
+  renderVoucherLayoutPreview();
+}
+
+/** Only the name boxes for the chosen number of copies are shown. */
+function syncCopyNameBoxes() {
+  const copies = parseInt((document.getElementById('voucher-copies') || {}).value, 10) || DEFAULT_VOUCHER_PRINT.copies;
+  document.querySelectorAll('.vc-name').forEach(el => {
+    el.style.display = parseInt(el.dataset.copy, 10) <= copies ? '' : 'none';
+  });
+}
+
+// ── Student details editor ─────────────────────────────────────
+function renderVsfList() {
+  const list = document.getElementById('vsf-list');
+  const add  = document.getElementById('vsf-add');
+  if (!list || !add) return;
+  const n = _voucherStudentFields.length;
+  list.innerHTML = n
+    ? _voucherStudentFields.map((f, i) => `
+      <div class="vsf-row" data-index="${i}">
+        <div class="vsf-move">
+          <button type="button" class="vsf-btn" data-act="up" ${i === 0 ? 'disabled' : ''} title="${SSX.esc(Tp('set.moveUp', 'Move up'))}" aria-label="${SSX.esc(Tp('set.moveUp', 'Move up'))}"><i class="fas fa-chevron-up"></i></button>
+          <button type="button" class="vsf-btn" data-act="down" ${i === n - 1 ? 'disabled' : ''} title="${SSX.esc(Tp('set.moveDown', 'Move down'))}" aria-label="${SSX.esc(Tp('set.moveDown', 'Move down'))}"><i class="fas fa-chevron-down"></i></button>
+        </div>
+        <input type="text" class="var-input vsf-label" maxlength="40" value="${SSX.esc(f.label)}"
+               placeholder="${SSX.esc(VOUCHER_STUDENT_FIELD_CATALOG[f.key])}" aria-label="${SSX.esc(Tp('set.detailLabel', 'Label printed on the voucher'))}">
+        <span class="vsf-source" title="${SSX.esc(Tp('set.fromStudentMgmt', 'From Student Management'))}"><i class="fas fa-user-graduate"></i> ${SSX.esc(VOUCHER_STUDENT_FIELD_CATALOG[f.key])}</span>
+        <button type="button" class="vsf-btn vsf-remove" data-act="remove" title="${SSX.esc(Tp('set.remove', 'Remove'))}" aria-label="${SSX.esc(Tp('set.remove', 'Remove'))}"><i class="fas fa-times"></i></button>
+      </div>`).join('')
+    : `<div class="vsf-empty">${SSX.esc(Tp('set.vsfEmpty', 'No student details — only the fees will be printed. Add a detail below.'))}</div>`;
+
+  const used = new Set(_voucherStudentFields.map(f => f.key));
+  const full = n >= VOUCHER_MAX_STUDENT_FIELDS;
+  add.innerHTML =
+    `<option value="">${SSX.esc(full ? Tp('set.vsfFull', 'Maximum details reached') : Tp('set.addDetail', '+ Add a student detail…'))}</option>` +
+    Object.keys(VOUCHER_STUDENT_FIELD_CATALOG).filter(k => !used.has(k))
+      .map(k => `<option value="${k}">${SSX.esc(VOUCHER_STUDENT_FIELD_CATALOG[k])}</option>`).join('');
+  add.disabled = full;
+}
+
+function _vsfChanged() {
+  renderVsfList();
+  mainAutoSave.schedule(150);   // auto-save
+  refreshVoucherSampleIfOpen();
+}
+
+function vsfResetDefaults() {
+  _voucherStudentFields = VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
+  _vsfChanged();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const list = document.getElementById('vsf-list');
+  const add  = document.getElementById('vsf-add');
+  if (list) {
+    // Typing a label: keep the list in step (the auto-save on the tab picks it up).
+    list.addEventListener('input', (e) => {
+      if (!e.target.classList.contains('vsf-label')) return;
+      const i = parseInt(e.target.closest('.vsf-row').dataset.index, 10);
+      if (_voucherStudentFields[i]) _voucherStudentFields[i].label = e.target.value;
+      refreshVoucherSampleIfOpen();
+    });
+    list.addEventListener('click', (e) => {
+      const btn = e.target.closest('.vsf-btn');
+      if (!btn || btn.disabled) return;
+      const i = parseInt(btn.closest('.vsf-row').dataset.index, 10);
+      const arr = _voucherStudentFields;
+      if (btn.dataset.act === 'remove') arr.splice(i, 1);
+      else if (btn.dataset.act === 'up' && i > 0) [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+      else if (btn.dataset.act === 'down' && i < arr.length - 1) [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]];
+      _vsfChanged();
+    });
+  }
+  if (add) add.addEventListener('change', () => {
+    const key = add.value;
+    if (!key || !VOUCHER_STUDENT_FIELD_CATALOG[key] || _voucherStudentFields.length >= VOUCHER_MAX_STUDENT_FIELDS) return;
+    _voucherStudentFields.push({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] });
+    _vsfChanged();
+  });
+  // Copy names: refresh the page preview and the sample as they are typed.
+  document.querySelectorAll('.vc-name input').forEach(el => el.addEventListener('input', () => {
+    renderVoucherLayoutPreview();
+    refreshVoucherSampleIfOpen();
+  }));
+  // Anything else on the Voucher Management page (copies, pages, cutoff…) refreshes the sample.
+  const vm = document.getElementById('fin-sub-vouchers');
+  if (vm) vm.addEventListener('change', refreshVoucherSampleIfOpen);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('vsample-modal')?.classList.contains('active')) closeVoucherSample();
+  });
+});
+
+// ── Sample voucher ──────────────────────────────────────────────
+// Invented student and fees, laid out like a printed voucher, so the admin can see the
+// copy names, the student details and the page split before printing anything.
+const VOUCHER_SAMPLE_STUDENT = {
+  regNo: 'STU-2027-014', fullName: 'Ali Raza', studentClass: 'Class 1', section: 'A', rollNo: '14',
+  guardianName: 'Muhammad Raza', guardianRole: 'Father', fatherFullName: 'Muhammad Raza',
+  guardianCnic: '35202-1234567-1', fatherCnic: '35202-1234567-1', phone1: '0300-1234567', phone2: '0321-7654321',
+  gender: 'Male', dob: '2019-03-14', age: '7', studentBform: '35202-7654321-3', admissionDate: '2024-04-01',
+  admissionClass: 'Prep', permanentAddress: 'House 12, Street 4, Model Town', mailingAddress: 'House 12, Street 4, Model Town',
+  transportMode: 'School Van', siblingGroupId: '003',
+};
+
+function _sampleFieldValue(key) {
+  const st = VOUCHER_SAMPLE_STUDENT;
+  if (key === 'classSection') return st.studentClass + ' - ' + st.section;
+  if (key === 'dob' || key === 'admissionDate') {
+    return new Date(st[key]).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  return st[key] || '-';
+}
+
+function _sampleVoucherCopyHTML(name, index) {
+  const now = new Date();
+  const month = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const deadline = Math.min(Math.max(parseInt(document.getElementById('latefee-deadline-day').value, 10) || 10, 1), 28);
+  const due = new Date(month.getFullYear(), month.getMonth(), deadline);
+  const fmt = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const monthStr = month.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  const fees = [['Monthly Tuition Fee', 4500], ['Transport Fee', 1500]];
+  const total = fees.reduce((a, f) => a + f[1], 0);
+  const lateOn = document.getElementById('latefee-enabled').checked;
+  const amt = parseFloat(document.getElementById('latefee-amount').value) || 0;
+  const fine = !lateOn ? 0 : (document.getElementById('latefee-type').value === 'percent' ? Math.round(total * amt / 100) : amt);
+  const rs = (n) => 'Rs. ' + n.toLocaleString();
+  const schoolName = ((_serverSettings && _serverSettings.schoolName) || 'Your School Name').trim();
+  const challan = 'CH-014-' + month.getFullYear() + String(month.getMonth() + 1).padStart(2, '0');
+  const grid = currentVoucherStudentFields().map(f =>
+    `<div><span>${SSX.esc(f.label)}</span><strong>${SSX.esc(_sampleFieldValue(f.key))}</strong></div>`).join('');
+
+  return `
+    <div class="sv-copy">
+      <div class="sv-tag sv-tag--${index + 1}">${SSX.esc(name)}</div>
+      <div class="sv-head">
+        <div class="sv-logo"><i class="fas fa-school"></i></div>
+        <div class="sv-school">${SSX.esc(schoolName)}</div>
+        <div class="sv-photo"><i class="fas fa-user"></i></div>
+      </div>
+      <div class="sv-meta">
+        <div><span>Challan No.</span><strong>${challan}</strong></div>
+        <div><span>Issue Date</span><strong>${monthStr}</strong></div>
+        <div><span>Due Date</span><strong>${fmt(due)}</strong></div>
+      </div>
+      <div class="sv-divider"></div>
+      ${grid ? `<div class="sv-grid">${grid}</div>` : ''}
+      <table class="sv-fees">
+        <thead><tr><th>Description</th><th>Period</th><th>Amount</th></tr></thead>
+        <tbody>${fees.map(f => `<tr><td>${f[0]}</td><td>${monthStr}</td><td>${rs(f[1])}</td></tr>`).join('')}</tbody>
+        <tfoot>
+          <tr class="sv-total"><td colspan="2">NET PAYABLE (on or before ${fmt(due)})</td><td>${rs(total)}</td></tr>
+          ${fine ? `<tr class="sv-late"><td colspan="2">Payable After Due Date</td><td>${rs(total + fine)}</td></tr>` : ''}
+        </tfoot>
+      </table>
+      <div class="sv-foot">
+        <span>Please clear dues by the due date to avoid late fees.</span>
+        <span class="sv-sign">Principal / Accounts</span>
+      </div>
+    </div>`;
+}
+
+function renderVoucherSample() {
+  const body = document.getElementById('vsample-body');
+  if (!body) return;
+  const plan = voucherPagePlan(document.getElementById('voucher-copies').value, document.getElementById('voucher-pages').value);
+  const pageWord = Tp('set.vpPage', 'Page');
+  body.innerHTML = plan.map((list, i) => `
+    <div class="sv-page">
+      <div class="sv-page-cap">${SSX.esc(pageWord)} ${i + 1} · A4</div>
+      ${list.map(c => _sampleVoucherCopyHTML(c.name, c.index)).join('')}
+    </div>`).join('');
+}
+
+function openVoucherSample() {
+  renderVoucherSample();
+  document.getElementById('vsample-modal').classList.add('active');
+}
+function closeVoucherSample() {
+  document.getElementById('vsample-modal').classList.remove('active');
+}
+function refreshVoucherSampleIfOpen() {
+  const m = document.getElementById('vsample-modal');
+  if (m && m.classList.contains('active')) renderVoucherSample();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const copiesEl = document.getElementById('voucher-copies');
+  const pagesEl  = document.getElementById('voucher-pages');
+  if (copiesEl) copiesEl.addEventListener('change', () => { syncVoucherPagesOptions(); syncCopyNameBoxes(); renderVoucherLayoutPreview(); });
+  if (pagesEl)  pagesEl.addEventListener('change', renderVoucherLayoutPreview);
+});
+
 const DEFAULT_TEACHERS = [
   { name: 'Ayesha Siddiqui', subject: 'Mathematics',   salary: 28000, penaltyType: 'percent', penaltyValue: 3.5, bonus: 1500 },
   { name: 'Tariq Mehmood',   subject: 'English',       salary: 26000, penaltyType: 'percent', penaltyValue: 3,   bonus: 1000 },
@@ -931,6 +1254,7 @@ function loadLateFee() {
   applyLateFeeToggle(saved.enabled);
   syncLateFeePrefix();
   updateLateFeePreview();
+  loadVoucherPrint();
 }
 
 function toggleLateFee() {
@@ -1491,6 +1815,11 @@ async function saveAll(opts = {}) {
     interval:    Math.max(1, parseInt(document.getElementById('latefee-interval').value, 10) || 1),
   };
 
+  // — Voucher printing —
+  const voucherPrint = _clampVoucherPrint(
+    document.getElementById('voucher-copies').value,
+    document.getElementById('voucher-pages').value);
+
   // — School Info —
   const schoolInfo = collectSchoolInfo();
 
@@ -1555,6 +1884,10 @@ async function saveAll(opts = {}) {
     lateFeeEnabled:     lateFee.enabled,
     lateFeeDeadlineDay: lateFee.deadlineDay,
     billingCutoffDay:   lateFee.billingCutoffDay,
+    voucherCopies:      voucherPrint.copies,
+    voucherPages:       voucherPrint.pages,
+    voucherCopyNames:     JSON.stringify(currentVoucherCopyNames()),
+    voucherStudentFields: JSON.stringify(currentVoucherStudentFields()),
     lateFeeType:        lateFee.type,
     lateFeeAmount:      lateFee.amount,
     lateFeeGrace:       lateFee.grace,

@@ -769,6 +769,10 @@ async function refreshLatefeeConfigCache() {
         repeatEnabled: settings.lateFeeRepeatEnabled,
         intervalDays: settings.lateFeeIntervalDays,
         billingCutoffDay: settings.billingCutoffDay,
+        voucherCopies: settings.voucherCopies,
+        voucherPages: settings.voucherPages,
+        voucherCopyNames: settings.voucherCopyNames,
+        voucherStudentFields: settings.voucherStudentFields,
     };
 }
 async function _fetchSchoolSettings() {
@@ -2592,7 +2596,78 @@ function getVoucherSettings() {
         // Repeating late fine: same fine added again every `lateFineIntervalDays`.
         lateFineRepeat:       enabled && cfg.repeatEnabled === true,
         lateFineIntervalDays: Math.max(1, parseInt(cfg.intervalDays, 10) || 1),
+        // Voucher printing (Settings > Fees & Finance > Student Fees > Voucher Management).
+        // Never saved -> 2 copies on 1 page, the original layout.
+        ...getVoucherPrintSettings(cfg),
     };
+}
+
+/** Copies per voucher (1-4) and A4 pages per voucher (1..copies). */
+function getVoucherPrintSettings(cfg) {
+    cfg = cfg || _latefeeConfigCache || {};
+    const copies = Math.min(Math.max(parseInt(cfg.voucherCopies, 10) || 2, 1), 4);
+    const pages  = Math.min(Math.max(parseInt(cfg.voucherPages, 10) || 1, 1), copies);
+    return { voucherCopies: copies, voucherPages: pages };
+}
+
+// ── Voucher copy names & student details (Settings > Voucher Management) ──
+// The same catalogue is kept in settings.js — keep the two in step.
+const VOUCHER_DEFAULT_COPY_NAMES = ['Student Copy', 'School Copy', 'Bank Copy', 'Office Copy'];
+const VOUCHER_STUDENT_FIELD_CATALOG = {
+    regNo: 'Student ID', fullName: 'Student Name', studentClass: 'Class', section: 'Section',
+    classSection: 'Class & Section', rollNo: 'Roll No', guardianName: 'Guardian',
+    guardianRole: 'Guardian Relation', fatherFullName: 'Father Name', guardianCnic: 'Guardian CNIC',
+    fatherCnic: 'Father CNIC', phone1: 'Phone', phone2: 'Phone 2', gender: 'Gender',
+    dob: 'Date of Birth', age: 'Age', studentBform: 'B-Form No', admissionDate: 'Admission Date',
+    admissionClass: 'Admission Class', permanentAddress: 'Address', mailingAddress: 'Mailing Address',
+    transportMode: 'Transport', siblingGroupId: 'Family Code',
+};
+const VOUCHER_DEFAULT_STUDENT_FIELDS = ['regNo', 'fullName', 'studentClass', 'guardianName']
+    .map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
+
+function _voucherJsonSetting(raw) {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw !== 'string' || !raw.trim()) return null;
+    try { const v = JSON.parse(raw); return Array.isArray(v) ? v : null; } catch (e) { return null; }
+}
+
+/** Names of copy 1-4, in print order (copy 1 is the Student copy). Blank = default name. */
+function getVoucherCopyNames() {
+    const saved = _voucherJsonSetting((_latefeeConfigCache || {}).voucherCopyNames) || [];
+    return VOUCHER_DEFAULT_COPY_NAMES.map((d, i) => {
+        const v = typeof saved[i] === 'string' ? saved[i].trim() : '';
+        return v ? v.slice(0, 40) : d;
+    });
+}
+
+/** The student details printed on a voucher, in order: [{ key, label }]. */
+function getVoucherStudentFields() {
+    const saved = _voucherJsonSetting((_latefeeConfigCache || {}).voucherStudentFields);
+    if (!saved) return VOUCHER_DEFAULT_STUDENT_FIELDS;
+    return saved
+        .filter(f => f && VOUCHER_STUDENT_FIELD_CATALOG[f.key])
+        .map(f => ({ key: f.key, label: String(f.label || '').trim().slice(0, 40) || VOUCHER_STUDENT_FIELD_CATALOG[f.key] }));
+}
+
+function _voucherFieldValue(st, key) {
+    const v = st[key];
+    if (key === 'classSection') {
+        return [st.studentClass, st.section].filter(Boolean).join(' - ');
+    }
+    if ((key === 'dob' || key === 'admissionDate') && v) {
+        const d = new Date(v);
+        return isNaN(d) ? String(v) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+    return v == null ? '' : String(v);
+}
+
+/** The "Student ID / Student Name / Class / Guardian" block, built from the settings.
+ *  `overrides` replaces a value (e.g. the computed regNo). */
+function voucherStudentGridHTML(st, overrides) {
+    const data = Object.assign({}, st || {}, overrides || {});
+    return getVoucherStudentFields().map(f =>
+        `<div><span>${SSX.esc(f.label)}</span><strong>${SSX.esc(_voucherFieldValue(data, f.key) || '-')}</strong></div>`
+    ).join('');
 }
 
 // Thin compatibility shim so any existing code that references VOUCHER_SETTINGS
@@ -3638,6 +3713,7 @@ function pvPxToMm(px) { return px * 25.4 / 96; }
  *  preparePrintLayout() can be called repeatedly (e.g. once explicitly +
  *  once on 'beforeprint') without stacking transforms. */
 function pvResetScaling(printArea) {
+    pvResetMultiCopy(printArea);
     printArea.querySelectorAll('.voucher-sheet').forEach(sheet => {
         sheet.style.marginLeft = '';
         sheet.style.marginRight = '';
@@ -3810,6 +3886,192 @@ function pvLayoutSheet(sheet, measurer, allowLandscape) {
     return orientation;
 }
 
+/* ===================== MULTI-COPY PRINT LAYOUT =====================
+ * Used when Settings > Fees & Finance > Student Fees > Voucher Management is set to
+ * anything other than the original "2 copies on 1 page" (that keeps the dual-copy
+ * engine above, unchanged).
+ *
+ *   voucherCopies 1-4 : Student / + School / + Bank / + Office copy
+ *   voucherPages  1-4 : the copies are shared out over this many A4 pages,
+ *                       earlier pages first (3 copies on 2 pages = 2 + 1)
+ *
+ * Every page is laid out on its own: each grid that can hold its copies (stacked,
+ * side by side, 2 × 2) is tried, and the one that lets the copies print largest wins.
+ * The whole job uses one orientation (A4 portrait or landscape, whichever keeps the
+ * smallest page in the job largest), because a print job has a single page size.
+ * The vouchers are built with a School + Student copy; extra copies are clones of
+ * the School copy with their own label, and unwanted ones are hidden, so every
+ * voucher builder (single, family, custom fee) works without changes.
+ * ==================================================================== */
+// Label colour by copy position (names come from getVoucherCopyNames()).
+const PV_COPY_TAG_CLASS = ['tag-green', 'tag-blue', 'tag-amber', 'tag-purple'];
+const PV_MULTI_GAP_MM = 8;        // cutting space between copies on one page
+const PV_TAG_ROOM_MM = 5;         // the copy label sits on the top border and sticks out above it
+const PV_MULTI_MIN_SCALE = 0.42;  // smaller than this is hard to read — that voucher gets one more page
+// Grids that can hold n copies: [columns, rows]
+const PV_GRIDS = {
+    1: [[1, 1]],
+    2: [[1, 2], [2, 1]],
+    3: [[1, 3], [3, 1], [2, 2]],
+    4: [[1, 4], [2, 2], [4, 1]],
+};
+
+/** How many copies go on each page: 3 copies on 2 pages → [2, 1]. */
+function pvPagePlan(copies, pages) {
+    const out = [];
+    let left = copies;
+    for (let p = pages; p > 0; p--) {
+        const n = Math.ceil(left / p);
+        out.push(n);
+        left -= n;
+    }
+    return out;
+}
+
+function pvFitArea(orientation) {
+    return orientation === 'landscape'
+        ? { w: PV_LANDSCAPE_FIT_W, h: PV_LANDSCAPE_FIT_H }
+        : { w: PV_PORTRAIT_CONTENT_W, h: PV_PORTRAIT_FIT_H };
+}
+
+/** Best grid for n copies of size copyW × copyH (mm) on one page. */
+function pvBestGrid(n, copyW, copyH, orientation) {
+    const area = pvFitArea(orientation);
+    let best = null;
+    PV_GRIDS[n].forEach(([cols, rows]) => {
+        const boxW = cols * copyW + (cols - 1) * PV_MULTI_GAP_MM;
+        const boxH = PV_TAG_ROOM_MM + rows * copyH + (rows - 1) * PV_MULTI_GAP_MM;
+        const scale = Math.min(1, area.w / boxW, area.h / boxH);
+        if (!best || scale > best.scale + 1e-6) best = { cols, rows, boxW, boxH, scale };
+    });
+    return best;
+}
+
+/** Pages for one voucher. Starts at the chosen page count and only adds a page when
+ *  the copies would otherwise be too small to read (e.g. a very long Family Voucher). */
+function pvPlanSheet(size, copies, pages, orientation) {
+    for (let p = pages; p <= copies; p++) {
+        const counts = pvPagePlan(copies, p);
+        const grids = counts.map(n => pvBestGrid(n, size.w, size.h, orientation));
+        const minScale = Math.min(...grids.map(g => g.scale));
+        if (minScale >= PV_MULTI_MIN_SCALE || p === copies) return { counts, grids, minScale };
+    }
+}
+
+/** Makes the sheet hold exactly `copies` labelled copies, in print order. */
+function pvExpandCopies(sheet, copies) {
+    const originals = Array.from(sheet.querySelectorAll(':scope > .voucher-copy'));
+    originals.forEach((c, i) => { if (c.dataset.pvOrder === undefined) c.dataset.pvOrder = String(i); });
+    const student = originals.find(c => c.querySelector('.voucher-copy-tag.tag-green')) || originals[originals.length - 1];
+    const school  = originals.find(c => c !== student) || student;
+
+    const names = getVoucherCopyNames();
+    const list = names.slice(0, copies).map((label, i) => {
+        if (i === 0) return student;                         // copy 1 = the Student copy
+        if (i === 1 && school !== student) return school;    // copy 2 = the School copy
+        const clone = school.cloneNode(true);
+        clone.removeAttribute('data-pv-order');
+        clone.dataset.pvClone = '1';
+        const tag = clone.querySelector('.voucher-copy-tag');
+        if (tag) {
+            tag.textContent = label;
+            tag.classList.remove('tag-blue', 'tag-green');
+            tag.classList.add(PV_COPY_TAG_CLASS[i]);
+        }
+        return clone;
+    });
+    originals.forEach(c => { if (!list.includes(c)) c.classList.add('pv-hidden-copy'); });
+    return list;
+}
+
+/** Undoes pvLayoutMultiCopy() so the layout can be worked out again (it runs once
+ *  explicitly and once more on 'beforeprint'). */
+function pvResetMultiCopy(printArea) {
+    printArea.querySelectorAll('.voucher-sheet.pv-multi').forEach(sheet => {
+        sheet.querySelectorAll('.voucher-copy[data-pv-clone], .paid-stamp-overlay[data-pv-clone]').forEach(c => c.remove());
+        const originals = Array.from(sheet.querySelectorAll('.voucher-copy'))
+            .sort((a, b) => (+a.dataset.pvOrder || 0) - (+b.dataset.pvOrder || 0));
+        originals.forEach(c => {
+            c.classList.remove('pv-hidden-copy');
+            c.style.width = '';
+        });
+        const stamp = sheet.querySelector('.paid-stamp-overlay');
+        sheet.prepend(...originals);
+        sheet.querySelectorAll('.pv-page-wrap').forEach(w => w.remove());
+        if (stamp) sheet.appendChild(stamp);
+        sheet.classList.remove('pv-multi');
+    });
+}
+
+/** Lays out every voucher sheet with `copies` copies over `pages` pages.
+ *  Returns the page orientation for the whole job. */
+function pvLayoutMultiCopy(sheets, measurer, copies, pages) {
+    const jobs = sheets.map(sheet => {
+        sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
+        const list = pvExpandCopies(sheet, copies);
+        let w = 0, h = 0;
+        list.forEach(copy => {
+            const m = pvMeasureCopy(measurer, copy);
+            if (m.w > w) w = m.w;
+            if (m.h > h) h = m.h;
+        });
+        // Height gets the print-render headroom; width does not need it — a copy is laid
+        // out at exactly the column width it is given, and its text wraps to fit.
+        return { sheet, list, size: { w: w, h: h * PV_RENDER_VARIANCE } };
+    });
+
+    // One orientation for the whole job: the one whose smallest page prints largest.
+    // Landscape has to be clearly better to win, so plain jobs stay portrait.
+    const score = (orientation) => Math.min(...jobs.map(j => pvPlanSheet(j.size, copies, pages, orientation).minScale));
+    const orientation = score('landscape') > score('portrait') * 1.03 ? 'landscape' : 'portrait';
+
+    jobs.forEach(({ sheet, list, size }) => {
+        const plan = pvPlanSheet(size, copies, pages, orientation);
+        sheet.classList.add('pv-multi');
+        const stamp = sheet.querySelector(':scope > .paid-stamp-overlay');
+        const wraps = [];
+        let next = 0;
+        plan.counts.forEach((n, i) => {
+            const g = plan.grids[i];
+            // The wrap is sized to the SCALED page so the browser reserves exactly that
+            // much paper (a transform alone does not shrink an element's layout box).
+            const wrap = document.createElement('div');
+            wrap.className = 'pv-page-wrap';
+            wrap.style.width  = (g.boxW * g.scale) + 'mm';
+            wrap.style.height = (g.boxH * g.scale) + 'mm';
+            const page = document.createElement('div');
+            page.className = 'pv-page';
+            page.style.width = g.boxW + 'mm';
+            page.style.paddingTop = PV_TAG_ROOM_MM + 'mm';
+            page.style.gridTemplateColumns = `repeat(${g.cols}, ${size.w}mm)`;
+            page.style.gap = PV_MULTI_GAP_MM + 'mm';
+            if (g.scale < 0.999) {
+                page.style.transform = `scale(${g.scale})`;
+                page.style.transformOrigin = 'top left';
+            }
+            list.slice(next, next + n).forEach(copy => page.appendChild(copy));
+            next += n;
+            wrap.appendChild(page);
+            sheet.appendChild(wrap);
+            wraps.push(wrap);
+        });
+        // Each page of this voucher starts on a new sheet of paper; the break after the
+        // last one is left to the existing break between vouchers.
+        wraps.slice(0, -1).forEach(w => { w.style.breakAfter = 'page'; w.style.pageBreakAfter = 'always'; });
+        // The PAID stamp is centred on its parent — put one on every page of this voucher.
+        if (stamp && wraps.length) {
+            wraps[0].appendChild(stamp);
+            wraps.slice(1).forEach(w => {
+                const extra = stamp.cloneNode(true);
+                extra.dataset.pvClone = '1';
+                w.appendChild(extra);
+            });
+        }
+    });
+
+    return orientation;
+}
+
 /** Decides page orientation + per-voucher layout so every voucher — a
  *  regular single voucher or a combined Family Voucher — always prints its
  *  School Copy and Student Copy on ONE physical A4 sheet, with no line
@@ -3843,9 +4105,16 @@ function preparePrintLayout() {
     // whole job shares one consistent, correctly-sized page.
     const allowLandscape = sheets.length === 1;
     let orientation = 'portrait';
-    sheets.forEach(sheet => {
-        if (pvLayoutSheet(sheet, measurer, allowLandscape) === 'landscape') orientation = 'landscape';
-    });
+    const vp = getVoucherPrintSettings();
+    if (vp.voucherCopies === 2 && vp.voucherPages === 1) {
+        // Original layout: School + Student copy on one A4 page.
+        sheets.forEach(sheet => {
+            if (pvLayoutSheet(sheet, measurer, allowLandscape) === 'landscape') orientation = 'landscape';
+        });
+    } else {
+        // Copies / pages chosen in Settings > Voucher Management.
+        orientation = pvLayoutMultiCopy(sheets, measurer, vp.voucherCopies, vp.voucherPages);
+    }
 
     document.body.removeChild(measurer);
 
@@ -4501,9 +4770,10 @@ function buildVoucherHTML(s) {
             </tr>`;
     }
 
-    const copy = (label) => `
+    const copyNames = getVoucherCopyNames();
+    const copy = (label, role) => `
         <div class="voucher-copy">
-            <div class="voucher-copy-tag ${label === 'School Copy' ? 'tag-blue' : 'tag-green'}">${label}</div>
+            <div class="voucher-copy-tag ${role === 'school' ? 'tag-blue' : 'tag-green'}">${SSX.esc(label)}</div>
             <div class="voucher-header">
                 <div class="voucher-school-info">
                     ${voucherLogoHtml()}
@@ -4525,10 +4795,7 @@ function buildVoucherHTML(s) {
             <div class="voucher-divider"></div>
 
             <div class="voucher-student-grid">
-                <div><span>Student ID</span><strong>${SSX.esc(f.regNo)}</strong></div>
-                <div><span>Student Name</span><strong>${SSX.esc(s.fullName)}</strong></div>
-                <div><span>Class</span><strong>${SSX.esc(s.studentClass || '-')}</strong></div>
-                <div><span>Guardian</span><strong>${SSX.esc(s.guardianName || '-')}</strong></div>
+                ${voucherStudentGridHTML(s, { regNo: f.regNo })}
             </div>
 
             <table class="voucher-fee-table">
@@ -4562,7 +4829,7 @@ function buildVoucherHTML(s) {
         </div>
     `;
 
-    return `<div class="voucher-sheet">${copy('School Copy')}${copy('Student Copy')}</div>`;
+    return `<div class="voucher-sheet">${copy(copyNames[1], 'school')}${copy(copyNames[0], 'student')}</div>`;
 }
 
 function filterByClass(className) {
@@ -8569,9 +8836,10 @@ function buildFamilyVoucherHTML(studentsGroup) {
         `;
     }).join('');
 
-    const copy = (label) => `
+    const copyNames = getVoucherCopyNames();
+    const copy = (label, role) => `
         <div class="voucher-copy voucher-copy-family">
-            <div class="voucher-copy-tag ${label === 'School Copy' ? 'tag-blue' : 'tag-green'}">${label}</div>
+            <div class="voucher-copy-tag ${role === 'school' ? 'tag-blue' : 'tag-green'}">${escapeHtml(label)}</div>
             <div class="voucher-family-badge"><i class="fas fa-users"></i> Family Voucher &middot; ${studentsGroup.length} Children</div>
             <div class="voucher-header">
                 <div class="voucher-school-info">
@@ -8624,7 +8892,7 @@ function buildFamilyVoucherHTML(studentsGroup) {
         </div>
     `;
 
-    return `<div class="voucher-sheet voucher-sheet-family">${copy('School Copy')}${copy('Student Copy')}</div>`;
+    return `<div class="voucher-sheet voucher-sheet-family">${copy(copyNames[1], 'school')}${copy(copyNames[0], 'student')}</div>`;
 }
 
 /** Whether "Reprint already-printed Family Vouchers" is ticked in the Print Vouchers modal. */
@@ -9429,9 +9697,19 @@ function _buildCustomFeeVoucherHTML(fee, rec) {
         ? fee.description
         : 'Please clear dues by the due date to avoid penalties.';
 
-    const copy = label => `
+    const copyNames = getVoucherCopyNames();
+    // Full Student Management record (for extra details chosen in Settings), with the
+    // fee record's own values as a fallback.
+    const fullStudent = getRealStudents().find(x => String(x.regNo || x.id || '') === String(rec.studentId)) || {};
+    const gridStudent = Object.assign({}, fullStudent, {
+        regNo: rec.studentId,
+        fullName: rec.studentName || fullStudent.fullName,
+        studentClass: rec.studentClass || fullStudent.studentClass,
+        guardianName: rec.guardianName || fullStudent.guardianName,
+    });
+    const copy = (label, role) => `
         <div class="voucher-copy">
-            <div class="voucher-copy-tag ${label === 'School Copy' ? 'tag-blue' : 'tag-green'}">${label}</div>
+            <div class="voucher-copy-tag ${role === 'school' ? 'tag-blue' : 'tag-green'}">${_escHtml(label)}</div>
             <div class="voucher-header">
                 <div class="voucher-school-info">
                     ${voucherLogoHtml()}
@@ -9447,10 +9725,7 @@ function _buildCustomFeeVoucherHTML(fee, rec) {
             </div>
             <div class="voucher-divider"></div>
             <div class="voucher-student-grid">
-                <div><span>Student ID</span><strong>${_escHtml(rec.studentId)}</strong></div>
-                <div><span>Student Name</span><strong>${_escHtml(rec.studentName)}</strong></div>
-                <div><span>Class</span><strong>${_escHtml(rec.studentClass)}</strong></div>
-                <div><span>Guardian</span><strong>${_escHtml(rec.guardianName)}</strong></div>
+                ${voucherStudentGridHTML(gridStudent)}
             </div>
             <table class="voucher-fee-table">
                 <thead><tr><th>Description</th><th>Period</th><th>Amount</th></tr></thead>
@@ -9465,7 +9740,7 @@ function _buildCustomFeeVoucherHTML(fee, rec) {
                 <div class="voucher-signature"><div class="sig-line"></div><span>Principal / Accounts</span></div>
             </div>
         </div>`;
-    return `<div class="voucher-sheet" style="position:relative;">${copy('School Copy')}${copy('Student Copy')}${paidStamp}</div>`;
+    return `<div class="voucher-sheet" style="position:relative;">${copy(copyNames[1], 'school')}${copy(copyNames[0], 'student')}${paidStamp}</div>`;
 }
 
 function printCustomFeeVouchers(feeId) {

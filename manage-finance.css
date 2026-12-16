@@ -1238,6 +1238,8 @@
 
 .tag-blue { background: linear-gradient(135deg, #3498db, #2980b9); }
 .tag-green { background: linear-gradient(135deg, #27ae60, #2ecc71); }
+.tag-amber { background: linear-gradient(135deg, #f59e0b, #d97706); }
+.tag-purple { background: linear-gradient(135deg, #8b5cf6, #7c3aed); }
 
 .voucher-header {
     display: flex;
@@ -1733,6 +1735,33 @@
     margin: 0 auto;
 }
 
+/* Multi-copy layout (Settings > Voucher Management: copies / pages per voucher).
+   Built by pvLayoutMultiCopy() in JS: each .pv-page-wrap is one A4 page, sized to the
+   scaled grid so the browser reserves exactly that much paper; .pv-page is the grid. */
+.voucher-sheet.pv-multi {
+    display: block;
+    padding: 0;
+}
+.pv-hidden-copy {
+    display: none !important;
+}
+.pv-page-wrap {
+    position: relative;          /* the PAID stamp centres on the first page */
+    overflow: hidden;
+    margin: 0 auto;
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+.pv-page {
+    display: grid;
+    align-items: start;
+    box-sizing: border-box;
+}
+.pv-page > .voucher-copy {
+    margin: 0;
+    min-width: 0;
+}
+
 /* Per-copy shrink wrapper — used only in "pv-separate" mode (each copy on
    its own page) when a single copy is, by itself, still taller than one
    full A4 page. Sized exactly to the scaled copy by preparePrintLayout()
@@ -1843,6 +1872,14 @@
     .voucher-copy-tag.tag-green {
         border-color: #15803d;
         color: #15803d !important;
+    }
+    .voucher-copy-tag.tag-amber {
+        border-color: #b45309;
+        color: #b45309 !important;
+    }
+    .voucher-copy-tag.tag-purple {
+        border-color: #6d28d9;
+        color: #6d28d9 !important;
     }
     @page {
         size: A4 portrait;
