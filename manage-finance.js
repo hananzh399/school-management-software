@@ -773,6 +773,7 @@ async function refreshLatefeeConfigCache() {
         voucherPages: settings.voucherPages,
         voucherCopyNames: settings.voucherCopyNames,
         siblingCombinedPay: settings.siblingCombinedPay === true,
+        admissionFieldConfig: settings.admissionFieldConfig,
         voucherStudentFields: settings.voucherStudentFields,
     };
 }
@@ -2621,8 +2622,24 @@ const VOUCHER_STUDENT_FIELD_CATALOG = {
     fatherCnic: 'Father CNIC', phone1: 'Phone', phone2: 'Phone 2', gender: 'Gender',
     dob: 'Date of Birth', age: 'Age', studentBform: 'B-Form No', admissionDate: 'Admission Date',
     admissionClass: 'Admission Class', permanentAddress: 'Address', mailingAddress: 'Mailing Address',
-    transportMode: 'Transport', siblingGroupId: 'Family Code',
+    transportMode: 'Transport', transportType: 'Transport Route', siblingGroupId: 'Family Code',
+    previousSchool: 'Previous School', previousClass: 'Previous Class', orphanStatus: 'Orphan Status',
+    medicalIssues: 'Medical Issues',
 };
+
+/** The school's own admission-form fields (Manage Students > Edit Admission Form):
+ *  { custom_key: { label, type } }. Their values live in student.customFields. */
+function getVoucherCustomFieldDefs() {
+    let cfg = (_latefeeConfigCache || {}).admissionFieldConfig;
+    if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; } }
+    const out = {};
+    (cfg && Array.isArray(cfg.custom) ? cfg.custom : []).forEach(f => {
+        if (f && /^custom_[a-z0-9_]{1,50}$/.test(f.key || '') && String(f.label || '').trim()) {
+            out[f.key] = { label: String(f.label).trim().slice(0, 40), type: f.type || 'string' };
+        }
+    });
+    return out;
+}
 const VOUCHER_DEFAULT_STUDENT_FIELDS = ['regNo', 'fullName', 'studentClass', 'guardianName']
     .map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
 
@@ -2645,12 +2662,27 @@ function getVoucherCopyNames() {
 function getVoucherStudentFields() {
     const saved = _voucherJsonSetting((_latefeeConfigCache || {}).voucherStudentFields);
     if (!saved) return VOUCHER_DEFAULT_STUDENT_FIELDS;
+    const custom = getVoucherCustomFieldDefs();
+    const nameOf = (key) => VOUCHER_STUDENT_FIELD_CATALOG[key] || (custom[key] && custom[key].label);
     return saved
-        .filter(f => f && VOUCHER_STUDENT_FIELD_CATALOG[f.key])
-        .map(f => ({ key: f.key, label: String(f.label || '').trim().slice(0, 40) || VOUCHER_STUDENT_FIELD_CATALOG[f.key] }));
+        .filter(f => f && nameOf(f.key))          // a custom field deleted from the form drops out
+        .map(f => ({ key: f.key, label: String(f.label || '').trim().slice(0, 40) || nameOf(f.key) }));
 }
 
 function _voucherFieldValue(st, key) {
+    if (key.indexOf('custom_') === 0) {
+        let vals = st.customFields;
+        if (typeof vals === 'string') { try { vals = JSON.parse(vals); } catch (e) { vals = null; } }
+        const v = vals && typeof vals === 'object' ? vals[key] : null;
+        if (v == null || v === '') return '';
+        const def = getVoucherCustomFieldDefs()[key] || {};
+        if (def.type === 'boolean' || typeof v === 'boolean') return (v === true || v === 'true' || v === 'Yes') ? 'Yes' : 'No';
+        if (def.type === 'date') {
+            const d = new Date(v);
+            return isNaN(d) ? String(v) : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        }
+        return String(v);
+    }
     const v = st[key];
     if (key === 'classSection') {
         return [st.studentClass, st.section].filter(Boolean).join(' - ');
@@ -3758,6 +3790,18 @@ function pvMeasureCopy(measurer, copyEl) {
     return { h: pvPxToMm(rect.height), w: pvPxToMm(rect.width) };
 }
 
+/** Like pvMeasureCopy, but lays the copy out at exactly `widthMm` wide. */
+function pvMeasureCopyAt(measurer, copyEl, widthMm) {
+    const clone = copyEl.cloneNode(true);
+    clone.style.margin = '0';
+    clone.style.transform = 'none';
+    clone.style.width = widthMm + 'mm';
+    measurer.innerHTML = '';
+    measurer.appendChild(clone);
+    const rect = clone.getBoundingClientRect();
+    return { h: pvPxToMm(rect.height), w: pvPxToMm(rect.width) };
+}
+
 /** Lays out ONE voucher sheet (its School Copy + Student/Family copies) so
  *  they always land on a single physical A4 page — first by trying to
  *  stack (or, for a lone single-voucher print job, sit side-by-side in
@@ -3909,6 +3953,10 @@ const PV_COPY_TAG_CLASS = ['tag-green', 'tag-blue', 'tag-amber', 'tag-purple'];
 const PV_MULTI_GAP_MM = 8;        // cutting space between copies on one page
 const PV_TAG_ROOM_MM = 5;         // the copy label sits on the top border and sticks out above it
 const PV_MULTI_MIN_SCALE = 0.42;  // smaller than this is hard to read — that voucher gets one more page
+// Widths (mm) a copy may be laid out at. When copies share a row, a narrower copy (its text
+// wraps a little, so it gets taller) usually prints much LARGER than a full-width copy shrunk
+// to fit, and fills the page instead of leaving its bottom half empty.
+const PV_LAYOUT_WIDTHS_MM = [186, 170, 155, 140, 125];
 // Grids that can hold n copies: [columns, rows]
 const PV_GRIDS = {
     1: [[1, 1]],
@@ -3935,25 +3983,29 @@ function pvFitArea(orientation) {
         : { w: PV_PORTRAIT_CONTENT_W, h: PV_PORTRAIT_FIT_H };
 }
 
-/** Best grid for n copies of size copyW × copyH (mm) on one page. */
-function pvBestGrid(n, copyW, copyH, orientation) {
+/** Best grid for n copies on one page. `sizes` = the copy measured at each layout
+ *  width [{ w, h }] (mm); every grid is tried at every width and the one that prints
+ *  the copies largest wins (a wider copy wins a tie — it is the voucher's natural look). */
+function pvBestGrid(n, sizes, orientation) {
     const area = pvFitArea(orientation);
     let best = null;
-    PV_GRIDS[n].forEach(([cols, rows]) => {
-        const boxW = cols * copyW + (cols - 1) * PV_MULTI_GAP_MM;
-        const boxH = PV_TAG_ROOM_MM + rows * copyH + (rows - 1) * PV_MULTI_GAP_MM;
-        const scale = Math.min(1, area.w / boxW, area.h / boxH);
-        if (!best || scale > best.scale + 1e-6) best = { cols, rows, boxW, boxH, scale };
+    sizes.forEach(({ w, h }) => {
+        PV_GRIDS[n].forEach(([cols, rows]) => {
+            const boxW = cols * w + (cols - 1) * PV_MULTI_GAP_MM;
+            const boxH = PV_TAG_ROOM_MM + rows * h + (rows - 1) * PV_MULTI_GAP_MM;
+            const scale = Math.min(1, area.w / boxW, area.h / boxH);
+            if (!best || scale > best.scale + 0.005) best = { cols, rows, boxW, boxH, scale, copyW: w };
+        });
     });
     return best;
 }
 
 /** Pages for one voucher. Starts at the chosen page count and only adds a page when
  *  the copies would otherwise be too small to read (e.g. a very long Family Voucher). */
-function pvPlanSheet(size, copies, pages, orientation) {
+function pvPlanSheet(sizes, copies, pages, orientation) {
     for (let p = pages; p <= copies; p++) {
         const counts = pvPagePlan(copies, p);
-        const grids = counts.map(n => pvBestGrid(n, size.w, size.h, orientation));
+        const grids = counts.map(n => pvBestGrid(n, sizes, orientation));
         const minScale = Math.min(...grids.map(g => g.scale));
         if (minScale >= PV_MULTI_MIN_SCALE || p === copies) return { counts, grids, minScale };
     }
@@ -4010,24 +4062,23 @@ function pvLayoutMultiCopy(sheets, measurer, copies, pages) {
     const jobs = sheets.map(sheet => {
         sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
         const list = pvExpandCopies(sheet, copies);
-        let w = 0, h = 0;
-        list.forEach(copy => {
-            const m = pvMeasureCopy(measurer, copy);
-            if (m.w > w) w = m.w;
-            if (m.h > h) h = m.h;
+        // Every copy of a voucher has the same content, so one copy is measured — at each
+        // layout width. Height gets the print-render headroom; width does not need it (a
+        // copy is laid out at exactly the column width it is given and its text wraps).
+        const sizes = PV_LAYOUT_WIDTHS_MM.map(w => {
+            const m = pvMeasureCopyAt(measurer, list[0], w);
+            return { w, h: m.h * PV_RENDER_VARIANCE };
         });
-        // Height gets the print-render headroom; width does not need it — a copy is laid
-        // out at exactly the column width it is given, and its text wraps to fit.
-        return { sheet, list, size: { w: w, h: h * PV_RENDER_VARIANCE } };
+        return { sheet, list, sizes };
     });
 
     // One orientation for the whole job: the one whose smallest page prints largest.
     // Landscape has to be clearly better to win, so plain jobs stay portrait.
-    const score = (orientation) => Math.min(...jobs.map(j => pvPlanSheet(j.size, copies, pages, orientation).minScale));
+    const score = (orientation) => Math.min(...jobs.map(j => pvPlanSheet(j.sizes, copies, pages, orientation).minScale));
     const orientation = score('landscape') > score('portrait') * 1.03 ? 'landscape' : 'portrait';
 
-    jobs.forEach(({ sheet, list, size }) => {
-        const plan = pvPlanSheet(size, copies, pages, orientation);
+    jobs.forEach(({ sheet, list, sizes }) => {
+        const plan = pvPlanSheet(sizes, copies, pages, orientation);
         sheet.classList.add('pv-multi');
         const stamp = sheet.querySelector(':scope > .paid-stamp-overlay');
         const wraps = [];
@@ -4044,7 +4095,7 @@ function pvLayoutMultiCopy(sheets, measurer, copies, pages) {
             page.className = 'pv-page';
             page.style.width = g.boxW + 'mm';
             page.style.paddingTop = PV_TAG_ROOM_MM + 'mm';
-            page.style.gridTemplateColumns = `repeat(${g.cols}, ${size.w}mm)`;
+            page.style.gridTemplateColumns = `repeat(${g.cols}, ${g.copyW}mm)`;
             page.style.gap = PV_MULTI_GAP_MM + 'mm';
             if (g.scale < 0.999) {
                 page.style.transform = `scale(${g.scale})`;

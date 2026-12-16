@@ -54,8 +54,49 @@ const VOUCHER_STUDENT_FIELD_CATALOG = {
   fatherCnic: 'Father CNIC', phone1: 'Phone', phone2: 'Phone 2', gender: 'Gender',
   dob: 'Date of Birth', age: 'Age', studentBform: 'B-Form No', admissionDate: 'Admission Date',
   admissionClass: 'Admission Class', permanentAddress: 'Address', mailingAddress: 'Mailing Address',
-  transportMode: 'Transport', siblingGroupId: 'Family Code',
+  transportMode: 'Transport', transportType: 'Transport Route', siblingGroupId: 'Family Code',
+  previousSchool: 'Previous School', previousClass: 'Previous Class', orphanStatus: 'Orphan Status',
+  medicalIssues: 'Medical Issues',
 };
+
+/** The admission form as set up in Manage Students > Edit Admission Form:
+ *  renamed built-in fields, deleted built-in fields and the school's own (custom) fields. */
+function _admissionFormSetup() {
+  let cfg = _serverSettings && _serverSettings.admissionFieldConfig;
+  if (typeof cfg === 'string') { try { cfg = JSON.parse(cfg); } catch (e) { cfg = null; } }
+  cfg = cfg && typeof cfg === 'object' ? cfg : {};
+  const renamed = {};
+  if (cfg.overrides && typeof cfg.overrides === 'object') {
+    Object.keys(cfg.overrides).forEach(k => {
+      const l = cfg.overrides[k] && String(cfg.overrides[k].label || '').trim();
+      if (l) renamed[k] = l.slice(0, 40);
+    });
+  }
+  const deleted = new Set(Array.isArray(cfg.deleted) ? cfg.deleted : []);
+  const custom = (Array.isArray(cfg.custom) ? cfg.custom : [])
+    .filter(f => f && /^custom_[a-z0-9_]{1,50}$/.test(f.key || '') && String(f.label || '').trim())
+    .map(f => ({ key: f.key, label: String(f.label).trim().slice(0, 40), type: f.type || 'string',
+                 options: (f.config && Array.isArray(f.config.options)) ? f.config.options : [] }));
+  return { renamed, deleted, custom };
+}
+
+/** Everything that can be printed on a voucher: [{ key, label, custom, type, options }].
+ *  Built-in Student Management fields (with the school's own names for them) first,
+ *  then the custom fields from the admission form. Deleted built-ins are left out. */
+function voucherFieldCatalog() {
+  const setup = _admissionFormSetup();
+  const builtIn = Object.keys(VOUCHER_STUDENT_FIELD_CATALOG)
+    .filter(k => !setup.deleted.has(k))
+    .map(k => ({ key: k, label: setup.renamed[k] || VOUCHER_STUDENT_FIELD_CATALOG[k], custom: false }));
+  return builtIn.concat(setup.custom.map(f => Object.assign({ custom: true }, f)));
+}
+
+/** Display name of a field, or '' when it no longer exists (e.g. a deleted custom field). */
+function voucherFieldName(key) {
+  if (VOUCHER_STUDENT_FIELD_CATALOG[key]) return _admissionFormSetup().renamed[key] || VOUCHER_STUDENT_FIELD_CATALOG[key];
+  const c = _admissionFormSetup().custom.find(f => f.key === key);
+  return c ? c.label : '';
+}
 const VOUCHER_DEFAULT_STUDENT_FIELDS = ['regNo', 'fullName', 'studentClass', 'guardianName'];
 const VOUCHER_MAX_STUDENT_FIELDS = 16;
 // Current list (edited in place by the Student Details editor, saved by saveAll()).
@@ -80,7 +121,7 @@ function currentVoucherCopyNames() {
 function currentVoucherStudentFields() {
   return _voucherStudentFields.map(f => ({
     key: f.key,
-    label: (f.label || '').trim().slice(0, 40) || VOUCHER_STUDENT_FIELD_CATALOG[f.key],
+    label: (f.label || '').trim().slice(0, 40) || voucherFieldName(f.key),
   }));
 }
 
@@ -156,8 +197,8 @@ function loadVoucherPrint() {
   // Student details.
   const fields = _voucherJson(s.voucherStudentFields);
   _voucherStudentFields = fields
-    ? fields.filter(f => f && VOUCHER_STUDENT_FIELD_CATALOG[f.key])
-            .map(f => ({ key: f.key, label: String(f.label || VOUCHER_STUDENT_FIELD_CATALOG[f.key]) }))
+    ? fields.filter(f => f && voucherFieldName(f.key))
+            .map(f => ({ key: f.key, label: String(f.label || voucherFieldName(f.key)) }))
     : VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
 
   syncVoucherPagesOptions();
@@ -192,8 +233,8 @@ function renderVsfList() {
           <button type="button" class="vsf-btn" data-act="down" ${i === n - 1 ? 'disabled' : ''} title="${SSX.esc(Tp('set.moveDown', 'Move down'))}" aria-label="${SSX.esc(Tp('set.moveDown', 'Move down'))}"><i class="fas fa-chevron-down"></i></button>
         </div>
         <input type="text" class="var-input vsf-label" maxlength="40" value="${SSX.esc(f.label)}"
-               placeholder="${SSX.esc(VOUCHER_STUDENT_FIELD_CATALOG[f.key])}" aria-label="${SSX.esc(Tp('set.detailLabel', 'Label printed on the voucher'))}">
-        <span class="vsf-source" title="${SSX.esc(Tp('set.fromStudentMgmt', 'From Student Management'))}"><i class="fas fa-user-graduate"></i> ${SSX.esc(VOUCHER_STUDENT_FIELD_CATALOG[f.key])}</span>
+               placeholder="${SSX.esc(voucherFieldName(f.key))}" aria-label="${SSX.esc(Tp('set.detailLabel', 'Label printed on the voucher'))}">
+        <span class="vsf-source${f.key.indexOf('custom_') === 0 ? ' is-custom' : ''}" title="${SSX.esc(f.key.indexOf('custom_') === 0 ? Tp('set.fromAdmissionForm', 'Custom field from Edit Admission Form') : Tp('set.fromStudentMgmt', 'From Student Management'))}"><i class="fas ${f.key.indexOf('custom_') === 0 ? 'fa-pen-ruler' : 'fa-user-graduate'}"></i> ${SSX.esc(voucherFieldName(f.key))}</span>
         <button type="button" class="vsf-btn vsf-remove" data-act="remove" title="${SSX.esc(Tp('set.remove', 'Remove'))}" aria-label="${SSX.esc(Tp('set.remove', 'Remove'))}"><i class="fas fa-times"></i></button>
       </div>`).join('')
     : `<div class="vsf-empty">${SSX.esc(Tp('set.vsfEmpty', 'No student details — only the fees will be printed. Add a detail below.'))}</div>`;
@@ -202,8 +243,13 @@ function renderVsfList() {
   const full = n >= VOUCHER_MAX_STUDENT_FIELDS;
   add.innerHTML =
     `<option value="">${SSX.esc(full ? Tp('set.vsfFull', 'Maximum details reached') : Tp('set.addDetail', '+ Add a student detail…'))}</option>` +
-    Object.keys(VOUCHER_STUDENT_FIELD_CATALOG).filter(k => !used.has(k))
-      .map(k => `<option value="${k}">${SSX.esc(VOUCHER_STUDENT_FIELD_CATALOG[k])}</option>`).join('');
+    (() => {
+      const avail = voucherFieldCatalog().filter(f => !used.has(f.key));
+      const opt = f => `<option value="${SSX.esc(f.key)}">${SSX.esc(f.label)}</option>`;
+      const builtIn = avail.filter(f => !f.custom), custom = avail.filter(f => f.custom);
+      return (builtIn.length ? `<optgroup label="${SSX.esc(Tp('set.grpStudentMgmt', 'Student Management'))}">${builtIn.map(opt).join('')}</optgroup>` : '')
+           + (custom.length ? `<optgroup label="${SSX.esc(Tp('set.grpCustomFields', 'Custom fields (Edit Admission Form)'))}">${custom.map(opt).join('')}</optgroup>` : '');
+    })();
   add.disabled = full;
 }
 
@@ -214,7 +260,7 @@ function _vsfChanged() {
 }
 
 function vsfResetDefaults() {
-  _voucherStudentFields = VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
+  _voucherStudentFields = VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: voucherFieldName(key) || VOUCHER_STUDENT_FIELD_CATALOG[key] }));
   _vsfChanged();
 }
 
@@ -242,8 +288,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (add) add.addEventListener('change', () => {
     const key = add.value;
-    if (!key || !VOUCHER_STUDENT_FIELD_CATALOG[key] || _voucherStudentFields.length >= VOUCHER_MAX_STUDENT_FIELDS) return;
-    _voucherStudentFields.push({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] });
+    if (!key || !voucherFieldName(key) || _voucherStudentFields.length >= VOUCHER_MAX_STUDENT_FIELDS) return;
+    _voucherStudentFields.push({ key, label: voucherFieldName(key) });
     _vsfChanged();
   });
   // Copy names: refresh the page preview and the sample as they are typed.
@@ -268,10 +314,25 @@ const VOUCHER_SAMPLE_STUDENT = {
   guardianCnic: '35202-1234567-1', fatherCnic: '35202-1234567-1', phone1: '0300-1234567', phone2: '0321-7654321',
   gender: 'Male', dob: '2019-03-14', age: '7', studentBform: '35202-7654321-3', admissionDate: '2024-04-01',
   admissionClass: 'Prep', permanentAddress: 'House 12, Street 4, Model Town', mailingAddress: 'House 12, Street 4, Model Town',
-  transportMode: 'School Van', siblingGroupId: '003',
+  transportMode: 'School Van', transportType: 'Route 4', siblingGroupId: '003',
+  previousSchool: 'City Grammar School', previousClass: 'Nursery', orphanStatus: 'Not Orphan', medicalIssues: 'None',
 };
 
 function _sampleFieldValue(key) {
+  if (key.indexOf('custom_') === 0) {
+    const f = _admissionFormSetup().custom.find(x => x.key === key) || {};
+    switch (f.type) {
+      case 'boolean':  return 'Yes';
+      case 'date':     return new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      case 'number':   return '12';
+      case 'decimal':  return '12.5';
+      case 'phone':    return '0300-1234567';
+      case 'email':    return 'parent@example.com';
+      case 'dropdown': return f.options && f.options.length ? String(f.options[0]) : 'Option 1';
+      case 'char':     return 'A';
+      default:         return 'Sample ' + (f.label || 'text');
+    }
+  }
   const st = VOUCHER_SAMPLE_STUDENT;
   if (key === 'classSection') return st.studentClass + ' - ' + st.section;
   if (key === 'dob' || key === 'admissionDate') {
