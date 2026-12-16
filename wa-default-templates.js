@@ -123,9 +123,12 @@
         var box = el(id);
         if (box) box.value = DEFAULTS[id];
       });
+      // Tell the page's auto-save that the template boxes changed, so they are saved now.
+      var first = el(Object.keys(DEFAULTS)[0]);
+      if (first) first.dispatchEvent(new Event('change', { bubbles: true }));
       var msg = el('wa-defaults-msg');
       if (msg) {
-        msg.textContent = '✓ Default templates loaded. Press Save Settings to keep them.';
+        msg.textContent = '✓ Default templates loaded and saved.';
         setTimeout(function () { if (msg) msg.textContent = ''; }, 4000);
       }
     };

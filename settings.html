@@ -98,11 +98,8 @@
       <button class="tab-btn" onclick="switchTab('classes', this)">
         <i class="fas fa-chalkboard-teacher"></i> <span data-i18n="set.tabClasses">Classes &amp; Fees</span>
       </button>
-      <button class="tab-btn" onclick="switchTab('latefee', this)">
-        <i class="fas fa-hourglass-half"></i> <span data-i18n="set.tabLateFee">Late Fee</span>
-      </button>
-      <button class="tab-btn" onclick="switchTab('variables', this)">
-        <i class="fas fa-sliders-h"></i> <span data-i18n="set.tabVariables">Pay Variables</span>
+      <button class="tab-btn" onclick="switchTab('finance', this)">
+        <i class="fas fa-coins"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
       </button>
       <button class="tab-btn" onclick="switchTab('attendance-timing', this)">
         <i class="fas fa-clipboard-check"></i> <span data-i18n="set.tabAttendance">Attendance Setting</span>
@@ -197,8 +194,40 @@
       </div>
     </div>
 
-    <!-- ═══════════════════ TAB: LATE FEE ═══════════════════ -->
-    <div class="tab-panel" id="tab-latefee">
+    <!-- ═══════════════════ TAB: FEES & FINANCE ═══════════════════
+         Opens on a hub with two buttons. Each button opens its own sub-page
+         (Student Fees = late fee settings, Staff Pay = pay variables).
+         Deep links: #finance, #student-fees, #staff-pay (old #latefee / #variables still work). -->
+    <div class="tab-panel" id="tab-finance">
+
+      <!-- HUB -->
+      <div class="fin-hub" id="fin-hub">
+        <button type="button" class="fin-hub-card" onclick="openFinanceSub('student-fees')">
+          <span class="fin-hub-icon fin-hub-icon--fees"><i class="fas fa-user-graduate"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.studentFees">Student Fees</span>
+            <span class="fin-hub-sub" data-i18n="set.studentFeesSub">Billing cutoff and late fee fine.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+        <button type="button" class="fin-hub-card" onclick="openFinanceSub('staff-pay')">
+          <span class="fin-hub-icon fin-hub-icon--pay"><i class="fas fa-money-check-dollar"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.staffPay">Staff Pay</span>
+            <span class="fin-hub-sub" data-i18n="set.staffPaySub">Leave penalty and full-attendance bonus.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+      </div>
+
+      <!-- SUB-PAGE: STUDENT FEES (late fee) -->
+      <div class="fin-sub" id="fin-sub-student-fees">
+      <div class="fin-sub-bar">
+        <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
+        </button>
+        <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.studentFees">Student Fees</span></span>
+      </div>
       <div class="section-card">
         <div class="section-header">
           <div class="section-header-info">
@@ -298,14 +327,17 @@
           </div>
         </div>
       </div>
-    </div>
+      </div><!-- /fin-sub-student-fees -->
 
-    <!-- Staff Management tab removed from Settings — staff records (incl. salary) are now
-         managed on the Staff Management page. This page keeps only the global Pay Variables
-         (default leave penalty & bonus) below. -->
-
-    <!-- ═══════════════════ TAB: PAY VARIABLES ═══════════════════ -->
-    <div class="tab-panel" id="tab-variables">
+      <!-- SUB-PAGE: STAFF PAY (pay variables). Staff records and salaries live on the
+           Staff Management page; this keeps only the global defaults. -->
+      <div class="fin-sub" id="fin-sub-staff-pay">
+      <div class="fin-sub-bar">
+        <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
+        </button>
+        <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.staffPay">Staff Pay</span></span>
+      </div>
       <div class="section-card">
         <div class="section-header">
           <div class="section-header-info">
@@ -344,7 +376,9 @@
 
         </div>
       </div>
-    </div>
+      </div><!-- /fin-sub-staff-pay -->
+
+    </div><!-- /tab-finance -->
 
 
     <!-- ═══════════════════ TAB: ATTENDANCE SETTING ═══════════════════ -->
@@ -419,9 +453,6 @@
         </div>
 
         <div class="timing-actions">
-          <button class="btn-primary" onclick="saveAttendanceTiming()">
-            <i class="fas fa-save"></i> <span data-i18n="set.saveSettings">Save Settings</span>
-          </button>
           <span id="timing-status" class="timing-status"></span>
         </div>
       </div>
@@ -536,7 +567,7 @@
       <!-- Shown only when connected -->
       <div id="wa-conn-box" style="display:none">
 
-        <div class="section-card">
+        <div class="section-card" id="wa-config-card">
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-bell"></i> <span data-i18n="set.autoMessages">Automatic Messages</span></h2>
@@ -645,7 +676,6 @@
             </div>
           </div>
           <div class="timing-actions">
-            <button class="btn-primary" onclick="waSaveConfig()"><i class="fas fa-save"></i> <span data-i18n="set.saveSettings">Save Settings</span></button>
             <span id="wa-msg" class="timing-status"></span>
           </div>
         </div>
@@ -687,10 +717,10 @@
             <label data-i18n="set.defaultPassword">Default Password</label>
             <input type="password" id="tl-password" class="var-input" placeholder="At least 6 characters" data-i18n-placeholder="set.atLeast6Ph" autocomplete="new-password">
             <div class="var-hint" id="tl-state" data-i18n="set.checking">Checking…</div>
+            <div class="var-hint" data-i18n="set.pwdAutoSave">Saved automatically when you press Enter or leave the box.</div>
           </div>
         </div>
         <div class="timing-actions">
-          <button class="btn-primary" onclick="saveTeacherDefaultPassword()"><i class="fas fa-save"></i> <span data-i18n="set.savePassword">Save Password</span></button>
           <button class="btn-outline" onclick="toggleTeacherPassword()" id="tl-eye"><i class="fas fa-eye"></i> <span data-i18n="set.show">Show</span></button>
           <span id="tl-status" class="timing-status"></span>
         </div>
@@ -828,10 +858,9 @@
 
   <!-- SAVE BAR -->
   <div class="save-bar">
-    <p><i class="fas fa-info-circle"></i> <span data-i18n="set.changesApply">Changes apply immediately.</span></p>
+    <p><i class="fas fa-info-circle"></i> <span data-i18n="set.changesApply">All changes are saved automatically.</span></p>
     <div style="display:flex;gap:10px;">
       <button class="btn-outline" onclick="resetSettings()"><i class="fas fa-undo"></i> <span data-i18n="common.reset">Reset</span></button>
-      <button class="btn-primary" onclick="saveAll()"><i class="fas fa-save"></i> <span data-i18n="common.saveAll">Save All</span></button>
     </div>
   </div>
 

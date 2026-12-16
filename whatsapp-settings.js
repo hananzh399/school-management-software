@@ -222,7 +222,10 @@
     } catch (e) { say('wa-conn-msg', e.message, true); }
   };
 
+  // Called by the page's auto-save whenever a field in the Automatic Messages card changes.
+  let lastSavedCfg = null;
   window.waSaveConfig = async function () {
+    if (!cfgLoaded) return;   // never save before the stored config has been loaded into the boxes
     try {
       const remOn = $('wa-reminder').checked;
       const useBefore = $('wa-rem-before').checked, useAfter = $('wa-rem-after').checked;
@@ -235,7 +238,7 @@
       }
       let limit = parseInt($('wa-limit').value, 10) || 0;
       if (limit > 400) { limit = 400; $('wa-limit').value = 400; }   // the server never allows more than 400 a day per WhatsApp number
-      await call('/config', { method: 'PUT', body: JSON.stringify({
+      const body = JSON.stringify({
         enabled: $('wa-enabled').checked, notifyAbsent: $('wa-absent').checked,
         dailyLimit: limit,
         notifyVoucher: $('wa-voucher').checked, notifyReminder: remOn,
@@ -244,7 +247,10 @@
         voucherTemplate: $('wa-voucher-tpl').value, reminderTemplate: $('wa-reminder-tpl').value,
         absentFamilyTemplate: $('wa-absent-fam-tpl').value, voucherFamilyTemplate: $('wa-voucher-fam-tpl').value,
         reminderFamilyTemplate: $('wa-reminder-fam-tpl').value,
-      }) });
+      });
+      if (body === lastSavedCfg) return;          // nothing changed since the last save
+      await call('/config', { method: 'PUT', body });
+      lastSavedCfg = body;
       say('wa-msg', 'Saved ✓');
     } catch (e) { say('wa-msg', e.message, true); }
   };

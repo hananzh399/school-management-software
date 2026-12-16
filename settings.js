@@ -581,17 +581,58 @@ function switchTab(name, btn) {
   btn.classList.add('active');
   if (name === 'teacherlogin') refreshTeacherPasswordState();
   if (name === 'whatsapp' && window.waOnOpen) window.waOnOpen(); else if (window.waOnClose) window.waOnClose();
+  // Clicking the Fees & Finance tab always lands on its hub (the two buttons).
+  if (name === 'finance') closeFinanceSub();
 }
 
 // ═══════════════════════════════════════════════
-//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #latefee, #variables, #attendance-timing, #teacherlogin, #appearance)
+//  FEES & FINANCE  —  hub with two sub-pages
+//    student-fees  → billing cutoff + late fee fine
+//    staff-pay     → global pay variables (leave penalty, bonus)
+//  The inputs keep their old ids, so loading and saveAll() are unchanged.
+// ═══════════════════════════════════════════════
+const FINANCE_SUBS = ['student-fees', 'staff-pay'];
+
+function openFinanceSub(sub) {
+  if (FINANCE_SUBS.indexOf(sub) === -1) return closeFinanceSub();
+  const hub = document.getElementById('fin-hub');
+  if (hub) hub.style.display = 'none';
+  FINANCE_SUBS.forEach(s => {
+    const el = document.getElementById('fin-sub-' + s);
+    if (el) el.classList.toggle('active', s === sub);
+  });
+  if (location.hash !== '#' + sub) history.replaceState(null, '', '#' + sub);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function closeFinanceSub() {
+  const hub = document.getElementById('fin-hub');
+  if (hub) hub.style.display = '';
+  FINANCE_SUBS.forEach(s => {
+    const el = document.getElementById('fin-sub-' + s);
+    if (el) el.classList.remove('active');
+  });
+  if (FINANCE_SUBS.indexOf((location.hash || '').replace('#', '')) > -1) {
+    history.replaceState(null, '', '#finance');
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  DEEP LINK:  settings.html#classes  (also #schoolinfo, #finance, #student-fees, #staff-pay,
+//  #attendance-timing, #teacherlogin, #appearance). Old #latefee / #variables links still work.
 //  Used by the dashboard setup card so its buttons land on the right tab.
 // ═══════════════════════════════════════════════
+const LEGACY_TAB_HASH = { latefee: 'student-fees', variables: 'staff-pay' };
+
 function openTabFromHash() {
-  const name = (location.hash || '').replace('#', '');
+  let name = (location.hash || '').replace('#', '');
+  if (LEGACY_TAB_HASH[name]) name = LEGACY_TAB_HASH[name];
+  let sub = null;
+  if (FINANCE_SUBS.indexOf(name) > -1) { sub = name; name = 'finance'; }
   if (!name || !document.getElementById('tab-' + name)) return;
   const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => (b.getAttribute('onclick') || '').indexOf("'" + name + "'") > -1);
   if (btn) switchTab(name, btn);
+  if (sub) openFinanceSub(sub);
 }
 document.addEventListener('DOMContentLoaded', openTabFromHash);
 window.addEventListener('hashchange', openTabFromHash);
@@ -697,6 +738,7 @@ document.addEventListener('DOMContentLoaded', () => {
       _pendingDeleteEl.remove();
       updateStaffCounts();
       showToast('Item deleted.', 'success');
+      if (_pendingDeleteType === 'class') mainAutoSave.schedule(150);   // auto-save: class deleted
     }
     closeModal();
   });
@@ -801,6 +843,7 @@ function buildSectionChip(value, cardEl, isNew = false) {
   chip.querySelector('.section-chip-remove').addEventListener('click', () => {
     chip.remove();
     updateSectionsCount(cardEl);
+    mainAutoSave.schedule(150);             // auto-save: section removed
   });
   return chip;
 }
@@ -1365,26 +1408,52 @@ async function cascadeClassSectionRenames(renames) {
   if (updatedCount) {
     showToast(
       `Updated ${updatedCount} student record(s) to match the renamed class/section.` +
-      (failedCount ? ` ${failedCount} could not be updated — try Save again.` : ''),
+      (failedCount ? ` ${failedCount} could not be updated — edit the name again to retry.` : ''),
       failedCount ? 'error' : 'success'
     );
   } else if (failedCount) {
-    showToast('Could not update existing students for the rename — try Save again.', 'error');
+    showToast('Could not update existing students for the rename — edit the name again to retry.', 'error');
   }
 }
 
 // ═══════════════════════════════════════════════
 //  SAVE ALL  (PUT /api/settings)
 // ═══════════════════════════════════════════════
-async function saveAll() {
+// Called automatically by the auto-save below (there is no Save button any more).
+//   opts.silent = true  → triggered while the user is still typing: a field that does not
+//                         pass validation yet is skipped quietly instead of showing a toast.
+// Returns true when the settings are saved (or nothing changed), false otherwise.
+let _lastSavedSig = null;          // payload of the last successful save — skip identical re-saves
+let _renameChain  = Promise.resolve(); // rename cascades run one after another, never overlapping
+
+async function saveAll(opts = {}) {
+  const say = (msg) => { if (!opts.silent && typeof showToast === 'function') showToast(msg, 'error'); };
+
   // — Classes —
   const cards   = document.querySelectorAll('.class-card');
+
+  // A class that is already saved must keep a name. Saving with an empty name would
+  // quietly delete the class, so wait until it has a name again (or is deleted with ×).
+  const blankSaved = Array.from(cards).some(c =>
+    (c.dataset.originalName || '').trim() && !c.querySelector('.class-name-input').value.trim());
+  if (blankSaved) {
+    say('A class name cannot be empty. Type a name, or delete the class with ×.');
+    return false;
+  }
+
   // Detect renames BEFORE anything else touches the DOM below, comparing
   // against the data-original-* stamped at load time.
   const pendingRenames = _collectClassSectionRenames();
   const classes = [];
+  const snapshot = []; // what each card/chip held at this save, to re-stamp the originals afterwards
   cards.forEach(card => {
     const name = card.querySelector('.class-name-input').value.trim();
+    snapshot.push({
+      card, name,
+      chips: Array.from(card.querySelectorAll('.section-chip')).map(chip => ({
+        chip, value: (chip.querySelector('.section-chip-input').value || '').trim(),
+      })),
+    });
     const fee  = parseFloat(card.querySelector('.fee-input-field').value)  || 0;
     const fund = parseFloat(card.querySelector('.fund-input-field').value) || 0;
     const sections = Array.from(card.querySelectorAll('.section-chip-input'))
@@ -1432,9 +1501,8 @@ async function saveAll() {
     regNo:     SSValidate.rules.id({ required: false, maxLength: 40, label: "Registration number" }),
   });
   if (!schoolInfoCheck.ok) {
-    const firstError = Object.values(schoolInfoCheck.errors).find(Boolean);
-    if (typeof showToast === 'function') showToast(firstError, 'error');
-    return;
+    say(Object.values(schoolInfoCheck.errors).find(Boolean));
+    return false;
   }
   Object.assign(schoolInfo, schoolInfoCheck.values);
 
@@ -1448,9 +1516,8 @@ async function saveAll() {
   for (const cls of classes) {
     const check = SSValidate.validate(cls, classSchema);
     if (!check.ok) {
-      const firstError = Object.values(check.errors).find(Boolean);
-      if (typeof showToast === 'function') showToast(firstError, 'error');
-      return;
+      say(Object.values(check.errors).find(Boolean));
+      return false;
     }
     Object.assign(cls, check.values);
   }
@@ -1498,29 +1565,46 @@ async function saveAll() {
     language: window.AdminI18n ? window.AdminI18n.getLang() : 'en',
   };
 
+  const hasRenames = pendingRenames.classRenames.length || pendingRenames.sectionRenames.length;
+  const sig = JSON.stringify(payload);
+  if (sig === _lastSavedSig && !hasRenames) return true; // nothing changed since the last save
+
   try {
     const saved = await apiSaveAll(payload);
     _serverSettings = saved;
     _mirrorServerSettingsToLocalStorage(saved); // keep local cache + other pages in sync
+    _lastSavedSig = sig;
 
     showBadge();
-    showToast('All configurations saved successfully.', 'success');
 
-    // Rebuild the class cards from what was actually saved — this also
-    // re-stamps data-original-name/data-original-value against the NEW
-    // names, so a second rename later in the same visit is detected
-    // correctly instead of being compared against stale values.
-    loadClasses();
+    // Re-stamp data-original-name/data-original-value with what was just saved, in place
+    // (the cards are NOT rebuilt, so the box the user is typing in keeps its focus).
+    // A second rename later in the same visit is then compared against the new names.
+    snapshot.forEach(({ card, name, chips }) => {
+      if (!card.isConnected || !name) return;     // unnamed new cards were not saved
+      card.dataset.originalName = name;
+      card.classList.remove('is-new');
+      const badge = card.querySelector('.class-badge.new-badge');
+      if (badge) { badge.classList.remove('new-badge'); badge.textContent = Ti('set.badgeActive', 'Active'); }
+      chips.forEach(({ chip, value }) => {
+        if (!chip.isConnected || !value) return;
+        chip.dataset.originalValue = value;
+        chip.classList.remove('is-new');
+      });
+    });
 
-    // Cascade any class/section rename to existing student records. Runs
-    // after the settings save succeeds (so we never rename students for a
-    // class rename that didn't actually persist) and after loadClasses()
-    // rebuilds the cards, so the DOM value used for `pendingRenames` above
-    // — which was captured before the rebuild — is still correct here.
-    cascadeClassSectionRenames(pendingRenames);
+    // Cascade any class/section rename to existing student records. Runs only
+    // after the settings save succeeds (so we never rename students for a class
+    // rename that didn't actually persist). Cascades are chained so a second
+    // rename never races the first one.
+    if (hasRenames) {
+      _renameChain = _renameChain.then(() => cascadeClassSectionRenames(pendingRenames)).catch(() => {});
+    }
+    return true;
   } catch (err) {
-    console.error('[Settings] Save All failed:', err);
-    showToast('Could not save to the server. Check your connection and try again.', 'error');
+    console.error('[Settings] Auto-save failed:', err);
+    showToast('Could not save to the server. Check your connection — your change will be saved on the next edit.', 'error');
+    return false;
   }
 }
 
@@ -1533,8 +1617,10 @@ async function resetSettings() {
     { title: 'Reset Settings', confirmLabel: 'Reset', danger: false }
   );
   if (!resetConfirmed) return;
+  _autoSavers.forEach(a => a.cancel());   // drop edits that were waiting to auto-save
   try {
     const fresh = await apiResetSettings();
+    _lastSavedSig = null;
     _serverSettings = fresh;
     _mirrorServerSettingsToLocalStorage(fresh);
 
@@ -1949,7 +2035,7 @@ function _readTimingSlot(prefix) {
   return { hour: h, minute: m, meridiem: mer, enabled: en };
 }
 
-async function saveAttendanceTiming() {
+async function saveAttendanceTiming(opts = {}) {
   const status = document.getElementById('timing-status');
   let timing;
   try {
@@ -1980,13 +2066,13 @@ async function saveAttendanceTiming() {
 
     if (status) {
       status.textContent = '✓ Saved.';
-      setTimeout(() => (status.textContent = ''), 2500);
+      setTimeout(() => { if (status.textContent === '✓ Saved.') status.textContent = ''; }, 2500);
     }
+    showBadge();
     window.dispatchEvent(new CustomEvent('eduflow-attendance-timing-changed', { detail: timing }));
-    if (typeof showToast === 'function') showToast('Attendance settings saved.', 'success');
   } catch (e) {
     if (status) status.textContent = '⚠ ' + e.message;
-    if (typeof showToast === 'function') showToast('Could not save attendance settings to the server.', 'error');
+    if (!opts.silent && typeof showToast === 'function') showToast('Could not save attendance settings to the server.', 'error');
   }
 }
 
@@ -2068,3 +2154,101 @@ async function runAttendanceAutoSave(label, slot) {
 // keeps a single source of truth: whatever time is saved here in Settings
 // is exactly what the Attendance page acts on — slot 1 for staff, slot 2
 // for student.
+
+// ═══════════════════════════════════════════════
+//  AUTO-SAVE  —  there is no Save button on this page.
+//  • checkbox / dropdown / leaving a box (change)  → saved right away
+//  • typing in a box (input)                        → saved ~1 s after the last key
+//  • class & section NAMES and the teacher password → saved only when the box is left
+//    (a half-typed class name would otherwise be cascaded onto every student, and a
+//     half-typed password would become the real one)
+//  Saves never overlap: a change made while a save is running is saved right after it.
+// ═══════════════════════════════════════════════
+const AUTOSAVE_TYPING_DELAY = 1000;
+const _autoSavers = [];
+
+function makeAutoSaver(label, fn) {
+  let timer = null, running = false, again = null;
+  async function run(opts) {
+    clearTimeout(timer); timer = null;
+    if (running) {                                   // queue one more run; a loud one wins over a silent one
+      again = (again && !again.silent) ? again : (opts || {});
+      return;
+    }
+    running = true;
+    try { await fn(opts || {}); }
+    catch (e) { console.error('[Settings] auto-save (' + label + ') failed:', e); }
+    finally {
+      running = false;
+      if (again) { const o = again; again = null; run(o); }
+    }
+  }
+  const saver = {
+    schedule(delay = 150, opts = {}) { clearTimeout(timer); timer = setTimeout(() => run(opts), delay); },
+    flush()   { if (timer) run({ silent: true }); },   // run a waiting save now (page is being left)
+    pending() { return !!timer || running; },
+    cancel()  { clearTimeout(timer); timer = null; again = null; },
+  };
+  _autoSavers.push(saver);
+  return saver;
+}
+
+const mainAutoSave   = makeAutoSaver('settings',   (o) => saveAll(o));
+const timingAutoSave = makeAutoSaver('attendance', (o) => saveAttendanceTiming(o));
+const waAutoSave     = makeAutoSaver('whatsapp',   (o) => window.waSaveConfig && window.waSaveConfig(o));
+
+const _isField = (t) => t && t.matches && t.matches('input, textarea, select');
+const _isToggle = (t) => t.tagName === 'SELECT' || t.type === 'checkbox' || t.type === 'radio';
+
+/** Auto-save every field inside `root` through `saver`. */
+function wireAutoSave(root, saver, { onlyOnLeave = () => false, ignore = () => false, typingDelay = AUTOSAVE_TYPING_DELAY } = {}) {
+  if (!root) return;
+  root.addEventListener('input', (e) => {
+    const t = e.target;
+    if (!_isField(t) || ignore(t) || _isToggle(t) || onlyOnLeave(t)) return;  // toggles are handled by 'change'
+    saver.schedule(typingDelay, { silent: true });
+  });
+  root.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!_isField(t) || ignore(t)) return;
+    saver.schedule(150, { silent: false });
+  });
+}
+
+function initAutoSave() {
+  const $id = (id) => document.getElementById(id);
+
+  // School info, classes & fees, Fees & Finance (Student Fees + Staff Pay) — one settings record.
+  const nameBox = (t) => t.matches('.class-name-input, .section-chip-input');
+  ['tab-schoolinfo', 'tab-classes', 'tab-finance'].forEach(id =>
+    wireAutoSave($id(id), mainAutoSave, { onlyOnLeave: nameBox }));
+  // Pressing Enter in a class / section name box finishes it (and so saves it).
+  const classGrid = $id('class-grid');
+  if (classGrid) classGrid.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && nameBox(e.target)) { e.preventDefault(); e.target.blur(); }
+  });
+
+  // Attendance setting.
+  wireAutoSave($id('tab-attendance-timing'), timingAutoSave);
+
+  // WhatsApp automatic messages (the test-message number is not a setting).
+  wireAutoSave($id('wa-config-card'), waAutoSave, { typingDelay: 1200 });
+
+  // Teacher portal password: saved when the box is left or Enter is pressed.
+  const pwd = $id('tl-password');
+  if (pwd) {
+    pwd.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); pwd.blur(); } });
+    pwd.addEventListener('change', () => { if (pwd.value.trim()) saveTeacherDefaultPassword(); });
+  }
+
+  // Leaving the page: save anything still waiting, and warn while a save is in progress.
+  const flushAll = () => _autoSavers.forEach(a => a.flush());
+  window.addEventListener('pagehide', flushAll);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
+  window.addEventListener('beforeunload', (e) => {
+    if (document.activeElement && _isField(document.activeElement)) document.activeElement.blur(); // commit the box being typed in
+    flushAll();
+    if (_autoSavers.some(a => a.pending())) { e.preventDefault(); e.returnValue = ''; }
+  });
+}
+document.addEventListener('DOMContentLoaded', initAutoSave);

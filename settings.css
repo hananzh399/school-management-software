@@ -1675,3 +1675,67 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
     { transition-duration: .01s !important; transition-delay: 0s !important; }
   .lp-gl i { animation: none !important; }
 }
+
+/* ── FEES & FINANCE: hub + sub-pages ───────────────────────── */
+.fin-hub {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  max-width: 760px;
+}
+.fin-hub-card {
+  display: flex; align-items: center; gap: 16px;
+  padding: 22px 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  color: var(--text-main);
+  font-family: 'Inter', sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.fin-hub-card:hover { border-color: var(--green); transform: translateY(-2px); }
+.fin-hub-card:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.fin-hub-icon {
+  flex: 0 0 48px; height: 48px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm);
+  font-size: 20px;
+}
+.fin-hub-icon--fees { background: var(--green-light); color: var(--green); }
+.fin-hub-icon--pay  { background: rgba(168, 85, 247, 0.12); color: #a855f7; }
+.fin-hub-text { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fin-hub-title { font-size: 15px; font-weight: 700; }
+.fin-hub-sub { font-size: 12.5px; color: var(--text-muted); }
+.fin-hub-arrow { color: var(--text-muted); font-size: 13px; }
+
+.fin-sub { display: none; }
+.fin-sub.active { display: block; }
+.fin-sub-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.fin-back-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font: 600 13px 'Inter', sans-serif;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.fin-back-btn:hover { border-color: var(--green); color: var(--green); }
+.fin-crumb { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.fin-crumb i { font-size: 10px; }
+
+@media (max-width: 640px) {
+  .fin-hub { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fin-hub-card { transition: none; }
+  .fin-hub-card:hover { transform: none; }
+}
