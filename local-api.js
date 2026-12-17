@@ -113,7 +113,18 @@
     if (locked) return { ok: false, response: locked };
 
     var regNo = String(incoming.regNo);
+    // Request-only flag (hand-typed registration number on a NEW admission): never stored.
+    var isNewAdmission = incoming.newAdmission === true;
+    delete incoming.newAdmission;
     var rows = await db.query('SELECT id, json FROM students WHERE reg_no = ?', [regNo]);
+    if (!rows.length && isNewAdmission) {                // same number in another letter case = same number
+      var lowHits = await db.query('SELECT id FROM students WHERE LOWER(reg_no) = LOWER(?)', [regNo]);
+      if (lowHits.length) rows = lowHits;
+    }
+    if (rows.length && isNewAdmission) {                 // like StudentController: refuse, never overwrite
+      return { ok: false, response: fail(409, 'reg_no_taken',
+        'Registration number ' + regNo + ' is already used by another student. Enter a different one.') };
+    }
     var next, id = null;
     if (rows.length) {                                   // edit: only the feature lock applies, not the seat limit
       id = rows[0].id;
@@ -637,6 +648,17 @@
     try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return fail(400, 'bad_config', 'Admission field configuration must be a JSON object.');
+    }
+    // Registration / roll number modes: same rule as SchoolSettingsController.
+    if (parsed.idModes != null) {
+      if (typeof parsed.idModes !== 'object' || Array.isArray(parsed.idModes)) return fail(400, 'bad_config', 'idModes must be an object.');
+      var badMode = Object.keys(parsed.idModes).some(function (k) {
+        return (k !== 'regNo' && k !== 'rollNo') || (parsed.idModes[k] !== 'auto' && parsed.idModes[k] !== 'manual');
+      });
+      if (badMode) return fail(400, 'bad_config', 'Invalid registration / roll number mode.');
+    }
+    if (parsed.rollAutoIncrement != null && typeof parsed.rollAutoIncrement !== 'boolean') {
+      return fail(400, 'bad_config', 'rollAutoIncrement must be true or false.');
     }
     var next = Object.assign({}, await settingsLoad(c.db, c.sc), { admissionFieldConfig: JSON.stringify(parsed) });
     if (inc.optionalFields != null) {

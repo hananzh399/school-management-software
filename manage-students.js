@@ -372,6 +372,7 @@ function applyAdmissionRequiredConfig() {
     // custom fields. Done first so the required flags below land on the final elements.
     applyAdmissionFieldEdits(form);
     applyAdmissionFeeModes();
+    applyAdmissionIdModes();
     const optional = getAdmissionOptionalSet();
 
     ADMISSION_TOGGLEABLE_FIELDS.forEach(key => {
@@ -451,6 +452,8 @@ function _admsCleanConfig(type, cfg) {
         if (type === 'number') { if (mn != null) mn = Math.trunc(mn); if (mx != null) mx = Math.trunc(mx); }
         if (mn != null) out.min = mn;
         if (mx != null) out.max = mx;
+        // Whole-number fields only: pre-fill new admissions with the last added student's value + 1.
+        if (type === 'number' && cfg.autoIncrement === true) out.autoIncrement = true;
     } else if (type === 'date') {
         if (cfg.noFuture === true) out.noFuture = true;
     }
@@ -525,6 +528,140 @@ function applyAdmissionFeeModes() {
         el.classList.toggle('input-readonly', !manual);
         if (id === 'fee-standard') el.placeholder = manual ? 'Enter fee (class fee is filled in)' : autoHint;
         if (!manual) delete el.dataset.admManual;     // back to calculated
+    });
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   REGISTRATION & ROLL NUMBERS (Edit Admission Form → "Registration & Roll Numbers")
+   Stored in admissionFieldConfig.idModes: { regNo: 'auto'|'manual', rollNo: 'auto'|'manual' }.
+   Each is chosen separately. Missing / anything else = 'auto' (the old behaviour:
+   PREFIX_YY_n registration numbers and roll numbers counted up per class).
+   'manual' = whoever fills the admission form types the number.
+   • Registration number: typed on NEW admissions only. It is the student's key in
+     every module (fees, attendance, photos…), so it is never changed on an edit.
+   • Roll number: typed on new admissions and editable on edits.
+   ───────────────────────────────────────────────────────────────────────── */
+function admIdMode(key) {
+    let cfg = null;
+    const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+    if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+    const m = cfg && cfg.idModes && typeof cfg.idModes === 'object' ? cfg.idModes[key] : null;
+    return m === 'manual' ? 'manual' : 'auto';
+}
+function _admT(key, fallback) {
+    try { if (window.AdminI18n && window.AdminI18n.has(key)) return window.AdminI18n.t(key); } catch (e) { /* ignore */ }
+    return fallback;
+}
+/** Show the right registration / roll number inputs for the current mode (new admission vs edit). */
+function applyAdmissionIdModes() {
+    const editHidden = document.getElementById('edit-student-id');
+    const isEdit     = !!(editHidden && editHidden.value.trim());
+    const regManual  = admIdMode('regNo') === 'manual';
+    const rollManual = admIdMode('rollNo') === 'manual';
+
+    // Registration number: manual input only on a NEW admission.
+    const badge  = document.getElementById('display-reg-no');
+    const regInp = document.getElementById('reg-no-manual-input');
+    if (regInp) {
+        const showInput = regManual && !isEdit;
+        regInp.style.display = showInput ? 'block' : 'none';
+        regInp.required = showInput;
+        if (badge) badge.style.display = showInput ? 'none' : '';
+    }
+
+    // Roll number: editable box (manual) or read-only, filled from the class (auto).
+    const roll = document.getElementById('roll-no-input');
+    if (roll) {
+        roll.readOnly = !rollManual;
+        roll.required = rollManual;
+        // Roll number is always a whole number (its data type cannot be changed).
+        roll.inputMode = 'numeric';
+        if (rollManual) roll.setAttribute('pattern', '[0-9]*'); else roll.removeAttribute('pattern');
+        if (!roll.dataset.intOnly) {
+            roll.dataset.intOnly = '1';
+            roll.addEventListener('input', () => {
+                if (roll.readOnly) return;
+                const clean = roll.value.replace(/[^0-9]/g, '').slice(0, 9);
+                if (clean !== roll.value) roll.value = clean;
+            });
+        }
+        roll.classList.toggle('input-readonly', !rollManual);
+        roll.maxLength = 20;
+        const phKey = rollManual ? 'stu.enterRollNo' : 'stu.selectClassFirst';
+        roll.setAttribute('data-i18n-placeholder', phKey);
+        roll.placeholder = rollManual ? _admT(phKey, 'Enter roll number') : _admT(phKey, 'Select class first');
+        if (rollManual && roll.value === '—') roll.value = '';
+    }
+    const autoHint = document.getElementById('roll-mode-auto-hint');
+    const star     = document.getElementById('roll-mode-manual-star');
+    if (autoHint) autoHint.style.display = rollManual ? 'none' : '';
+    if (star)     star.style.display     = rollManual ? '' : 'none';
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   AUTO INCREMENT (Edit Admission Form)
+   Whole-number (integer) fields that are MANDATORY can be set to "Auto increment":
+   when the New Admission form opens, the field is filled with the value of the LAST
+   ADDED student + 1. The user can still change it before saving.
+     • custom / retyped fields:   config.autoIncrement = true  (type 'number' only)
+     • Roll Number (always a whole number): admissionFieldConfig.rollAutoIncrement = true,
+       used only when the roll number is "Entered manually" (auto mode fills it by class).
+   "Last added student" = the student with the latest admission date that has a whole
+   number in that field; when several share that date, the highest number among them.
+   No such student yet → 1.
+   ───────────────────────────────────────────────────────────────────────── */
+function admRollAutoIncrement() {
+    if (admIdMode('rollNo') !== 'manual') return false;
+    let cfg = null;
+    const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+    if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+    return !!(cfg && cfg.rollAutoIncrement === true);
+}
+/** Next value for an auto-increment field. `read(student)` returns that student's value. */
+function admNextIncrement(read) {
+    const db = (typeof window.getDatabase === 'function') ? window.getDatabase() : [];
+    let bestDate = null, bestVal = null;
+    (Array.isArray(db) ? db : []).forEach(st => {
+        const raw = read(st);
+        const txt = raw == null ? '' : String(raw).trim();
+        if (!/^-?\d{1,15}$/.test(txt)) return;
+        const val = parseInt(txt, 10);
+        const d = String(st.admissionDate || '');
+        if (bestDate === null || d > bestDate || (d === bestDate && val > bestVal)) {
+            bestDate = d; bestVal = val;
+        }
+    });
+    return bestVal === null ? 1 : bestVal + 1;
+}
+/** Fill every auto-increment field of a NEW admission form (the user can still edit them). */
+function prefillAdmissionAutoIncrement() {
+    const form = document.getElementById('student-admission-form');
+    if (!form) return;
+    const editHidden = document.getElementById('edit-student-id');
+    if (editHidden && editHidden.value.trim()) return;          // only for new admissions
+
+    // Roll Number (manual mode + auto increment; it is always mandatory in manual mode)
+    if (admRollAutoIncrement()) {
+        const roll = document.getElementById('roll-no-input');
+        if (roll) roll.value = String(Math.max(1, admNextIncrement(st => st.rollNo)));
+    }
+
+    const S = getAdmissionFieldSettings();
+    const fill = (key, read) => {
+        const el = form.querySelector('[name="' + key + '"]');
+        if (el) el.value = String(admNextIncrement(read));
+    };
+    // Custom whole-number fields
+    S.custom.forEach(f => {
+        if (f.type !== 'number' || !f.required || !(f.config && f.config.autoIncrement)) return;
+        fill(f.key, st => _admParseCustom(st.customFields)[f.key]);
+    });
+    // Built-in fields the school changed to a whole number
+    Object.keys(S.overrides).forEach(k => {
+        const o = S.overrides[k];
+        if (!o || o.type !== 'number' || !(o.config && o.config.autoIncrement)) return;
+        if (S.deleted.has(k) || !isAdmissionFieldRequired(k)) return;
+        fill(k, st => st[k]);
     });
 }
 
@@ -644,6 +781,14 @@ window.ssAdmissionHooks = {
     settings:    () => getAdmissionFieldSettings(),
     optional:    () => getAdmissionOptionalSet(),
     feeMode:     key => admFeeMode(key),
+    idMode:      key => admIdMode(key),
+    rollAutoIncrement: () => admRollAutoIncrement(),
+    rollAutoIncrementSaved: () => {
+        let cfg = null;
+        const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
+        if (raw) { try { cfg = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { cfg = null; } }
+        return !!(cfg && cfg.rollAutoIncrement === true);
+    },
     siblingMatchSaved: () => {
         let cfg = null;
         const raw = SCHOOL_INFO_CACHE && SCHOOL_INFO_CACHE.admissionFieldConfig;
@@ -2040,9 +2185,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('form-submit-btn').innerText = 'Finalize Admission';
 
                 const nextRegNo = generateNextRegistrationNumber(admissionDateInput ? admissionDateInput.value : '');
-                rollNoInput.value = '—';
+                rollNoInput.value = admIdMode('rollNo') === 'manual' ? '' : '—';
                 displayRegBadge.innerText = nextRegNo;
                 admissionForm.dataset.pendingRegNo = nextRegNo;
+                // Manual registration number: start with an empty box (the badge is hidden).
+                const regManualInput = document.getElementById('reg-no-manual-input');
+                if (regManualInput) regManualInput.value = '';
+                applyAdmissionIdModes();
+                // Auto-increment fields: last added student's value + 1 (still editable).
+                prefillAdmissionAutoIncrement();
 
                 // New admission — never a sibling badge to show yet
                 const newSiblingBadge = document.getElementById('edit-sibling-badge');
@@ -2384,7 +2535,10 @@ document.addEventListener('DOMContentLoaded', () => {
             populateSectionDropdown(this.value);
 
             if (this.value) {
-                rollNoInput.value = generateClassRollNumber(this.value);
+                // Manual roll numbers: never overwrite what the user typed.
+                if (admIdMode('rollNo') !== 'manual') {
+                    rollNoInput.value = generateClassRollNumber(this.value);
+                }
 
                 // Auto-populate standard tuition fee from settings
                 const classFee = getStandardFeeForClass(this.value);
@@ -2599,11 +2753,67 @@ if (certUploadInput) {
      * student's actual admission year.
      */
     function resolveFreshRegNo(db, cachedRegNo, admissionDateStr) {
+        // Manual registration numbers: the number the user typed (already checked
+        // for format and duplicates in the submit handler) is used as it is.
+        if (admIdMode('regNo') === 'manual') {
+            const typed = getManualRegNoInput();
+            if (typed) return typed;
+        }
         const yearSuffix = getRegNoYearSuffix(admissionDateStr);
         const expectedYearPrefix = `${SYSTEM_PREFIX}${yearSuffix}_`;
         const cachedYearMatches = !!cachedRegNo && cachedRegNo.indexOf(expectedYearPrefix) === 0;
         const taken = cachedRegNo && db.some(s => s.regNo === cachedRegNo || s.id === cachedRegNo);
         return (cachedRegNo && cachedYearMatches && !taken) ? cachedRegNo : generateNextRegistrationNumber(admissionDateStr);
+    }
+
+    /** The registration number typed in the admission form (manual mode), trimmed. */
+    function getManualRegNoInput() {
+        const el = document.getElementById('reg-no-manual-input');
+        return el ? String(el.value || '').trim() : '';
+    }
+
+    /**
+     * Manual registration / roll numbers: format and duplicate checks.
+     * Returns an error message, or '' when everything is fine.
+     *   isNew  — a brand-new admission (the registration number is only typed then)
+     *   editId — regNo of the student being edited (so their own roll number is not a "duplicate")
+     */
+    function validateManualIdNumbers(studentData, isNew, editId) {
+        const db = getDatabase();
+        if (isNew && admIdMode('regNo') === 'manual') {
+            const reg = getManualRegNoInput();
+            if (!reg) return 'Enter the registration number.';
+            if (!/^[A-Za-z0-9][A-Za-z0-9_\-.]{0,39}$/.test(reg)) {
+                return 'Registration number can only use letters, numbers and - _ . (up to 40 characters).';
+            }
+            // Case-insensitive: the database treats "ABC-1" and "abc-1" as the same number.
+            const low = reg.toLowerCase();
+            const clash = db.find(s => String(s.regNo || '').toLowerCase() === low);
+            if (clash) {
+                return `Registration number ${reg} is already used by ${clash.fullName || 'another student'}. Enter a different one.`;
+            }
+        }
+        if (admIdMode('rollNo') === 'manual') {
+            const roll = String(rollNoInput.value || '').trim();
+            if (!roll) return 'Enter the roll number.';
+            // Roll number is a whole number (integer) — its data type cannot be changed.
+            if (!/^\d{1,9}$/.test(roll) || parseInt(roll, 10) < 1) {
+                return 'Roll number must be a whole number (1, 2, 3 …).';
+            }
+            const rollInt = String(parseInt(roll, 10));          // "007" → "7"
+            const cls = studentData.studentClass || '';
+            const sec = studentData.section || '';
+            const clash = getActiveDatabase().find(s =>
+                s.regNo !== editId &&
+                s.studentClass === cls &&
+                String(s.section || '') === String(sec) &&
+                String(parseInt(String(s.rollNo || '').trim(), 10)) === rollInt);
+            if (clash) {
+                return `Roll number ${rollInt} is already given to ${clash.fullName || 'another student'} in this class. Enter a different one.`;
+            }
+            rollNoInput.value = rollInt;
+        }
+        return '';
     }
 
     /**
@@ -3050,6 +3260,9 @@ if (certUploadInput) {
         if (message.includes('Failed to fetch') || message.includes('NetworkError')) {
             return 'The server could not be reached. Nothing was saved.';
         }
+        if (message.includes(' 409 ')) {
+            return 'This registration number is already used by another student. Enter a different one. Nothing was saved.';
+        }
         if (message.includes('400')) {
             return 'The server rejected the student data. Check the required fields.';
         }
@@ -3060,8 +3273,13 @@ if (certUploadInput) {
     }
 
     /** Save (create or update) a student in MySQL. Returns the row Spring saved. */
-    async function apiSaveStudent(studentData) {
-        const result = await apiRequest('POST', API_BASE, toApiPayload(studentData));
+    async function apiSaveStudent(studentData, opts) {
+        const payload = toApiPayload(studentData);
+        // A NEW admission whose registration number was typed by hand: ask the server
+        // to refuse (409) instead of merging onto another student with that number.
+        // Only on the request — never stored on the record itself.
+        if (opts && opts.newAdmission) payload.newAdmission = true;
+        const result = await apiRequest('POST', API_BASE, payload);
         // This tab already knows about the change it just made — invalidate
         // the change-detection fingerprint so the next background poll
         // re-syncs silently (no redundant "Live Update" toast for your own edit).
@@ -3590,6 +3808,19 @@ if (certUploadInput) {
         }
         Object.assign(studentData, admissionCheck.values);
 
+        // REGISTRATION & ROLL NUMBERS typed by hand (Edit Admission Form setting).
+        {
+            const editId = (editIdHidden.value || '').trim();
+            const idError = validateManualIdNumbers(studentData, !editId, editId);
+            if (idError) {
+                showToast("Check the form", idError, "danger");
+                const focusEl = /registration/i.test(idError)
+                    ? document.getElementById('reg-no-manual-input') : rollNoInput;
+                if (focusEl && focusEl.offsetParent !== null) focusEl.focus();
+                return;
+            }
+        }
+
         // CUSTOM FIELDS (Settings -> Admission Management): validate their rules (required,
         // dropdown option, min/max, max length, no-future-date…) and fold them into
         // studentData.customFields. On an edit they are merged over the student's stored values.
@@ -3793,6 +4024,30 @@ if (certUploadInput) {
                     studentData.status = 'active';
                 }
 
+                // Hand-typed registration number: wait for the server before saving
+                // locally, so a number already used on another device is refused
+                // cleanly instead of showing up here as a saved admission.
+                if (admIdMode('regNo') === 'manual') {
+                    const submitBtn = document.getElementById('form-submit-btn');
+                    if (submitBtn) submitBtn.disabled = true;
+                    try {
+                        const saved = await apiSaveStudent(studentData, { newAdmission: true });
+                        if (saved) normalizeSiblingFieldsFromServer(saved);
+                        const persistedStudent = Object.assign({}, studentData, saved || {}, { id: regNo });
+                        const dbNow = getDatabase();
+                        dbNow.push(persistedStudent);
+                        saveDatabase(dbNow);
+                        showToast("Admission Complete", `${studentData.fullName} registered.`, "success");
+                        closeModal('student-modal');
+                        showAdmissionPrintPrompt(persistedStudent);
+                    } catch (err) {
+                        console.error('Backend save failed (new admission, manual reg no):', err);
+                        showToast("Save failed", getApiErrorMessage(err), "danger");
+                        return;
+                    } finally {
+                        if (submitBtn) submitBtn.disabled = false;
+                    }
+                } else
                 try {
                     // OPTIMISTIC SAVE — same reasoning as the update branch
                     // above: don't block the modal closing on the backend
@@ -3964,8 +4219,13 @@ if (certUploadInput) {
                 refreshSiblingOfStrings(workingDb, groupId);
 
                 const membersToSave = workingDb.filter(s => s.siblingGroupId === groupId);
+                // Hand-typed registration number: save the NEW student first, so a number
+                // that is already taken stops everything before the family is touched.
+                const regManual = admIdMode('regNo') === 'manual';
+                if (regManual) membersToSave.sort((a, b) => (b.regNo === newRegNo) - (a.regNo === newRegNo));
                 for (const member of membersToSave) {
-                    const saved = await apiSaveStudent(member);
+                    const saved = await apiSaveStudent(member,
+                        { newAdmission: regManual && member.regNo === newRegNo });
                     const index = workingDb.findIndex(s => s.regNo === member.regNo);
                     if (index !== -1 && saved) {
                         normalizeSiblingFieldsFromServer(saved);
@@ -3997,7 +4257,7 @@ if (certUploadInput) {
             }
 
             try {
-                const saved = await apiSaveStudent(studentData);
+                const saved = await apiSaveStudent(studentData, { newAdmission: admIdMode('regNo') === 'manual' });
                 const persistedStudent = Object.assign({}, studentData, saved || {}, { id: regNo });
                 db.push(persistedStudent);
                 saveDatabase(db);
@@ -6982,7 +7242,8 @@ ${pagesHtml}
                 copy.promoted = false;
                 copy.regNo = generateNextRegistrationNumber(nextSessionAdmissionDate);
                 copy.id = copy.regNo;
-                copy.rollNo = generateClassRollNumber(nextClass);
+                // Manual roll numbers: the student keeps their roll number (edit it later if needed).
+                copy.rollNo = admIdMode('rollNo') === 'manual' ? (student.rollNo || '') : generateClassRollNumber(nextClass);
 
                 // A photo URL is only a display URL, not the file contents or
                 // stored path expected by the student API. Keep real paths and
@@ -7454,7 +7715,7 @@ ${pagesHtml}
         toMove.forEach(s => {
             const classChanged = s.studentClass !== destClass;
             if (classChanged && !s.admissionClass) s.admissionClass = s.studentClass;   // Admission Class never changes on a move
-            if (classChanged) {
+            if (classChanged && admIdMode('rollNo') !== 'manual') {   // manual roll numbers are kept
                 maxRoll += 1;
                 s.rollNo = String(maxRoll);
             }
@@ -7944,6 +8205,8 @@ ${pagesHtml}
 
     document.getElementById('form-modal-title').innerHTML = '<i class="fas fa-user-edit"></i> Edit Student Profile';
     document.getElementById('form-submit-btn').innerText  = 'Save Changes';
+    // Registration number is never re-typed on an edit; roll number is editable only in manual mode.
+    applyAdmissionIdModes();
 
     ageInput.value = calculateAge(student.dob);
     // Editable Net Payable: keep the stored figure instead of recomputing it over it.

@@ -469,6 +469,12 @@
                         <input type="file" id="student-photo" accept="image/*" hidden>
                     </div>
                     <h4 id="display-reg-no" class="hrk-id-badge">—</h4>
+                    <!-- Shown only when Edit Admission Form → "Registration & Roll Numbers" is set to
+                         "Entered manually" for the registration number (new admissions only).
+                         No name attribute on purpose: it is read by id, not through FormData. -->
+                    <input type="text" id="reg-no-manual-input" class="reg-no-manual-input" maxlength="40" autocomplete="off"
+                           placeholder="Enter registration number" data-i18n-placeholder="stu.enterRegNo"
+                           aria-label="Registration number" style="display:none">
                     <p class="upload-hint" data-i18n="stu.regNumber">Registration Number (System ID)</p>
                     <div id="edit-sibling-badge" class="sibling-tag" style="display:none;margin-top:6px;"></div>
                     <p class="upload-hint" style="color:var(--text-muted);font-size:0.78rem;" data-i18n="stu.officialPhoto">Official Student Photograph</p>
@@ -483,7 +489,7 @@
                         <input type="date" id="admission-date" name="admissionDate" required>
                     </div>
                     <div class="form-input-group">
-                        <label><span data-i18n="stu.rollNumber">Roll Number</span> <span style="font-weight:400;color:var(--text-muted)" data-i18n="stu.autoByClass">(Auto — by Class)</span></label>
+                        <label><span data-i18n="stu.rollNumber">Roll Number</span> <span id="roll-mode-auto-hint" style="font-weight:400;color:var(--text-muted)" data-i18n="stu.autoByClass">(Auto — by Class)</span><span id="roll-mode-manual-star" class="req-star" style="display:none">*</span></label>
                         <input type="text" id="roll-no-input" name="rollNo" readonly class="input-readonly" placeholder="Select class first" data-i18n-placeholder="stu.selectClassFirst">
                     </div>
                     <div class="form-input-group">

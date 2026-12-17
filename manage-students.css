@@ -1307,6 +1307,26 @@ body {
     box-shadow: 0 4px 12px rgba(23, 113, 106, 0.35);
 }
 
+/* Registration number typed by hand (Edit Admission Form → "Registration & Roll Numbers") */
+.reg-no-manual-input {
+    display: block;
+    width: 100%;
+    max-width: 240px;
+    margin: 10px auto 0;
+    padding: 8px 12px;
+    border-radius: 50px;
+    border: 2px solid #17716A;
+    background: transparent;
+    color: inherit;
+    font-family: 'Courier New', monospace;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-align: center;
+    font-size: 0.9rem;
+    outline: none;
+}
+.reg-no-manual-input:focus { box-shadow: 0 0 0 3px rgba(23, 113, 106, 0.25); }
+
 .upload-hint {
     font-size: 0.8rem;
     color: var(--text-muted);
