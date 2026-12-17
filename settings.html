@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261217b"></script>
-<link rel="stylesheet" href="settings.css?v=20261217b">
+<script src="admin-i18n.js?v=20261218b"></script>
+<link rel="stylesheet" href="settings.css?v=20261218b">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -1073,6 +1073,51 @@
             </button>
           </div>
           <input type="file" id="backup-import-file" accept=".json,application/json" hidden>
+
+          <!-- DAILY AUTOMATIC BACKUP to Google Drive (filled in by settings.js → loadDailyBackup) -->
+          <div class="backup-daily" id="backup-daily">
+            <div class="backup-daily-head">
+              <span class="backup-daily-icon"><i class="fas fa-clock-rotate-left"></i></span>
+              <span class="backup-daily-text">
+                <span class="backup-daily-title" data-i18n="set.dailyTitle">Daily backup to Google Drive</span>
+                <span class="backup-daily-sub" id="backup-daily-sub" data-i18n="set.dailySubOff">Back up all school records to Google Drive automatically every day. You can keep using the software while it runs.</span>
+              </span>
+              <span class="backup-daily-badge" id="backup-daily-badge" hidden></span>
+            </div>
+
+            <div class="backup-daily-rows" id="backup-daily-rows" hidden>
+              <div class="backup-daily-row">
+                <span class="backup-daily-label"><i class="fas fa-clock"></i> <span data-i18n="set.dailyTime">Your school's backup time</span></span>
+                <span class="backup-daily-value backup-daily-time" id="backup-daily-time">—</span>
+              </div>
+              <div class="backup-daily-row">
+                <span class="backup-daily-label"><i class="fab fa-google-drive"></i> <span data-i18n="set.dailySavedTo">Saved to</span></span>
+                <span class="backup-daily-value" id="backup-daily-email">—</span>
+              </div>
+              <div class="backup-daily-row">
+                <span class="backup-daily-label"><i class="fas fa-circle-check"></i> <span data-i18n="set.dailyLast">Last backup</span></span>
+                <span class="backup-daily-value" id="backup-daily-last">—</span>
+              </div>
+              <div class="backup-daily-row">
+                <span class="backup-daily-label"><i class="fas fa-forward"></i> <span data-i18n="set.dailyNext">Next backup</span></span>
+                <span class="backup-daily-value" id="backup-daily-next">—</span>
+              </div>
+            </div>
+
+            <div class="backup-daily-note" id="backup-daily-note" hidden></div>
+
+            <div class="backup-daily-actions">
+              <button type="button" class="backup-account-btn" id="backup-daily-on" onclick="turnOnDailyBackup()">
+                <i class="fas fa-power-off"></i> <span data-i18n="set.dailyTurnOn">Turn on daily backup</span>
+              </button>
+              <button type="button" class="backup-account-btn backup-account-btn--ghost" id="backup-daily-run" onclick="runDailyBackupNow()" hidden>
+                <i class="fas fa-rotate"></i> <span data-i18n="set.dailyRunNow">Back up now</span>
+              </button>
+              <button type="button" class="backup-account-btn backup-account-btn--out" id="backup-daily-off" onclick="turnOffDailyBackup()" hidden>
+                <i class="fas fa-power-off"></i> <span data-i18n="set.dailyTurnOff">Turn off</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1171,7 +1216,7 @@
 </div>
 
 <script src="shared-data.js?v=20261217b"></script>
-<script src="settings.js?v=20261217b"></script>
+<script src="settings.js?v=20261218b"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

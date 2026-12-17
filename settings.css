@@ -2055,3 +2055,58 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
 .backup-done-icon.is-error { color: var(--red); }
 .backup-modal .backup-done-text { margin-bottom: 4px; word-break: break-word; }
 @media (prefers-reduced-motion: reduce) { .backup-spinner { animation-duration: 2.4s; } }
+
+/* Daily backup card (Settings > Backup) */
+.backup-daily {
+  max-width: 760px;
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.backup-daily.is-on { border-color: var(--green); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); }
+.backup-daily-head { display: flex; align-items: flex-start; gap: 14px; }
+.backup-daily-icon {
+  flex: 0 0 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.12); color: #3b82f6;
+  font-size: 17px;
+}
+.backup-daily.is-on .backup-daily-icon { background: var(--green-light); color: var(--green); }
+.backup-daily-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.backup-daily-title { font-size: 14px; font-weight: 700; color: var(--text-main); }
+.backup-daily-sub { font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+.backup-daily-badge {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px; font-weight: 700;
+  background: var(--bg); color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.backup-daily-badge.is-on { background: var(--green-light); color: var(--green); border-color: transparent; }
+.backup-daily-badge[hidden] { display: none; }
+
+.backup-daily-rows { margin: 14px 0 0; border-top: 1px solid var(--border); }
+.backup-daily-rows[hidden] { display: none; }
+.backup-daily-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.backup-daily-label { color: var(--text-muted); display: inline-flex; align-items: center; gap: 8px; }
+.backup-daily-label i { width: 14px; text-align: center; opacity: .8; }
+.backup-daily-value { color: var(--text-main); font-weight: 600; text-align: end; word-break: break-word; }
+.backup-daily-time { color: var(--green); font-size: 14px; }
+
+.backup-daily-note { margin-top: 12px; font-size: 12.5px; color: var(--text-muted); line-height: 1.5; }
+.backup-daily-note.is-error { color: var(--red); }
+.backup-daily-note[hidden] { display: none; }
+
+.backup-daily-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.backup-account-btn--ghost { background: transparent; color: var(--green); }
+.backup-account-btn--ghost:hover { background: var(--green-light); opacity: 1; }
+.backup-account-btn:disabled { opacity: .6; cursor: wait; }

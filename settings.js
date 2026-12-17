@@ -2896,15 +2896,14 @@ async function googleSignInFromPage() {
   }
 }
 
+/** Forgets the Google account on THIS device only. It does not take back Google's permission,
+ *  because that would also stop the school's daily backup (turn that off with its own button). */
 async function googleSignOut() {
-  const token = _googleToken();
   _clearGoogleSession();
   try {
     if (_isNativeApp()) {
       const SL = window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
       if (SL) await SL.logout({ provider: 'google' });
-    } else if (token && window.google && google.accounts && google.accounts.oauth2) {
-      google.accounts.oauth2.revoke(token, () => {});
     }
   } catch (e) { /* already signed out locally */ }
   showToast(_bt('set.googleSignedOut', 'Signed out of Google.'), 'success');
@@ -2975,7 +2974,36 @@ async function _driveRequest(url, token, opts = {}) {
     e.needsSignIn = true;
     throw e;
   }
-  if (!res.ok) throw new Error(_bt('set.driveFail', 'Google Drive did not accept the backup ({status}).', { status: res.status }));
+  if (!res.ok) {
+    // Google explains a refusal in the body: { error: { message, errors: [{ reason }] } }
+    let reason = '', detail = '';
+    try {
+      const body = await res.json();
+      const err = (body && body.error) || {};
+      reason = (err.errors && err.errors[0] && err.errors[0].reason) || err.status || '';
+      detail = err.message || '';
+      if (!reason && Array.isArray(err.details)) {
+        const info = err.details.find(d => d && d.reason);
+        if (info) reason = info.reason;
+      }
+    } catch (e) { /* body was not JSON */ }
+    const r = String(reason);
+    if (/accessNotConfigured|SERVICE_DISABLED/i.test(r) || /has not been used|is disabled/i.test(detail)) {
+      throw new Error(_bt('set.driveApiOff', 'The Google Drive API is turned off in your Google Cloud project. Turn it on (APIs & Services > Library > Google Drive API > Enable), wait a few minutes, then try again.'));
+    }
+    if (/insufficientPermissions|insufficientScopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(r)) {
+      _clearGoogleSession();
+      const e = new Error(_bt('set.driveNoPermission', 'Google Drive permission was not given. Sign in again and tick the Google Drive box on Google\'s screen.'));
+      e.needsSignIn = true;
+      throw e;
+    }
+    if (/storageQuotaExceeded/i.test(r)) {
+      throw new Error(_bt('set.driveFull', 'Your Google Drive is full. Free some space, then try again.'));
+    }
+    let msg = _bt('set.driveFail', 'Google Drive did not accept the backup ({status}).', { status: res.status });
+    if (detail) msg += ' ' + detail;
+    throw new Error(msg);
+  }
   return res;
 }
 
@@ -3097,6 +3125,256 @@ async function backupToLocal() {
   }
 }
 
+// ───────────── Daily backup (runs on the server, see DailyBackupService.java) ─────────────
+//  The school turns it on once and signs in to Google. The server then backs up every record
+//  to the school's Google Drive every day at the school's own time, which the server picks so
+//  schools are spread over the day, in a queue, while people keep using the software.
+const DAILY_API_URL = BACKUP_API_URL + '/daily';
+let _daily = null;          // last status from the server
+let _dailyPoll = null;
+
+async function _dailyFetch(path, method, data) {
+  const res = await fetch(DAILY_API_URL + (path || ''), {
+    method: method || 'GET',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: method === 'POST' ? JSON.stringify(data || {}) : undefined,
+  });
+  let body = null;
+  try { body = await res.json(); } catch (e) { body = null; }
+  if (!res.ok) {
+    const msg = (body && body.error) || (res.status === 401
+      ? _bt('set.backupLogin', 'Please log in again, then try the backup.')
+      : _bt('set.dailyServerFail', 'Could not reach the server. Please try again.'));
+    throw new Error(msg);
+  }
+  return body || {};
+}
+
+/** "07:04" → "7:04 AM" */
+function _dailyTimeLabel(hhmm) {
+  if (!hhmm) return '—';
+  const [h, m] = hhmm.split(':').map(Number);
+  const ap = h < 12 ? 'AM' : 'PM';
+  return '\u2066' + ((h % 12) || 12) + ':' + String(m).padStart(2, '0') + ' ' + ap + '\u2069';
+}
+
+function _dailyZoneLabel(zone) {
+  return zone === 'Asia/Karachi' ? _bt('set.dailyPkTime', 'Pakistan time') : (zone || '');
+}
+
+/** An ISO time as "Today, 7:05 AM" / "Tomorrow, 7:04 AM" / "12 Dec, 7:05 AM" in the school's time zone. */
+function _dailyWhen(iso, zone) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  const tz = zone || undefined;
+  let time, day, today, tomorrow;
+  try {
+    time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: tz });
+    const dayKey = x => x.toLocaleDateString('en-CA', { timeZone: tz });
+    day = dayKey(d); today = dayKey(new Date()); tomorrow = dayKey(new Date(Date.now() + 86400000));
+  } catch (e) {
+    time = d.toLocaleTimeString(); day = d.toDateString(); today = new Date().toDateString(); tomorrow = '';
+  }
+  time = '\u2066' + time + '\u2069';   // keeps "7:05 AM" in one piece inside Urdu (right-to-left) text
+  if (day === today) return _bt('set.dailyToday', 'Today, {time}', { time });
+  if (day === tomorrow) return _bt('set.dailyTomorrow', 'Tomorrow, {time}', { time });
+  let date;
+  try { date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: tz }); } catch (e) { date = d.toDateString(); }
+  return date + ', ' + time;
+}
+
+function _setText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
+function _showEl(id, show) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = !show;
+}
+
+function renderDailyBackup(st) {
+  _daily = st;
+  const box = document.getElementById('backup-daily');
+  if (!box) return;
+  const sub = document.getElementById('backup-daily-sub');
+  const badge = document.getElementById('backup-daily-badge');
+  const note = document.getElementById('backup-daily-note');
+  const setNote = (text, kind) => {
+    if (!note) return;
+    note.textContent = text || '';
+    note.className = 'backup-daily-note' + (kind ? ' is-' + kind : '');
+    note.hidden = !text;
+  };
+
+  // offline-only school: its data lives on the phone, not on the server
+  if (_backupMode() === 'offline' || (st && st.supported === false)) {
+    box.classList.remove('is-on');
+    if (sub) { sub.removeAttribute('data-i18n'); sub.textContent = _bt('set.dailyOfflineOnly', 'Daily backup needs the online database. Your school keeps its data on this phone, so please use Export Backup to save a copy.'); }
+    _showEl('backup-daily-rows', false);
+    ['backup-daily-on', 'backup-daily-run', 'backup-daily-off'].forEach(id => _showEl(id, false));
+    if (badge) badge.hidden = true;
+    setNote('');
+    return;
+  }
+
+  const on = !!(st && st.enabled);
+  box.classList.toggle('is-on', on);
+  if (badge) {
+    badge.hidden = false;
+    badge.textContent = on ? _bt('set.dailyBadgeOn', 'On') : _bt('set.dailyBadgeOff', 'Off');
+    badge.className = 'backup-daily-badge' + (on ? ' is-on' : '');
+  }
+  if (sub) {
+    sub.removeAttribute('data-i18n');
+    sub.textContent = on
+      ? _bt('set.dailySubOn', 'All school records are backed up to Google Drive every day at your school\'s time. You can keep using the software while it runs.')
+      : _bt('set.dailySubOff', 'Back up all school records to Google Drive automatically every day. You can keep using the software while it runs.');
+  }
+  _showEl('backup-daily-rows', on);
+  _showEl('backup-daily-on', !on);
+  _showEl('backup-daily-run', on);
+  _showEl('backup-daily-off', on);
+
+  if (!on) {
+    setNote(st && st.configured === false
+      ? _bt('set.dailyNotConfigured', 'Daily backup is not set up on the server yet.')
+      : '');
+    return;
+  }
+
+  const zone = st.timeZone;
+  _setText('backup-daily-time', _dailyTimeLabel(st.time) + (zone ? ' (' + _dailyZoneLabel(zone) + ')' : ''));
+  _setText('backup-daily-email', st.googleEmail || '—');
+
+  let last;
+  if (st.lastStatus === 'running') last = _bt('set.dailyRunning', 'Backing up now…');
+  else if (st.lastStatus === 'queued') last = _bt('set.dailyQueued', 'Waiting in the queue…');
+  else if (st.lastSuccessAt) last = _dailyWhen(st.lastSuccessAt, zone) + (st.lastStatus === 'ok' && st.lastMessage ? ' — ' + st.lastMessage : '');
+  else last = _bt('set.dailyNone', 'No backup yet');
+  _setText('backup-daily-last', last);
+  _setText('backup-daily-next', st.nextRunAt ? _dailyWhen(st.nextRunAt, zone) : '—');
+
+  if (st.lastStatus === 'disconnected') {
+    setNote((st.lastMessage || '') + ' ' + _bt('set.dailyReconnect', 'Press "Turn off", then turn the daily backup on again.'), 'error');
+  } else if (st.lastStatus === 'failed') {
+    setNote(_bt('set.dailyFailed', 'The last backup did not finish: {msg} It will be tried again automatically.', { msg: st.lastMessage || '' }), 'error');
+  } else {
+    setNote(_bt('set.dailyKeep', 'The last {n} daily backups are kept in the "{folder}" folder of your Google Drive.', { n: st.keep || 30, folder: DRIVE_FOLDER_NAME }));
+  }
+
+  // while a backup is waiting or running, refresh the status every 10 seconds
+  clearTimeout(_dailyPoll);
+  if (st.lastStatus === 'queued' || st.lastStatus === 'running') {
+    _dailyPoll = setTimeout(loadDailyBackup, 10000);
+  }
+}
+
+async function loadDailyBackup() {
+  if (!document.getElementById('backup-daily')) return;
+  if (_backupMode() === 'offline') { renderDailyBackup({ supported: false }); return; }
+  try {
+    renderDailyBackup(await _dailyFetch());
+  } catch (e) {
+    renderDailyBackup(_daily || { enabled: false });
+    const note = document.getElementById('backup-daily-note');
+    if (note) { note.textContent = e.message; note.className = 'backup-daily-note is-error'; note.hidden = false; }
+  }
+}
+
+/** Asks Google for a one-time code that lets the SERVER back up every day (long-lived permission). */
+async function _googleOfflineCode() {
+  if (!GOOGLE_CLIENT_ID) throw new Error(_bt('set.googleNotConfigured', 'Google sign-in is not set up yet. Add the Google client ID in settings.js.'));
+  if (_isNativeApp()) {
+    const SL = window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
+    if (!SL) throw new Error(_bt('set.googleAppUpdate', 'Google sign-in needs the latest version of the app.'));
+    await SL.initialize({ google: { webClientId: GOOGLE_CLIENT_ID, mode: 'offline' } });
+    const res = await SL.login({ provider: 'google', options: { scopes: ['email', 'profile', GOOGLE_DRIVE_SCOPE] } });
+    const code = res && res.result && res.result.serverAuthCode;
+    // switch the plugin back so "Backup to Google Drive" keeps working on this device
+    try { await SL.initialize({ google: { webClientId: GOOGLE_CLIENT_ID, mode: 'online' } }); } catch (e) {}
+    if (!code) throw new Error(_bt('set.googleSignInFailed', 'Google sign-in did not finish. Please try again.'));
+    return { code, redirectUri: '' };
+  }
+  await googleLoadScript();
+  const known = _googleAccount();
+  const code = await new Promise((resolve, reject) => {
+    const client = google.accounts.oauth2.initCodeClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: 'openid email profile ' + GOOGLE_DRIVE_SCOPE,
+      ux_mode: 'popup',
+      login_hint: known && known.email ? known.email : undefined,
+      callback: (r) => {
+        if (r && r.code) resolve(r.code);
+        else reject(new Error(_bt('set.googleSignInFailed', 'Google sign-in did not finish. Please try again.')));
+      },
+      error_callback: (err) => {
+        const cancelled = err && (err.type === 'popup_closed' || err.type === 'popup_failed_to_open');
+        reject(new Error(cancelled
+          ? _bt('set.googleSignInCancelled', 'Google sign-in was closed before it finished.')
+          : _bt('set.googleSignInFailed', 'Google sign-in did not finish. Please try again.')));
+      },
+    });
+    client.requestCode();
+  });
+  return { code, redirectUri: 'postmessage' };
+}
+
+let _dailyBusy = false;
+
+async function turnOnDailyBackup() {
+  if (_dailyBusy) return;
+  if (_daily && _daily.configured === false) {
+    showToast(_bt('set.dailyNotConfigured', 'Daily backup is not set up on the server yet.'), 'error');
+    return;
+  }
+  _dailyBusy = true;
+  const btn = document.getElementById('backup-daily-on');
+  if (btn) btn.disabled = true;
+  try {
+    const { code, redirectUri } = await _googleOfflineCode();
+    const st = await _dailyFetch('/connect', 'POST', { code, redirectUri });
+    renderDailyBackup(st);
+    showToast(_bt('set.dailyOnDone', 'Daily backup is on. Your school\'s backup time is {time}.', { time: _dailyTimeLabel(st.time) }), 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    _dailyBusy = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function turnOffDailyBackup() {
+  if (_dailyBusy) return;
+  const ok = await showConfirmDialog(
+    _bt('set.dailyOffConfirm', 'Stop the daily backup? Backups already in Google Drive stay there.'),
+    { title: _bt('set.dailyTurnOff', 'Turn off'), confirmLabel: _bt('set.dailyTurnOff', 'Turn off'), cancelLabel: _bt('common.cancel', 'Cancel') });
+  if (!ok) return;
+  _dailyBusy = true;
+  try {
+    renderDailyBackup(await _dailyFetch('/disable', 'POST'));
+    showToast(_bt('set.dailyOffDone', 'Daily backup is off.'), 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    _dailyBusy = false;
+  }
+}
+
+async function runDailyBackupNow() {
+  if (_dailyBusy) return;
+  _dailyBusy = true;
+  try {
+    renderDailyBackup(await _dailyFetch('/run', 'POST'));
+    showToast(_bt('set.dailyRunQueued', 'Backup started. You can keep working; it runs in the background.'), 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    _dailyBusy = false;
+  }
+}
+
 // ───────────── Import Backup ─────────────
 function openBackupImport() {
   const input = document.getElementById('backup-import-file');
@@ -3107,6 +3385,9 @@ function openBackupImport() {
 
 document.addEventListener('DOMContentLoaded', () => {
   refreshGoogleAccountUI();
+  const backupTab = document.getElementById('tab-btn-backup');
+  if (backupTab) backupTab.addEventListener('click', loadDailyBackup);
+  if (document.getElementById('tab-backup')?.classList.contains('active')) loadDailyBackup();
   window.addEventListener('softschool:lang-changed', refreshGoogleAccountUI);
   const input = document.getElementById('backup-import-file');
   if (input) input.addEventListener('change', () => {
