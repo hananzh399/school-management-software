@@ -1931,3 +1931,127 @@ html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
 .sib-info i { color: var(--green); margin-top: 3px; width: 14px; text-align: center; flex: 0 0 14px; }
 
 .vsf-source.is-custom { color: #8b5cf6; }
+
+/* ── BACKUP tab ───────────────────────── */
+.backup-body { padding: 20px 24px 24px; }
+.fin-hub-icon--export { background: var(--green-light); color: var(--green); }
+.fin-hub-icon--import { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
+
+.backup-modal { position: relative; max-width: 400px; }
+.backup-modal p { margin-bottom: 20px; }
+.backup-modal-icon { background: var(--green-light); color: var(--green); }
+.backup-modal-close {
+  position: absolute; top: 12px; inset-inline-end: 12px;
+  width: 32px; height: 32px;
+  border: none; border-radius: 50%;
+  background: transparent; color: var(--text-muted);
+  cursor: pointer; font-size: 15px;
+}
+.backup-modal-close:hover { background: var(--bg); color: var(--text-main); }
+
+/* the two choices, one above the other */
+.backup-options { display: flex; flex-direction: column; gap: 12px; }
+.backup-option {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font: 600 14px 'Inter', sans-serif;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color .15s, transform .15s;
+}
+.backup-option:hover { border-color: var(--green); transform: translateY(-1px); }
+.backup-option:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.backup-option-icon {
+  flex: 0 0 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-sm);
+  font-size: 18px;
+}
+.backup-option-icon--drive { background: rgba(245, 158, 11, 0.14); color: #f59e0b; }
+.backup-option-icon--local { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
+@media (prefers-reduced-motion: reduce) {
+  .backup-option { transition: none; }
+  .backup-option:hover { transform: none; }
+}
+
+/* Google account row on the Backup page */
+.backup-account {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  max-width: 760px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.backup-account-icon {
+  flex: 0 0 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  background: rgba(234, 67, 53, 0.12); color: #ea4335;
+  font-size: 17px;
+}
+.backup-account.is-connected .backup-account-icon { background: var(--green-light); color: var(--green); }
+.backup-account-text { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 3px; }
+.backup-account-title { font-size: 14px; font-weight: 700; color: var(--text-main); }
+.backup-account-sub { font-size: 12.5px; color: var(--text-muted); word-break: break-word; }
+.backup-account-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--green);
+  background: var(--green); color: #fff;
+  border-radius: var(--radius-sm);
+  font: 600 13px 'Inter', sans-serif;
+  cursor: pointer;
+  transition: opacity .15s;
+}
+.backup-account-btn:hover { opacity: .88; }
+.backup-account-btn--out { background: transparent; color: var(--text-muted); border-color: var(--border); }
+.backup-account-btn--out:hover { color: var(--red); border-color: var(--red); opacity: 1; }
+.backup-account-btn[hidden] { display: none; }
+
+/* dialog steps */
+.backup-view[hidden] { display: none; }
+.backup-includes { margin-top: 14px; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+.backup-google-btn {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  background: #fff; color: #1f1f1f;
+  border: 1px solid #dadce0;
+  border-radius: var(--radius-sm);
+  font: 600 14px 'Inter', sans-serif;
+  cursor: pointer;
+  transition: box-shadow .15s;
+}
+.backup-google-btn:hover { box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+.backup-google-g { color: #4285f4; font-size: 17px; }
+.backup-link-btn {
+  margin-top: 14px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px;
+  border: none; background: transparent;
+  color: var(--text-muted);
+  font: 600 13px 'Inter', sans-serif;
+  cursor: pointer;
+}
+.backup-link-btn:hover { color: var(--text-main); }
+.backup-spinner {
+  width: 40px; height: 40px;
+  margin: 6px auto 16px;
+  border: 4px solid var(--border);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: backupSpin .8s linear infinite;
+}
+@keyframes backupSpin { to { transform: rotate(360deg); } }
+.backup-modal .backup-busy-text { margin-bottom: 4px; }
+.backup-done-icon { font-size: 40px; color: var(--green); margin-bottom: 10px; }
+.backup-done-icon.is-error { color: var(--red); }
+.backup-modal .backup-done-text { margin-bottom: 4px; word-break: break-word; }
+@media (prefers-reduced-motion: reduce) { .backup-spinner { animation-duration: 2.4s; } }

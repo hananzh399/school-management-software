@@ -2661,3 +2661,461 @@ function initAutoSave() {
   });
 }
 document.addEventListener('DOMContentLoaded', initAutoSave);
+
+// ═══════════════════════════════════════════════
+//  BACKUP  —  Settings > Backup
+//
+//  Export Backup → dialog with two choices:
+//    • Backup to Google Drive  — needs the user's Google account. If they are not
+//      signed in, the dialog asks them to sign in first, then uploads the file
+//      to a "SoftSchool Backups" folder in their Drive.
+//    • Local Backup            — saves the file on this device.
+//
+//  WHAT IS IN THE BACKUP (one .softschool-backup.json file):
+//    online school  → everything on the server (GET /api/backup): students, staff,
+//                     attendance, finance, exams, settings, sessions, announcements, diary
+//    offline school → everything in the phone's database (SoftSchoolBackup in local-api.js)
+//    hybrid school  → both of the above
+//  The file keeps the same "app"/"schoolId"/"tables" fields the phone's existing
+//  restore reads, so a backup made here can still be restored on the phone.
+//
+//  GOOGLE SIGN-IN SETUP (once):
+//    1. Google Cloud Console → enable "Google Drive API".
+//    2. OAuth consent screen → add the scope .../auth/drive.file.
+//    3. Credentials → OAuth client ID, type "Web application"; add the site's
+//       address (e.g. https://thesoftschool.com) to "Authorised JavaScript origins".
+//    4. Put that client ID in GOOGLE_CLIENT_ID below.
+//    5. Android app only: install @capgo/capacitor-social-login (npm i, npx cap sync)
+//       and create an "Android" OAuth client with the app's package name + SHA-1.
+//       Google does not allow its sign-in page inside the app's WebView, so the app
+//       uses that native plugin instead.
+// ═══════════════════════════════════════════════
+const GOOGLE_CLIENT_ID   = '84054874759-fbmvumb1c18gjvahhtm9kjktth4hfmlv.apps.googleusercontent.com';   // ← "Web application" OAuth client ID, e.g. 1234-abcd.apps.googleusercontent.com
+const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';   // only files this app creates
+const BACKUP_API_URL     = 'https://thesoftschool.com/api/backup';
+const DRIVE_FOLDER_NAME  = 'SoftSchool Backups';
+const GOOGLE_ACCOUNT_KEY = 'softschool_google_account';   // { email, name } — remembered so the page can show it
+const GOOGLE_TOKEN_KEY   = 'softschool_google_token';     // { token, expiresAt } — sessionStorage only
+
+/** Translated text with {name} placeholders filled in; English fallback if the key is missing. */
+function _bt(key, fallback, vars) {
+  let s = '';
+  try {
+    if (window.AdminI18n && typeof AdminI18n.t === 'function') s = AdminI18n.t(key, vars) || '';
+  } catch (e) { s = ''; }
+  if (!s || s === key) {
+    s = fallback;
+    if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  }
+  return s;
+}
+
+function _backupMode() {
+  try { return window.SoftSchoolMode && window.SoftSchoolMode.get ? window.SoftSchoolMode.get() : null; }
+  catch (e) { return null; }
+}
+
+function _isNativeApp() {
+  try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }
+  catch (e) { return false; }
+}
+
+// ───────────── the dialog ─────────────
+function showBackupView(name) {
+  ['choose', 'signin', 'busy', 'done'].forEach(v => {
+    const el = document.getElementById('backup-view-' + v);
+    if (el) el.hidden = v !== name;
+  });
+}
+
+let _backupBusy = false;
+
+function openBackupExport() {
+  showBackupView('choose');
+  document.getElementById('backup-export-modal').classList.add('active');
+  googleLoadScript().catch(() => {});   // so the sign-in popup can open straight from the click
+}
+
+function closeBackupExport() {
+  if (_backupBusy) return;               // do not hide a backup that is still running
+  document.getElementById('backup-export-modal').classList.remove('active');
+  showBackupView('choose');
+}
+
+function _backupProgress(text) {
+  showBackupView('busy');
+  const el = document.getElementById('backup-busy-text');
+  if (el) el.textContent = text;
+}
+
+function _backupResult(ok, text) {
+  const icon = document.getElementById('backup-done-icon');
+  if (icon) {
+    icon.className = 'backup-done-icon' + (ok ? '' : ' is-error');
+    icon.innerHTML = ok ? '<i class="fas fa-circle-check"></i>' : '<i class="fas fa-circle-exclamation"></i>';
+  }
+  const el = document.getElementById('backup-done-text');
+  if (el) el.textContent = text;
+  showBackupView('done');
+}
+
+// ───────────── Google account ─────────────
+function _googleAccount() {
+  try { return JSON.parse(localStorage.getItem(GOOGLE_ACCOUNT_KEY) || 'null'); } catch (e) { return null; }
+}
+
+function _googleToken() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem(GOOGLE_TOKEN_KEY) || 'null');
+    return t && t.token && t.expiresAt - 60000 > Date.now() ? t.token : null;   // 1 minute margin
+  } catch (e) { return null; }
+}
+
+function _saveGoogleSession(token, expiresInSec, account) {
+  try {
+    sessionStorage.setItem(GOOGLE_TOKEN_KEY, JSON.stringify({ token, expiresAt: Date.now() + (Number(expiresInSec) || 3600) * 1000 }));
+    if (account) localStorage.setItem(GOOGLE_ACCOUNT_KEY, JSON.stringify(account));
+  } catch (e) { /* storage full / blocked: sign-in still works for this action */ }
+  refreshGoogleAccountUI();
+}
+
+function _clearGoogleSession() {
+  try { sessionStorage.removeItem(GOOGLE_TOKEN_KEY); localStorage.removeItem(GOOGLE_ACCOUNT_KEY); } catch (e) {}
+  refreshGoogleAccountUI();
+}
+
+/** Signed in = a Google account is connected AND its access is still valid. */
+function isGoogleSignedIn() {
+  return !!(_googleAccount() && _googleToken());
+}
+
+function refreshGoogleAccountUI() {
+  const acc = _googleAccount();
+  const status = document.getElementById('backup-account-status');
+  const btnIn = document.getElementById('backup-account-signin');
+  const btnOut = document.getElementById('backup-account-signout');
+  const box = document.getElementById('backup-account');
+  if (!status) return;
+  if (acc && acc.email) {
+    status.removeAttribute('data-i18n');
+    status.textContent = _bt('set.googleSignedInAs', 'Signed in as {email}', { email: acc.email });
+    if (box) box.classList.add('is-connected');
+    if (btnIn) btnIn.hidden = true;
+    if (btnOut) btnOut.hidden = false;
+  } else {
+    status.setAttribute('data-i18n', 'set.googleNotSignedIn');
+    status.textContent = _bt('set.googleNotSignedIn', 'Not signed in. Sign in to back up to Google Drive.');
+    if (box) box.classList.remove('is-connected');
+    if (btnIn) btnIn.hidden = false;
+    if (btnOut) btnOut.hidden = true;
+  }
+}
+
+let _gisScript = null;
+/** Loads Google Identity Services (web only). */
+function googleLoadScript() {
+  if (_isNativeApp()) return Promise.resolve();
+  if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+  if (_gisScript) return _gisScript;
+  _gisScript = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { _gisScript = null; reject(new Error(_bt('set.googleLoadFail', 'Could not reach Google. Check your internet connection.'))); };
+    document.head.appendChild(s);
+  });
+  return _gisScript;
+}
+
+async function _fetchGoogleProfile(token) {
+  try {
+    const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) return null;
+    const p = await r.json();
+    return p && p.email ? { email: p.email, name: p.name || '' } : null;
+  } catch (e) { return null; }
+}
+
+/** Opens Google's sign-in. Must be called straight from a click (popup blockers). */
+async function googleSignIn() {
+  if (!GOOGLE_CLIENT_ID) {
+    throw new Error(_bt('set.googleNotConfigured', 'Google sign-in is not set up yet. Add the Google client ID in settings.js.'));
+  }
+
+  // ── Android / iOS app: native Google sign-in (@capgo/capacitor-social-login) ──
+  if (_isNativeApp()) {
+    const SL = window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
+    if (!SL) throw new Error(_bt('set.googleAppUpdate', 'Google sign-in needs the latest version of the app.'));
+    await SL.initialize({ google: { webClientId: GOOGLE_CLIENT_ID, mode: 'online' } });
+    const res = await SL.login({ provider: 'google', options: { scopes: ['email', 'profile', GOOGLE_DRIVE_SCOPE] } });
+    const r = (res && res.result) || {};
+    const token = r.accessToken && r.accessToken.token;
+    if (!token) throw new Error(_bt('set.googleSignInFailed', 'Google sign-in did not finish. Please try again.'));
+    const prof = r.profile || {};
+    const account = prof.email ? { email: prof.email, name: prof.name || '' } : await _fetchGoogleProfile(token);
+    _saveGoogleSession(token, 3600, account || { email: '', name: '' });
+    return token;
+  }
+
+  // ── website / browser: Google Identity Services token popup ──
+  await googleLoadScript();
+  const known = _googleAccount();
+  const resp = await new Promise((resolve, reject) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: 'openid email profile ' + GOOGLE_DRIVE_SCOPE,
+      hint: known && known.email ? known.email : undefined,
+      callback: (r) => {
+        if (r && r.access_token) resolve(r);
+        else reject(new Error(_bt('set.googleSignInFailed', 'Google sign-in did not finish. Please try again.')));
+      },
+      error_callback: (err) => {
+        const cancelled = err && (err.type === 'popup_closed' || err.type === 'popup_failed_to_open');
+        reject(new Error(cancelled
+          ? _bt('set.googleSignInCancelled', 'Google sign-in was closed before it finished.')
+          : _bt('set.googleSignInFailed', 'Google sign-in did not finish. Please try again.')));
+      },
+    });
+    client.requestAccessToken({ prompt: known ? '' : 'consent' });
+  });
+  if (google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(resp, GOOGLE_DRIVE_SCOPE)) {
+    throw new Error(_bt('set.googleDriveDenied', 'Please allow access to Google Drive so the backup can be saved there.'));
+  }
+  const account = await _fetchGoogleProfile(resp.access_token);
+  _saveGoogleSession(resp.access_token, resp.expires_in, account || known || { email: '', name: '' });
+  return resp.access_token;
+}
+
+async function googleSignInFromPage() {
+  try {
+    await googleSignIn();
+    showToast(_bt('set.googleSignedIn', 'Signed in to Google.'), 'success');
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+
+async function googleSignOut() {
+  const token = _googleToken();
+  _clearGoogleSession();
+  try {
+    if (_isNativeApp()) {
+      const SL = window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
+      if (SL) await SL.logout({ provider: 'google' });
+    } else if (token && window.google && google.accounts && google.accounts.oauth2) {
+      google.accounts.oauth2.revoke(token, () => {});
+    }
+  } catch (e) { /* already signed out locally */ }
+  showToast(_bt('set.googleSignedOut', 'Signed out of Google.'), 'success');
+}
+
+// ───────────── building the backup ─────────────
+function _backupFileName(schoolId) {
+  const d = new Date(), p = n => ('0' + n).slice(-2);
+  return (schoolId || 'school') + '-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.softschool-backup.json';
+}
+
+/** Collects every record of the school into one object (see the notes at the top of this block). */
+async function buildFullBackup() {
+  const schoolId = _getSchoolId();
+  if (!schoolId) throw new Error(_bt('set.backupLogin', 'Please log in again, then try the backup.'));
+  const mode = _backupMode();
+  const useDevice = (mode === 'offline' || mode === 'hybrid') && window.SoftSchoolBackup;
+  const useServer = mode !== 'offline';
+
+  let server = null, device = null, serverError = null;
+  if (useServer) {
+    try {
+      const res = await fetch(`${BACKUP_API_URL}?schoolId=${encodeURIComponent(schoolId)}`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(res.status === 401 ? _bt('set.backupLogin', 'Please log in again, then try the backup.')
+                                                      : _bt('set.backupServerFail', 'Could not get the school data from the server ({status}).', { status: res.status }));
+      server = await res.json();
+    } catch (e) {
+      serverError = e;
+    }
+  }
+  if (useDevice) device = await window.SoftSchoolBackup.export();
+
+  if (!server && !device) {
+    throw serverError || new Error(_bt('set.backupNoData', 'There was no school data to back up.'));
+  }
+
+  const backup = {
+    app: 'softschool-backup',
+    format: 2,
+    schoolId,
+    createdAt: new Date().toISOString(),
+    mode: mode || 'online',
+    counts: (server && server.counts) || (device && device.counts) || {},
+    data: server ? server.data : null,          // the server's records (online + hybrid)
+    tables: device ? device.tables : {},        // the phone's database (offline + hybrid)
+  };
+  if (device) backup.schemaVersion = device.schemaVersion;
+  return { backup, partial: !!(useServer && !server) };
+}
+
+function _markBackupDone() {
+  try { localStorage.setItem('softschool_last_backup_' + _getSchoolId(), String(Date.now())); } catch (e) {}
+}
+
+function _countsText(c) {
+  c = c || {};
+  return _bt('set.backupCounts', '{students} students, {staff} staff', { students: c.students || 0, staff: c.staff || 0 });
+}
+
+// ───────────── Backup to Google Drive ─────────────
+async function _driveRequest(url, token, opts = {}) {
+  const res = await fetch(url, Object.assign({}, opts, {
+    headers: Object.assign({ Authorization: 'Bearer ' + token }, opts.headers || {}),
+  }));
+  if (res.status === 401) {
+    _clearGoogleSession();
+    const e = new Error(_bt('set.googleExpired', 'Your Google sign-in has expired. Please sign in again.'));
+    e.needsSignIn = true;
+    throw e;
+  }
+  if (!res.ok) throw new Error(_bt('set.driveFail', 'Google Drive did not accept the backup ({status}).', { status: res.status }));
+  return res;
+}
+
+async function _driveFolderId(token) {
+  const q = `name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`;
+  const list = await (await _driveRequest(
+    'https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id)&q=' + encodeURIComponent(q), token)).json();
+  if (list.files && list.files.length) return list.files[0].id;
+  const made = await (await _driveRequest('https://www.googleapis.com/drive/v3/files?fields=id', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: DRIVE_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder' }),
+  })).json();
+  return made.id;
+}
+
+/** Resumable upload: works for large schools too (a simple upload is limited to 5 MB). */
+async function _driveUpload(token, name, text) {
+  const folderId = await _driveFolderId(token);
+  const start = await _driveRequest('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name', token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' },
+    body: JSON.stringify({ name, mimeType: 'application/json', parents: [folderId] }),
+  });
+  const uploadUrl = start.headers.get('Location');
+  if (!uploadUrl) throw new Error(_bt('set.driveFail', 'Google Drive did not accept the backup ({status}).', { status: start.status }));
+  const done = await _driveRequest(uploadUrl, token, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: new Blob([text], { type: 'application/json' }),
+  });
+  return done.json();
+}
+
+async function _runDriveBackup(token) {
+  _backupBusy = true;
+  try {
+    _backupProgress(_bt('set.backupPreparing', 'Collecting all school records…'));
+    const { backup, partial } = await buildFullBackup();
+    const name = _backupFileName(backup.schoolId);
+    _backupProgress(_bt('set.backupUploading', 'Uploading to Google Drive…'));
+    await _driveUpload(token, name, JSON.stringify(backup));
+    _markBackupDone();
+    const acc = _googleAccount();
+    let msg = _bt('set.backupDriveDone', 'Backup saved to Google Drive ({folder}) for {email}: {counts}.',
+      { folder: DRIVE_FOLDER_NAME, email: (acc && acc.email) || 'Google', counts: _countsText(backup.counts) });
+    if (partial) msg += ' ' + _bt('set.backupPartial', 'The server could not be reached, so only the data on this device was included.');
+    _backupBusy = false;
+    _backupResult(true, msg);
+  } catch (e) {
+    _backupBusy = false;
+    if (e && e.needsSignIn) { showBackupView('signin'); showToast(e.message, 'error'); return; }
+    _backupResult(false, (e && e.message) || _bt('set.backupFailed', 'The backup could not be made.'));
+  }
+}
+
+/** "Backup to Google Drive": sign in first if needed, then upload. */
+function backupToGoogleDrive() {
+  if (_backupBusy) return;
+  const token = isGoogleSignedIn() ? _googleToken() : null;
+  if (!token) { showBackupView('signin'); return; }
+  _runDriveBackup(token);
+}
+
+/** The "Sign in with Google" button inside the dialog: sign in, then carry on with the backup. */
+async function googleSignInThenBackup() {
+  if (_backupBusy) return;
+  let token;
+  try {
+    token = await googleSignIn();
+  } catch (e) {
+    showToast(e.message, 'error');
+    return;
+  }
+  _runDriveBackup(token);
+}
+
+// ───────────── Local Backup ─────────────
+async function _saveFileOnDevice(name, text) {
+  const P = window.Capacitor && window.Capacitor.Plugins;
+  if (_isNativeApp() && P && P.Filesystem && P.Share) {
+    const w = await P.Filesystem.writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' });
+    try {
+      await P.Share.share({ title: 'SoftSchool backup', text: name, url: w.uri, dialogTitle: _bt('set.backupSaveWhere', 'Save the backup file') });
+    } catch (e) {
+      if (e && /cancel/i.test(String(e.message || e))) return false;
+      throw e;
+    }
+    return true;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+
+async function backupToLocal() {
+  if (_backupBusy) return;
+  _backupBusy = true;
+  try {
+    _backupProgress(_bt('set.backupPreparing', 'Collecting all school records…'));
+    const { backup, partial } = await buildFullBackup();
+    const name = _backupFileName(backup.schoolId);
+    const saved = await _saveFileOnDevice(name, JSON.stringify(backup));
+    _backupBusy = false;
+    if (!saved) { showBackupView('choose'); return; }
+    _markBackupDone();
+    let msg = _bt('set.backupLocalDone', 'Backup saved as {name}: {counts}.', { name, counts: _countsText(backup.counts) });
+    if (partial) msg += ' ' + _bt('set.backupPartial', 'The server could not be reached, so only the data on this device was included.');
+    _backupResult(true, msg);
+  } catch (e) {
+    _backupBusy = false;
+    _backupResult(false, (e && e.message) || _bt('set.backupFailed', 'The backup could not be made.'));
+  }
+}
+
+// ───────────── Import Backup ─────────────
+function openBackupImport() {
+  const input = document.getElementById('backup-import-file');
+  if (!input) return;
+  input.value = '';            // so picking the same file twice still fires "change"
+  input.click();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  refreshGoogleAccountUI();
+  window.addEventListener('softschool:lang-changed', refreshGoogleAccountUI);
+  const input = document.getElementById('backup-import-file');
+  if (input) input.addEventListener('change', () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    // TODO: read the file, check it, and restore the school's data from it.
+    showToast(_bt('set.importSoon', 'Import from backup is coming soon.'), 'success');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('backup-export-modal')?.classList.contains('active')) closeBackupExport();
+  });
+});

@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261216g"></script>
-<link rel="stylesheet" href="settings.css?v=20261216g">
+<script src="admin-i18n.js?v=20261217b"></script>
+<link rel="stylesheet" href="settings.css?v=20261217b">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -112,6 +112,9 @@
       </button>
       <button class="tab-btn" onclick="switchTab('appearance', this)">
         <i class="fas fa-palette"></i> <span data-i18n="set.tabAppearance">Appearance</span>
+      </button>
+      <button class="tab-btn" id="tab-btn-backup" onclick="switchTab('backup', this)">
+        <i class="fas fa-database"></i> <span data-i18n="set.tabBackup">Backup</span>
       </button>
     </div>
 
@@ -1024,6 +1027,56 @@
 
     </div>
 
+    <!-- ═══════════════════ TAB: BACKUP ═══════════════════
+         Two options: Export (opens the "where to save" dialog below) and Import. -->
+    <div class="tab-panel" id="tab-backup">
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-database"></i> <span data-i18n="set.backupTitle">Backup &amp; Restore</span></h2>
+            <p data-i18n="set.backupSub">Save a copy of your school's data, or bring back data from an earlier backup.</p>
+          </div>
+        </div>
+
+        <div class="backup-body">
+          <!-- Google account used for "Backup to Google Drive" (filled in by settings.js) -->
+          <div class="backup-account" id="backup-account">
+            <span class="backup-account-icon"><i class="fab fa-google"></i></span>
+            <span class="backup-account-text">
+              <span class="backup-account-title" data-i18n="set.googleAccount">Google Account</span>
+              <span class="backup-account-sub" id="backup-account-status" data-i18n="set.googleNotSignedIn">Not signed in. Sign in to back up to Google Drive.</span>
+            </span>
+            <button type="button" class="backup-account-btn" id="backup-account-signin" onclick="googleSignInFromPage()">
+              <i class="fab fa-google"></i> <span data-i18n="set.googleSignIn">Sign in with Google</span>
+            </button>
+            <button type="button" class="backup-account-btn backup-account-btn--out" id="backup-account-signout" onclick="googleSignOut()" hidden>
+              <i class="fas fa-right-from-bracket"></i> <span data-i18n="set.googleSignOut">Sign out</span>
+            </button>
+          </div>
+
+          <div class="fin-hub">
+            <button type="button" class="fin-hub-card" onclick="openBackupExport()">
+              <span class="fin-hub-icon fin-hub-icon--export"><i class="fas fa-file-export"></i></span>
+              <span class="fin-hub-text">
+                <span class="fin-hub-title" data-i18n="set.exportBackup">Export Backup</span>
+                <span class="fin-hub-sub" data-i18n="set.exportBackupSub">Save a backup to Google Drive or this device.</span>
+              </span>
+              <i class="fas fa-chevron-right fin-hub-arrow"></i>
+            </button>
+            <button type="button" class="fin-hub-card" onclick="openBackupImport()">
+              <span class="fin-hub-icon fin-hub-icon--import"><i class="fas fa-file-import"></i></span>
+              <span class="fin-hub-text">
+                <span class="fin-hub-title" data-i18n="set.importBackup">Import Backup</span>
+                <span class="fin-hub-sub" data-i18n="set.importBackupSub">Restore data from a backup file.</span>
+              </span>
+              <i class="fas fa-chevron-right fin-hub-arrow"></i>
+            </button>
+          </div>
+          <input type="file" id="backup-import-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </div>
+
   </div><!-- /page-body -->
 
   <!-- SAVE BAR -->
@@ -1061,14 +1114,64 @@
   </div>
 </div>
 
+<!-- EXPORT BACKUP: where to save (Settings > Backup > Export Backup) -->
+<div class="modal-overlay" id="backup-export-modal" onclick="if (event.target === this) closeBackupExport()">
+  <div class="modal-box backup-modal" role="dialog" aria-modal="true" aria-labelledby="backup-export-title">
+    <button type="button" class="backup-modal-close" onclick="closeBackupExport()" aria-label="Close" data-i18n-aria="set.close"><i class="fas fa-times"></i></button>
+    <div class="modal-icon backup-modal-icon"><i class="fas fa-file-export"></i></div>
+    <h3 id="backup-export-title" data-i18n="set.exportBackup">Export Backup</h3>
+
+    <!-- step 1: where to save -->
+    <div class="backup-view" id="backup-view-choose">
+      <p data-i18n="set.exportWhere">Where do you want to save the backup?</p>
+      <div class="backup-options">
+        <button type="button" class="backup-option" onclick="backupToGoogleDrive()">
+          <span class="backup-option-icon backup-option-icon--drive"><i class="fab fa-google-drive"></i></span>
+          <span class="backup-option-label" data-i18n="set.backupDrive">Backup to Google Drive</span>
+        </button>
+        <button type="button" class="backup-option" onclick="backupToLocal()">
+          <span class="backup-option-icon backup-option-icon--local"><i class="fas fa-mobile-screen-button"></i></span>
+          <span class="backup-option-label" data-i18n="set.backupLocal">Local Backup</span>
+        </button>
+      </div>
+      <div class="backup-includes" data-i18n="set.backupIncludes">Includes students, staff, attendance, exams, finance, settings and sessions.</div>
+    </div>
+
+    <!-- step 2 (Google Drive, not signed in): sign in first -->
+    <div class="backup-view" id="backup-view-signin" hidden>
+      <p data-i18n="set.googleSignInNeeded">Sign in to your Google account to save the backup to Google Drive.</p>
+      <button type="button" class="backup-google-btn" onclick="googleSignInThenBackup()">
+        <span class="backup-google-g"><i class="fab fa-google"></i></span>
+        <span data-i18n="set.googleSignIn">Sign in with Google</span>
+      </button>
+      <button type="button" class="backup-link-btn" onclick="showBackupView('choose')">
+        <i class="fas fa-arrow-left"></i> <span data-i18n="common.back">Back</span>
+      </button>
+    </div>
+
+    <!-- working -->
+    <div class="backup-view" id="backup-view-busy" hidden>
+      <div class="backup-spinner" aria-hidden="true"></div>
+      <p class="backup-busy-text" id="backup-busy-text" aria-live="polite">Preparing backup…</p>
+    </div>
+
+    <!-- result -->
+    <div class="backup-view" id="backup-view-done" hidden>
+      <div class="backup-done-icon" id="backup-done-icon"><i class="fas fa-circle-check"></i></div>
+      <p class="backup-done-text" id="backup-done-text" aria-live="polite"></p>
+      <button type="button" class="backup-link-btn" onclick="closeBackupExport()" data-i18n="set.close">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- TOAST -->
 <div class="toast" id="toast">
   <div class="toast-dot success" id="toast-dot"></div>
   <div id="toast-text" data-i18n="set.settingsSaved">Settings saved.</div>
 </div>
 
-<script src="shared-data.js"></script>
-<script src="settings.js?v=20261216g"></script>
+<script src="shared-data.js?v=20261217b"></script>
+<script src="settings.js?v=20261217b"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>
