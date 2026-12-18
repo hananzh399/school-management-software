@@ -1116,8 +1116,8 @@ async function resetTeacherPassword() {
 // rename a key: add a new one instead. Labels go through admin-i18n.js:
 //   page label    -> the sidebar's own nav.* key
 //   feature label -> prt.<pageKey>.<featureKey>
-// Settings is deliberately not offered: a portal that could open Settings could also
-// create a portal with more access than its own.
+// Settings is offered section by section (its "features" are the parts of this page), but
+// never the Portals tab: a portal that could edit portals could give itself more access.
 const PORTAL_PAGES = [
   { key: 'dashboard', icon: 'fa-th-large', nav: 'nav.dashboard', label: 'Dashboard', features: [
     ['view', 'View dashboard'],
@@ -1193,6 +1193,22 @@ const PORTAL_PAGES = [
     ['add',    'Add sessions'],
     ['update', 'Edit sessions'],
     ['delete', 'Delete sessions'],
+  ] },
+  // Settings: one "feature" per section of this page. The Portals tab itself is never offered,
+  // so a portal can never make or widen a portal (its own included).
+  { key: 'settings', icon: 'fa-cog', nav: 'nav.settings', label: 'Settings', features: [
+    ['schoolInfo',   'Info & Setting (contact details)'],
+    ['classes',      'Classes & Fees (class fee structure)'],
+    ['lateFees',     'Late fees'],
+    ['vouchers',     'Voucher management'],
+    ['siblingPay',   'Sibling payments'],
+    ['staffPay',     'Staff pay'],
+    ['attendance',   'Attendance setting'],
+    ['whatsapp',     'WhatsApp'],
+    ['teacherLogin', 'Teacher login (password & reset)'],
+    ['appearance',   'Appearance (language & theme)'],
+    ['backupExport', 'Export backup & daily backup'],
+    ['backupImport', 'Import backup (restore data)'],
   ] },
 ];
 const PORTAL_PAGE_BY_KEY = Object.fromEntries(PORTAL_PAGES.map(p => [p.key, p]));
