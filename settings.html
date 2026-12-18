@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261218b"></script>
-<link rel="stylesheet" href="settings.css?v=20261218b">
+<script src="admin-i18n.js?v=20261218c"></script>
+<link rel="stylesheet" href="settings.css?v=20261218c">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -24,7 +24,7 @@
     <script src="school-mode.js"></script>
     <script src="auto-refresh.js"></script>
     <script src="local-db.js"></script>
-    <script src="local-api.js?v=20261216g"></script>
+    <script src="local-api.js?v=20261218c"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -109,6 +109,9 @@
       </button>
       <button class="tab-btn" onclick="switchTab('teacherlogin', this)">
         <i class="fas fa-user-lock"></i> <span data-i18n="set.tabTeacherLogin">Teacher Login</span>
+      </button>
+      <button class="tab-btn" id="tab-btn-portals" onclick="switchTab('portals', this)">
+        <i class="fas fa-id-badge"></i> <span data-i18n="set.tabPortals">Portals</span>
       </button>
       <button class="tab-btn" onclick="switchTab('appearance', this)">
         <i class="fas fa-palette"></i> <span data-i18n="set.tabAppearance">Appearance</span>
@@ -919,6 +922,95 @@
       </div>
     </div>
 
+    <!-- ═══════════════════ TAB: PORTALS ═══════════════════
+         Staff portals such as "Accountant" or "Receptionist". Each portal has a name and a
+         list of admin-portal pages it may open, and for every page the features it may use.
+         Two views in this one tab (the code lives in settings.js → "PORTALS"):
+           #prt-list-view    the portals already made + "Create Portal"
+           #prt-editor-view  the page where a portal is created or edited
+         Deep link: settings.html#portals -->
+    <div class="tab-panel" id="tab-portals">
+
+      <!-- LIST -->
+      <div class="prt-view" id="prt-list-view">
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-id-badge"></i> <span data-i18n="set.portalsTitle">Portals</span></h2>
+              <p data-i18n="set.portalsSub">Create portals such as Accountant or Receptionist, and choose exactly which pages and features each one can use.</p>
+            </div>
+            <button type="button" class="btn-primary" onclick="openPortalEditor()">
+              <i class="fas fa-plus"></i> <span data-i18n="set.createPortal">Create Portal</span>
+            </button>
+          </div>
+          <div class="prt-list" id="prt-list" aria-live="polite">
+            <!-- filled by renderPortalList() -->
+          </div>
+        </div>
+      </div>
+
+      <!-- EDITOR (its own page) -->
+      <div class="prt-view" id="prt-editor-view" hidden>
+        <div class="fin-sub-bar">
+          <button type="button" class="fin-back-btn" data-close onclick="closePortalEditor()">
+            <i class="fas fa-arrow-left"></i> <span data-i18n="set.portalsTitle">Portals</span>
+          </button>
+          <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span id="prt-editor-crumb" data-i18n="set.newPortal">New Portal</span></span>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-signature"></i> <span data-i18n="set.portalName">Portal Name</span></h2>
+              <p data-i18n="set.portalNameSub">The job this portal is for, for example Accountant.</p>
+            </div>
+          </div>
+          <div class="variables-panel">
+            <div class="var-item">
+              <label for="prt-name" data-i18n="set.portalName">Portal Name</label>
+              <input type="text" id="prt-name" class="var-input" maxlength="40" autocomplete="off"
+                     placeholder="e.g. Accountant" data-i18n-placeholder="set.portalNamePh">
+              <div class="var-hint" data-i18n="set.portalNameHint">Up to 40 characters. Each portal needs its own name.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-table-cells-large"></i> <span data-i18n="set.portalPages">Pages &amp; Features</span></h2>
+              <p data-i18n="set.portalPagesSub">Tick a page this portal can open, then choose what it can do on that page.</p>
+            </div>
+            <div class="prt-bulk">
+              <button type="button" class="btn-outline" onclick="portalSelectEverything(true)">
+                <i class="fas fa-check-double"></i> <span data-i18n="set.portalSelectAll">Select All</span>
+              </button>
+              <button type="button" class="btn-cancel" onclick="portalSelectEverything(false)">
+                <span data-i18n="set.portalClearAll">Clear All</span>
+              </button>
+            </div>
+          </div>
+          <div class="prt-summary" id="prt-summary"></div>
+          <div class="prt-pages" id="prt-pages">
+            <!-- filled by renderPortalPages() -->
+          </div>
+          <div class="prt-note">
+            <i class="fas fa-circle-info"></i>
+            <span data-i18n="set.portalSettingsNote">Settings is not listed: only the school admin can change settings and portals.</span>
+          </div>
+        </div>
+
+        <div class="prt-error" id="prt-error" role="alert" hidden></div>
+
+        <div class="prt-actions">
+          <button type="button" class="btn-cancel" onclick="closePortalEditor()" data-i18n="set.cancelBtn">Cancel</button>
+          <button type="button" class="btn-primary" id="prt-save-btn" onclick="savePortal()">
+            <i class="fas fa-floppy-disk"></i> <span data-i18n="set.savePortal">Save Portal</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- ═══════════════════ TAB: APPEARANCE ═══════════════════ -->
     <div class="tab-panel" id="tab-appearance">
 
@@ -1216,7 +1308,7 @@
 </div>
 
 <script src="shared-data.js?v=20261217b"></script>
-<script src="settings.js?v=20261218b"></script>
+<script src="settings.js?v=20261218c"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

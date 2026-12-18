@@ -527,7 +527,8 @@
     autosave1Hour: 10, autosave1Minute: 0, autosave1Meridiem: 'AM', autosave1Enabled: true,
     autosave2Hour: 2, autosave2Minute: 0, autosave2Meridiem: 'PM', autosave2Enabled: true,
     dailyAbsentNotify: false,
-    language: 'en'                       // admin portal language: 'en' | 'ur'
+    language: 'en',                      // admin portal language: 'en' | 'ur'
+    portalConfig: null                   // Settings > Portals, JSON text; null = no portals yet
   };
   var SETTINGS_INFO = ['schoolName', 'schoolAddress', 'schoolPhone', 'schoolPhoneAlt', 'schoolEmail', 'schoolWebsite', 'schoolPrincipal', 'schoolRegNo',
                        'lateFeeEnabled', 'lateFeeDeadlineDay', 'lateFeeType', 'lateFeeAmount', 'lateFeeGrace', 'lateFeeRepeatEnabled', 'lateFeeIntervalDays', 'billingCutoffDay',
@@ -670,10 +671,66 @@
     return json(200, next);
   }
 
+  /* PUT /api/settings/{schoolId}/portals -> Settings > Portals (Accountant, Receptionist ...).
+     Body { config: '{"version":1,"portals":[...]}' }. Same checks and limits as
+     SchoolSettingsController#savePortals, so a portal made offline is accepted by the
+     server when hybrid mode uploads the settings row. */
+  var PORTAL_ID = /^prt_[a-z0-9]{4,40}$/, PORTAL_KEY = /^[a-z][A-Za-z0-9]{0,39}$/;
+  function cleanPortalConfig(raw) {
+    if (raw.length > 100000) return { error: 'Portal configuration is too large.' };
+    var root = null;
+    try { root = JSON.parse(raw); } catch (e) { root = null; }
+    if (!root || typeof root !== 'object' || Array.isArray(root) || !Array.isArray(root.portals)) return { error: 'Portal configuration must be an object with a portals list.' };
+    if (root.portals.length > 50) return { error: 'At most 50 portals are allowed.' };
+    var ids = {}, names = {}, out = [];
+    for (var i = 0; i < root.portals.length; i++) {
+      var p = root.portals[i];
+      if (!p || typeof p !== 'object' || Array.isArray(p)) return { error: 'Invalid portal.' };
+      var id = String(p.id == null ? '' : p.id);
+      if (!PORTAL_ID.test(id) || ids[id]) return { error: 'Invalid or duplicate portal id.' };
+      ids[id] = 1;
+      var name = String(p.name == null ? '' : p.name).replace(/\s+/g, ' ').trim();
+      if (!name || name.length > 40) return { error: 'Portal name must be 1-40 characters.' };
+      if (names[name.toLowerCase()]) return { error: 'Two portals have the same name.' };
+      names[name.toLowerCase()] = 1;
+      if (!p.pages || typeof p.pages !== 'object' || Array.isArray(p.pages)) return { error: 'Portal pages must be an object.' };
+      var keys = Object.keys(p.pages), pages = {};
+      if (!keys.length || keys.length > 30) return { error: 'A portal needs 1-30 pages.' };
+      for (var k = 0; k < keys.length; k++) {
+        var f = p.pages[keys[k]];
+        if (!PORTAL_KEY.test(keys[k]) || !Array.isArray(f) || !f.length || f.length > 40) return { error: 'Each page needs 1-40 features.' };
+        var seen = {}, list = [];
+        for (var j = 0; j < f.length; j++) {
+          if (typeof f[j] !== 'string' || !PORTAL_KEY.test(f[j])) return { error: 'Invalid feature key.' };
+          if (!seen[f[j]]) { seen[f[j]] = 1; list.push(f[j]); }
+        }
+        pages[keys[k]] = list;
+      }
+      var item = { id: id, name: name, pages: pages };
+      if (typeof p.createdAt === 'string' && p.createdAt.length <= 40) item.createdAt = p.createdAt;
+      if (typeof p.updatedAt === 'string' && p.updatedAt.length <= 40) item.updatedAt = p.updatedAt;
+      out.push(item);
+    }
+    return { value: JSON.stringify({ version: 1, portals: out }) };
+  }
+  async function settingsPortals(c) {
+    var g = settingsGuard(c); if (g) return g;
+    var locked = lockError(c.sc, 'settings'); if (locked) return locked;
+    var inc = c.body && typeof c.body === 'object' ? c.body : {};
+    var raw = inc.config == null ? '' : String(inc.config);
+    if (!raw.trim()) return fail(400, 'bad_config', 'config is required.');
+    var r = cleanPortalConfig(raw);
+    if (r.error) return fail(400, 'bad_config', r.error);
+    var next = Object.assign({}, await settingsLoad(c.db, c.sc), { portalConfig: r.value });
+    await settingsStore(c.db, next);
+    return json(200, next);
+  }
+
   async function settingsReset(c) {
     var g = settingsGuard(c); if (g) return g;
     var locked = lockError(c.sc, 'settings'); if (locked) return locked;
-    var fresh = Object.assign({ id: 1, schoolId: c.sc.schoolId }, SETTINGS_DEFAULTS, { classes: [] });
+    var kept = (await settingsLoad(c.db, c.sc)).portalConfig;   // portals are not "settings defaults": a reset keeps them
+    var fresh = Object.assign({ id: 1, schoolId: c.sc.schoolId }, SETTINGS_DEFAULTS, { classes: [], portalConfig: kept == null ? null : kept });
     await settingsStore(c.db, fresh);
     return json(200, fresh);
   }
@@ -1598,6 +1655,7 @@
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/timing$/,          fn: settingsTiming, body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/language$/,        fn: settingsLanguage, body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/admission-fields$/, fn: settingsAdmissionFields, body: true },
+    { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/portals$/,         fn: settingsPortals, body: true },
     { m: 'GET',    re: /^\/api\/settings\/([^/]+)\/classes$/,         fn: settingsClasses },
     { m: 'POST',   re: /^\/api\/settings\/([^/]+)\/reset$/,           fn: settingsReset },
     { m: 'PUT',    re: /^\/api\/finance\/(staff-bonus)$/,                fn: bonusPut,         body: true },

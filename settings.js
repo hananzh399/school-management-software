@@ -667,6 +667,7 @@ function _retranslateDynamicUi() {
   try { if (typeof renderAttendanceTiming === 'function') renderAttendanceTiming(); } catch (e) { /* ignore */ }
   try { if (typeof syncLateFeePrefix === 'function') syncLateFeePrefix(); } catch (e) { /* ignore */ }
   try { if (typeof updateLateFeePreview === 'function') updateLateFeePreview(); } catch (e) { /* ignore */ }
+  try { if (typeof retranslatePortals === 'function') retranslatePortals(); } catch (e) { /* ignore */ }
 }
 
 /** Wires the two cards up. Called once, from DOMContentLoaded. */
@@ -928,6 +929,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   wirePayVariableLiveSync();
   syncCardsFromVariables();
   renderAttendanceTiming();
+  loadPortals();
 
   // Sync penalty prefix in variables panel
   document.getElementById('var-penalty-type').addEventListener('change', function () {
@@ -971,6 +973,10 @@ function switchTab(name, btn) {
   if (name === 'whatsapp' && window.waOnOpen) window.waOnOpen(); else if (window.waOnClose) window.waOnClose();
   // Clicking the Fees & Finance tab always lands on its hub (the two buttons).
   if (name === 'finance') closeFinanceSub();
+  // Clicking the Portals tab always lands on the list of portals.
+  if (name === 'portals') showPortalList();
+  // Portals are saved with their own Save button, so the "saved automatically" bar is hidden there.
+  document.body.classList.toggle('prt-tab-on', name === 'portals');
 }
 
 // ═══════════════════════════════════════════════
@@ -1016,7 +1022,7 @@ function closeFinanceSub() {
 
 // ═══════════════════════════════════════════════
 //  DEEP LINK:  settings.html#classes  (also #schoolinfo, #finance, #student-fees, #late-fees,
-//  #vouchers, #staff-pay, #attendance-timing, #teacherlogin, #appearance).
+//  #vouchers, #staff-pay, #attendance-timing, #teacherlogin, #portals, #appearance).
 //  Old #latefee / #variables links still work.
 //  Used by the dashboard setup card so its buttons land on the right tab.
 // ═══════════════════════════════════════════════
@@ -1085,6 +1091,566 @@ async function resetTeacherPassword() {
     document.getElementById('tl-reset-id').value = '';
     _flash('tl-reset-status', '✓ Reset. Teacher can use the default password.');
   } catch (e) { _flash('tl-reset-status', /404/.test(e.message) ? '⚠ Teacher ID not found.' : '⚠ Could not reset. Try again.'); }
+}
+
+// ═══════════════════════════════════════════════
+//  PORTALS  (Settings > Portals)
+// ═══════════════════════════════════════════════
+// A portal is a named role, such as "Accountant", with the admin-portal pages it may
+// open and, for each page, the features it may use there.
+//
+// Saved in the school's settings row as one JSON text column (portalConfig):
+//   { "version": 1,
+//     "portals": [ { "id": "prt_k3j9x2ab",
+//                    "name": "Accountant",
+//                    "pages": { "finance": ["view", "collectFees"], "students": ["view"] },
+//                    "createdAt": "2026-12-18T13:00:00.000Z",
+//                    "updatedAt": "2026-12-18T13:00:00.000Z" } ] }
+//
+// Saved through its own route, PUT /api/settings/{schoolId}/portals  body { "config": "<json>" },
+// so saving a portal never pushes half-edited values from the other tabs (same idea as
+// /language and /admission-fields). local-api.js answers the same route in offline and
+// hybrid mode.
+//
+// PORTAL_PAGES is the list the editor offers. Page and feature keys are stored, so never
+// rename a key: add a new one instead. Labels go through admin-i18n.js:
+//   page label    -> the sidebar's own nav.* key
+//   feature label -> prt.<pageKey>.<featureKey>
+// Settings is deliberately not offered: a portal that could open Settings could also
+// create a portal with more access than its own.
+const PORTAL_PAGES = [
+  { key: 'dashboard', icon: 'fa-th-large', nav: 'nav.dashboard', label: 'Dashboard', features: [
+    ['view', 'View dashboard'],
+  ] },
+  { key: 'students', icon: 'fa-user-graduate', nav: 'nav.students', label: 'Student Management', features: [
+    ['view',          'View students'],
+    ['add',           'Add students (new admission)'],
+    ['update',        'Update student records'],
+    ['promote',       'Promote students'],
+    ['transfer',      'Bulk transfer'],
+    ['archive',       'Archive center (graduated & dropped out)'],
+    ['certificates',  'Generate certificates'],
+    ['idCards',       'Generate ID cards'],
+    ['print',         'Print records & admission forms'],
+    ['export',        'Export data'],
+    ['import',        'Import data'],
+    ['admissionForm', 'Edit admission form'],
+  ] },
+  { key: 'staff', icon: 'fa-chalkboard-teacher', nav: 'nav.staff', label: 'Staff Management', features: [
+    ['view',         'View staff'],
+    ['add',          'Add staff'],
+    ['update',       'Edit staff details'],
+    ['archive',      'Archive staff'],
+    ['reactivate',   'Reactivate archived staff'],
+    ['idCards',      'Generate ID cards'],
+    ['certificates', 'Experience certificates'],
+    ['agreements',   'Print agreements'],
+  ] },
+  { key: 'attendance', icon: 'fa-clipboard-check', nav: 'nav.attendance', label: 'Attendance', features: [
+    ['view',        'View attendance'],
+    ['markStudent', 'Mark student attendance'],
+    ['markStaff',   'Mark staff attendance'],
+    ['reports',     'Generate & print reports'],
+    ['sendReport',  'Send reports to parents'],
+  ] },
+  { key: 'finance', icon: 'fa-file-invoice-dollar', nav: 'nav.finance', label: 'Fees & Finance', features: [
+    ['view',          'View finance overview'],
+    ['generateFees',  'Generate monthly fees'],
+    ['printVouchers', 'Print vouchers'],
+    ['editVouchers',  'Edit vouchers'],
+    ['collectFees',   'Record fee payments'],
+    ['waiveFine',     'Waive late fines'],
+    ['customFees',    'Custom fees'],
+    ['studentFines',  'Student fines'],
+    ['defaulters',    'Fee defaulters'],
+    ['viewExpenses',  'View expenses'],
+    ['addExpenses',   'Record expenses'],
+    ['paySalary',     'Pay staff salary'],
+    ['advanceSalary', 'Pay advance salary'],
+    ['bonus',         'Staff bonuses'],
+    ['staffFines',    'Staff fines'],
+  ] },
+  { key: 'reports', icon: 'fa-chart-pie', nav: 'nav.reports', label: 'Reports & Analytics', features: [
+    ['view', 'View reports & analytics'],
+  ] },
+  { key: 'announcements', icon: 'fa-bullhorn', nav: 'nav.announcements', label: 'Announcements', features: [
+    ['view',   'View announcements & messages'],
+    ['send',   'Send announcements & messages'],
+    ['delete', 'Delete announcements'],
+  ] },
+  { key: 'examination', icon: 'fa-file-signature', nav: 'nav.examination', label: 'Examination', features: [
+    ['view',        'View examination'],
+    ['papers',      'Paper generation'],
+    ['dateSheet',   'Date sheet'],
+    ['results',     'Result upload'],
+    ['publish',     'Send results to parents'],
+    ['reportCards', 'Report cards'],
+    ['analysis',    'Result analysis'],
+    ['grading',     'Grading scheme'],
+  ] },
+  { key: 'sessions', icon: 'fa-calendar-alt', nav: 'nav.sessions', label: 'Sessions', features: [
+    ['view',   'View sessions'],
+    ['add',    'Add sessions'],
+    ['update', 'Edit sessions'],
+    ['delete', 'Delete sessions'],
+  ] },
+];
+const PORTAL_PAGE_BY_KEY = Object.fromEntries(PORTAL_PAGES.map(p => [p.key, p]));
+const PORTAL_MAX       = 50;     // same limits as SchoolSettingsController#validatePortalConfig
+const PORTAL_NAME_MAX  = 40;
+const PORTAL_ID_RE     = /^prt_[a-z0-9]{4,40}$/;
+
+let _portals     = [];      // the saved list, as stored (unknown pages/features kept untouched)
+let _portalDraft = null;    // the portal being created/edited: { id, pages: Map<pageKey, Set<featureKey>> }
+let _portalDraftSig = '';   // its state when the editor opened, to spot unsaved changes
+let _portalSaving = false;
+
+const _prtPageLabel = (p) => Ti(p.nav, p.label);
+const _prtFeatLabel = (p, f) => Ti('prt.' + p.key + '.' + f[0], f[1]);
+const _prtCleanName = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+
+/** The features of a page that this editor knows, in catalog order. */
+function _prtKnownFeatures(pageKey, list) {
+  const p = PORTAL_PAGE_BY_KEY[pageKey];
+  if (!p || !Array.isArray(list)) return [];
+  const want = new Set(list);
+  return p.features.map(f => f[0]).filter(k => want.has(k));
+}
+
+/** portalConfig text from the settings row -> array of portals. Anything malformed is dropped. */
+function _parsePortalConfig(raw) {
+  if (!raw) return [];
+  let data = raw;
+  if (typeof raw === 'string') { try { data = JSON.parse(raw); } catch (e) { return []; } }
+  const list = Array.isArray(data) ? data : (data && Array.isArray(data.portals) ? data.portals : []);
+  return list.filter(p => p && typeof p === 'object' && PORTAL_ID_RE.test(String(p.id || ''))
+                           && _prtCleanName(p.name) && p.pages && typeof p.pages === 'object');
+}
+
+function loadPortals() {
+  _portals = _parsePortalConfig(_serverSettings && _serverSettings.portalConfig);
+  renderPortalList();
+}
+
+// ── server ──
+const apiSavePortals = (config) =>
+  apiRequest(_settingsUrl('/portals'), { method: 'PUT', body: JSON.stringify({ config }) });
+
+/** Saves the whole list. Resolves with the list as the server stored it; throws with a
+ *  plain-language message when it could not be saved. */
+async function _persistPortals(list) {
+  const config = JSON.stringify({ version: 1, portals: list });
+  let saved;
+  try {
+    saved = await apiSavePortals(config);
+  } catch (err) {
+    const msg = String(err && err.message);
+    if (/\((404|405)\)/.test(msg)) {
+      // The frontend and backend are released separately: this server has no /portals route yet.
+      throw new Error(Tp('set.portalServerOld', 'The server has not been updated for portals yet, so the portal could not be saved.'));
+    }
+    if (/\(400\)/.test(msg)) throw new Error(Tp('set.portalRejected', 'The server did not accept this portal. Check the name and the pages, then try again.'));
+    throw new Error(Tp('set.portalSaveFailed', 'Could not save the portal. Check your internet connection and try again.'));
+  }
+  if (saved && typeof saved === 'object') {
+    if (!('portalConfig' in saved)) {
+      // 200 but no column: the request was accepted and the value dropped.
+      throw new Error(Tp('set.portalServerOld', 'The server has not been updated for portals yet, so the portal could not be saved.'));
+    }
+    _serverSettings = saved;
+    return _parsePortalConfig(saved.portalConfig);
+  }
+  return list;
+}
+
+// ── views ──
+function _prtShow(view) {
+  const list = document.getElementById('prt-list-view');
+  const editor = document.getElementById('prt-editor-view');
+  if (list) list.hidden = view !== 'list';
+  if (editor) editor.hidden = view !== 'editor';
+}
+
+/** Back to the list. Keeps an open editor when called by a tab click, so a half-made
+ *  portal is not thrown away by tapping the Portals tab again. */
+function showPortalList(opts = {}) {
+  if (_portalDraft && !opts.force) return;
+  _portalDraft = null;
+  _prtShow('list');
+  const err = document.getElementById('prt-error');
+  if (err) err.hidden = true;
+}
+
+function renderPortalList() {
+  const box = document.getElementById('prt-list');
+  if (!box) return;
+  box.textContent = '';
+
+  if (!_portals.length) {
+    const empty = document.createElement('div');
+    empty.className = 'prt-empty';
+    empty.innerHTML = '<span class="prt-empty-icon"><i class="fas fa-id-badge"></i></span>'
+      + '<div class="prt-empty-title"></div><div class="prt-empty-sub"></div>'
+      + '<button type="button" class="btn-primary"><i class="fas fa-plus"></i> <span></span></button>';
+    empty.querySelector('.prt-empty-title').textContent = Ti('set.portalsEmpty', 'No portals yet');
+    empty.querySelector('.prt-empty-sub').textContent = Ti('set.portalsEmptySub', 'Create a portal for a job such as Accountant or Receptionist, and give it only the pages it needs.');
+    empty.querySelector('button span').textContent = Ti('set.createPortal', 'Create Portal');
+    empty.querySelector('button').addEventListener('click', () => openPortalEditor());
+    box.appendChild(empty);
+    return;
+  }
+
+  _portals.forEach(portal => {
+    const pages = PORTAL_PAGES.filter(p => _prtKnownFeatures(p.key, portal.pages[p.key]).length);
+    const featureCount = pages.reduce((n, p) => n + _prtKnownFeatures(p.key, portal.pages[p.key]).length, 0);
+    const name = _prtCleanName(portal.name);
+
+    const card = document.createElement('div');
+    card.className = 'prt-card';
+    card.innerHTML = `
+      <div class="prt-card-avatar" aria-hidden="true"></div>
+      <div class="prt-card-body">
+        <div class="prt-card-name"></div>
+        <div class="prt-card-meta"></div>
+        <div class="prt-chips"></div>
+      </div>
+      <div class="prt-card-actions">
+        <button type="button" class="prt-icon-btn" data-act="edit"><i class="fas fa-pen"></i></button>
+        <button type="button" class="prt-icon-btn prt-icon-btn--danger" data-act="delete"><i class="fas fa-trash-alt"></i></button>
+      </div>`;
+    card.querySelector('.prt-card-avatar').textContent = name.charAt(0).toUpperCase();
+    card.querySelector('.prt-card-name').textContent = name;
+    card.querySelector('.prt-card-meta').textContent =
+      Ti('set.portalCount', '{pages} pages · {features} features', { pages: pages.length, features: featureCount })
+        .replace('{pages}', pages.length).replace('{features}', featureCount);
+    const chips = card.querySelector('.prt-chips');
+    pages.forEach(p => {
+      const chip = document.createElement('span');
+      chip.className = 'prt-chip';
+      chip.innerHTML = `<i class="fas ${p.icon}"></i> <span></span> <b></b>`;
+      chip.querySelector('span').textContent = _prtPageLabel(p);
+      chip.querySelector('b').textContent = _prtKnownFeatures(p.key, portal.pages[p.key]).length + '/' + p.features.length;
+      chips.appendChild(chip);
+    });
+    const editBtn = card.querySelector('[data-act="edit"]');
+    const delBtn  = card.querySelector('[data-act="delete"]');
+    editBtn.title = Tp('set.portalEdit', 'Edit portal');
+    delBtn.title  = Tp('set.portalDelete', 'Delete portal');
+    editBtn.setAttribute('aria-label', editBtn.title + ': ' + name);
+    delBtn.setAttribute('aria-label', delBtn.title + ': ' + name);
+    editBtn.addEventListener('click', () => openPortalEditor(portal.id));
+    delBtn.addEventListener('click', () => deletePortal(portal.id));
+    box.appendChild(card);
+  });
+}
+
+// ── editor ──
+function _prtDraftSig() {
+  if (!_portalDraft) return '';
+  const nameEl = document.getElementById('prt-name');
+  const pages = PORTAL_PAGES.filter(p => _portalDraft.pages.has(p.key))
+    .map(p => p.key + ':' + _prtKnownFeatures(p.key, Array.from(_portalDraft.pages.get(p.key))).join(','));
+  return _prtCleanName(nameEl && nameEl.value) + '|' + pages.join(';');
+}
+const _prtDirty = () => !!_portalDraft && _prtDraftSig() !== _portalDraftSig;
+
+function _prtCrumb() {
+  const crumb = document.getElementById('prt-editor-crumb');
+  if (!crumb || !_portalDraft) return;
+  const key = _portalDraft.id ? 'set.editPortal' : 'set.newPortal';
+  crumb.setAttribute('data-i18n', key);
+  crumb.textContent = Ti(key, _portalDraft.id ? 'Edit Portal' : 'New Portal');
+}
+
+/** Opens the editor page: empty for a new portal, or filled from the portal with this id. */
+function openPortalEditor(id) {
+  const existing = id ? _portals.find(p => p.id === id) : null;
+  if (!existing && _portals.length >= PORTAL_MAX) {
+    showToast(Tp('set.portalMax', 'You can have up to {max} portals.', { max: PORTAL_MAX }).replace('{max}', PORTAL_MAX), 'error');
+    return;
+  }
+  const pages = new Map();
+  if (existing) {
+    PORTAL_PAGES.forEach(p => {
+      if (Object.prototype.hasOwnProperty.call(existing.pages, p.key)) {
+        pages.set(p.key, new Set(_prtKnownFeatures(p.key, existing.pages[p.key])));
+      }
+    });
+  }
+  _portalDraft = { id: existing ? existing.id : null, pages };
+
+  const nameEl = document.getElementById('prt-name');
+  nameEl.value = existing ? _prtCleanName(existing.name) : '';
+  const err = document.getElementById('prt-error');
+  if (err) err.hidden = true;
+
+  _prtCrumb();
+  renderPortalPages();
+  _portalDraftSig = _prtDraftSig();
+  _prtShow('editor');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (!existing) setTimeout(() => nameEl.focus(), 50);
+}
+
+async function closePortalEditor() {
+  if (_portalSaving) return;
+  if (_prtDirty()) {
+    const ok = await showConfirmDialog(
+      Tp('set.portalDiscardMsg', 'The changes you made to this portal have not been saved.'),
+      { title: Tp('set.portalDiscardQ', 'Discard changes?'),
+        confirmLabel: Tp('set.portalDiscard', 'Discard'),
+        cancelLabel: Tp('set.portalKeepEditing', 'Keep editing') });
+    if (!ok) return;
+  }
+  showPortalList({ force: true });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/** Builds one card per page. A ticked page opens its features underneath. */
+function renderPortalPages() {
+  const box = document.getElementById('prt-pages');
+  if (!box || !_portalDraft) return;
+  box.textContent = '';
+  PORTAL_PAGES.forEach(p => {
+    const card = document.createElement('div');
+    card.className = 'prt-page';
+    card.dataset.page = p.key;
+    const featId = 'prt-feats-' + p.key;
+    card.innerHTML = `
+      <label class="prt-page-head">
+        <input type="checkbox" class="prt-check prt-page-check" aria-controls="${featId}">
+        <span class="prt-page-icon"><i class="fas ${p.icon}"></i></span>
+        <span class="prt-page-text">
+          <span class="prt-page-title"></span>
+          <span class="prt-page-sub"></span>
+        </span>
+        <i class="fas fa-chevron-down prt-page-caret" aria-hidden="true"></i>
+      </label>
+      <div class="prt-feats" id="${featId}">
+        <label class="prt-selall">
+          <input type="checkbox" class="prt-check prt-all-check">
+          <span></span>
+        </label>
+        <div class="prt-feat-grid"></div>
+        <div class="prt-page-warn"><i class="fas fa-triangle-exclamation"></i> <span></span></div>
+      </div>`;
+    card.querySelector('.prt-page-title').textContent = _prtPageLabel(p);
+    card.querySelector('.prt-selall span').textContent = Ti('set.portalSelectAllFeatures', 'Select all features');
+    card.querySelector('.prt-page-warn span').textContent = Ti('set.portalPickFeature', 'Choose at least one feature, or untick this page.');
+    const grid = card.querySelector('.prt-feat-grid');
+    p.features.forEach(f => {
+      const lab = document.createElement('label');
+      lab.className = 'prt-feat';
+      lab.innerHTML = '<input type="checkbox" class="prt-check prt-feat-check"><span></span>';
+      lab.querySelector('input').value = f[0];
+      lab.querySelector('span').textContent = _prtFeatLabel(p, f);
+      grid.appendChild(lab);
+    });
+    box.appendChild(card);
+    _syncPortalCard(card);
+  });
+  _renderPortalSummary();
+}
+
+/** Puts one page card's boxes, counts and open/closed state in line with the draft. */
+function _syncPortalCard(card) {
+  const p = PORTAL_PAGE_BY_KEY[card.dataset.page];
+  const on = _portalDraft.pages.has(p.key);
+  const chosen = on ? _portalDraft.pages.get(p.key) : new Set();
+  const total = p.features.length;
+  const count = p.features.filter(f => chosen.has(f[0])).length;
+
+  card.classList.toggle('is-on', on);
+  card.classList.toggle('is-warn', on && count === 0);
+  card.querySelector('.prt-page-check').checked = on;
+  card.querySelector('.prt-page-check').setAttribute('aria-expanded', on ? 'true' : 'false');
+  card.querySelector('.prt-feats').hidden = !on;
+
+  const all = card.querySelector('.prt-all-check');
+  all.checked = on && count === total;
+  all.indeterminate = on && count > 0 && count < total;
+
+  card.querySelectorAll('.prt-feat-check').forEach(cb => {
+    cb.checked = chosen.has(cb.value);
+    cb.closest('.prt-feat').classList.toggle('is-on', cb.checked);
+  });
+
+  card.querySelector('.prt-page-sub').textContent = on
+    ? Ti('set.portalFeatCount', '{count} of {total} features', { count, total }).replace('{count}', count).replace('{total}', total)
+    : (total === 1 ? Ti('set.portalFeatOne', '1 feature')
+                   : Ti('set.portalFeatTotal', '{total} features', { total }).replace('{total}', total));
+}
+
+function _renderPortalSummary() {
+  const el = document.getElementById('prt-summary');
+  if (!el || !_portalDraft) return;
+  let pages = 0, features = 0;
+  _portalDraft.pages.forEach((set, key) => { pages++; features += _prtKnownFeatures(key, Array.from(set)).length; });
+  el.textContent = pages
+    ? Ti('set.portalSelected', '{pages} pages · {features} features selected', { pages, features })
+        .replace('{pages}', pages).replace('{features}', features)
+    : Ti('set.portalNoneSelected', 'No pages selected yet.');
+  el.classList.toggle('is-empty', !pages);
+}
+
+/** Select All / Clear All for every page at once. */
+function portalSelectEverything(on) {
+  if (!_portalDraft) return;
+  _portalDraft.pages = new Map();
+  if (on) PORTAL_PAGES.forEach(p => _portalDraft.pages.set(p.key, new Set(p.features.map(f => f[0]))));
+  document.querySelectorAll('#prt-pages .prt-page').forEach(_syncPortalCard);
+  _renderPortalSummary();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const box = document.getElementById('prt-pages');
+  if (box) box.addEventListener('change', (e) => {
+    const cb = e.target;
+    const card = cb && cb.closest ? cb.closest('.prt-page') : null;
+    if (!card || !_portalDraft) return;
+    const p = PORTAL_PAGE_BY_KEY[card.dataset.page];
+
+    if (cb.classList.contains('prt-page-check')) {
+      // Ticking a page opens its features; unticking it takes them all away.
+      if (cb.checked) _portalDraft.pages.set(p.key, new Set());
+      else _portalDraft.pages.delete(p.key);
+    } else if (cb.classList.contains('prt-all-check')) {
+      _portalDraft.pages.set(p.key, new Set(cb.checked ? p.features.map(f => f[0]) : []));
+    } else if (cb.classList.contains('prt-feat-check')) {
+      const set = _portalDraft.pages.get(p.key) || new Set();
+      if (cb.checked) set.add(cb.value); else set.delete(cb.value);
+      _portalDraft.pages.set(p.key, set);
+    } else {
+      return;
+    }
+    _syncPortalCard(card);
+    _renderPortalSummary();
+    const err = document.getElementById('prt-error');
+    if (err && !err.hidden) err.hidden = true;
+  });
+
+  const nameEl = document.getElementById('prt-name');
+  if (nameEl) nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); savePortal(); } });
+
+  // Leaving the page with an unsaved portal open: ask first.
+  window.addEventListener('beforeunload', (e) => { if (_prtDirty()) { e.preventDefault(); e.returnValue = ''; } });
+});
+
+function _prtError(msg, focusEl) {
+  const el = document.getElementById('prt-error');
+  if (el) {
+    el.textContent = '';
+    const icon = document.createElement('i');
+    icon.className = 'fas fa-circle-exclamation';
+    el.appendChild(icon);
+    el.appendChild(document.createTextNode(' ' + msg));
+    el.hidden = false;
+  }
+  if (focusEl) {
+    focusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (focusEl.focus) setTimeout(() => focusEl.focus({ preventScroll: true }), 300);
+  }
+}
+
+async function savePortal() {
+  if (!_portalDraft || _portalSaving) return;
+  const nameEl = document.getElementById('prt-name');
+  const name = _prtCleanName(nameEl.value);
+  nameEl.value = name;
+
+  // ── checks (the server repeats them) ──
+  if (!name) return _prtError(Tp('set.portalNeedName', 'Enter a name for the portal, for example Accountant.'), nameEl);
+  if (name.length > PORTAL_NAME_MAX) return _prtError(Tp('set.portalNameLong', 'The portal name can be up to 40 characters.'), nameEl);
+  const clash = _portals.find(p => p.id !== _portalDraft.id && _prtCleanName(p.name).toLowerCase() === name.toLowerCase());
+  if (clash) return _prtError(Tp('set.portalNameTaken', 'A portal with this name already exists. Choose another name.'), nameEl);
+  if (!_portalDraft.pages.size) {
+    return _prtError(Tp('set.portalNeedPage', 'Tick at least one page this portal can open.'), document.getElementById('prt-pages'));
+  }
+  const emptyPages = PORTAL_PAGES.filter(p => _portalDraft.pages.has(p.key) && !_portalDraft.pages.get(p.key).size);
+  if (emptyPages.length) {
+    const names = emptyPages.map(p => Tp(p.nav, p.label)).join(', ');
+    return _prtError(
+      Tp('set.portalNeedFeature', 'Choose at least one feature for: {pages}.', { pages: names }).replace('{pages}', names),
+      document.querySelector(`#prt-pages .prt-page[data-page="${emptyPages[0].key}"]`));
+  }
+
+  // ── build ──
+  const now = new Date().toISOString();
+  const pages = {};
+  PORTAL_PAGES.forEach(p => {
+    if (_portalDraft.pages.has(p.key)) pages[p.key] = _prtKnownFeatures(p.key, Array.from(_portalDraft.pages.get(p.key)));
+  });
+  const old = _portalDraft.id ? _portals.find(p => p.id === _portalDraft.id) : null;
+  const portal = {
+    id: old ? old.id : 'prt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    name,
+    pages,
+    createdAt: (old && old.createdAt) || now,
+    updatedAt: now,
+  };
+  const next = old ? _portals.map(p => (p.id === old.id ? portal : p)) : _portals.concat([portal]);
+
+  // ── save ──
+  const btn = document.getElementById('prt-save-btn');
+  _portalSaving = true;
+  if (btn) btn.disabled = true;
+  try {
+    _portals = await _persistPortals(next);
+    _portalDraft = null;
+    renderPortalList();
+    showPortalList({ force: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast(Tp('set.portalSaved', 'Portal "{name}" saved.', { name }).replace('{name}', name), 'success');
+    showBadge();
+  } catch (err) {
+    console.error('[Settings] Could not save the portal:', err);
+    _prtError(err.message);
+    showToast(err.message, 'error');
+  } finally {
+    _portalSaving = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function deletePortal(id) {
+  const portal = _portals.find(p => p.id === id);
+  if (!portal) return;
+  const name = _prtCleanName(portal.name);
+  const ok = await showConfirmDialog(
+    Tp('set.portalDeleteMsg', '"{name}" will be removed. This cannot be undone.', { name }).replace('{name}', name),
+    { title: Tp('set.portalDeleteQ', 'Delete this portal?'),
+      confirmLabel: Tp('set.deleteBtn', 'Delete'),
+      cancelLabel: Tp('set.cancelBtn', 'Cancel') });
+  if (!ok) return;
+  try {
+    _portals = await _persistPortals(_portals.filter(p => p.id !== id));
+    renderPortalList();
+    showToast(Tp('set.portalDeleted', 'Portal "{name}" deleted.', { name }).replace('{name}', name), 'success');
+  } catch (err) {
+    console.error('[Settings] Could not delete the portal:', err);
+    showToast(err.message, 'error');
+  }
+}
+
+/** After a language change: rebuild the labels this section makes in JavaScript. */
+function retranslatePortals() {
+  renderPortalList();
+  if (_portalDraft) {
+    _prtCrumb();
+    document.querySelectorAll('#prt-pages .prt-page').forEach(card => {
+      const p = PORTAL_PAGE_BY_KEY[card.dataset.page];
+      card.querySelector('.prt-page-title').textContent = _prtPageLabel(p);
+      card.querySelector('.prt-selall span').textContent = Ti('set.portalSelectAllFeatures', 'Select all features');
+      card.querySelector('.prt-page-warn span').textContent = Ti('set.portalPickFeature', 'Choose at least one feature, or untick this page.');
+      card.querySelectorAll('.prt-feat').forEach(lab => {
+        const key = lab.querySelector('input').value;
+        const f = p.features.find(x => x[0] === key);
+        if (f) lab.querySelector('span').textContent = _prtFeatLabel(p, f);
+      });
+      _syncPortalCard(card);
+    });
+    _renderPortalSummary();
+  }
 }
 
 // ═══════════════════════════════════════════════
@@ -2044,6 +2610,7 @@ async function resetSettings() {
     loadVariables();
     loadSchoolInfo();
     renderAttendanceTiming();
+    loadPortals();   // portals are kept by a reset; this just re-reads them from the fresh row
 
     showToast('Settings reset to defaults.', 'success');
   } catch (err) {
