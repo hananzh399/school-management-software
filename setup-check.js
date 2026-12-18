@@ -36,7 +36,8 @@
     // "finish your setup" pop-up is not for them. Nothing is checked and nothing is blocked.
     try {
         var __sess = JSON.parse(localStorage.getItem('softschool_session') || 'null');
-        if (__sess && __sess.school && __sess.school.portal) {
+        var __portal = typeof window.__ssPortalMode === 'boolean' ? window.__ssPortalMode : !!(__sess && __sess.school && __sess.school.portal);
+        if (__portal) {
             window.SoftSchoolSetupCheck = { run: function () {}, evaluate: function () { return Promise.resolve(null); }, blockAdmission: function () { return false; }, close: function () {} };
             return;
         }

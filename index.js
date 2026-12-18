@@ -377,6 +377,7 @@ async function handleLogin(e) {
   }
 
   SoftSchoolAuth.startSession(result);
+  try { sessionStorage.removeItem("softschool_portal"); } catch (err) { /* ignore */ }
   const adminSchool = result.school || {};
   LoginLoader.success(adminSchool.schoolName || adminSchool.name || adminSchool.school_name || adminSchool.username || "Welcome");
   setTimeout(() => { window.location.href = "main.html"; }, 1700);
@@ -1442,6 +1443,7 @@ async function handlePortalLogin(e) {
   try { SoftSchoolAuth.clearRememberMe(); } catch (err) { /* ignore */ }
   try { if (window.__clearPortalLogin) window.__clearPortalLogin(); } catch (err) { /* ignore */ }
   SoftSchoolAuth.startSession({ ok: true, school: data });
+  try { sessionStorage.setItem("softschool_portal", JSON.stringify(data.portal)); } catch (err) { /* ignore */ }
 
   const access = data.portal.access || {};
   const first = PORTAL_FIRST_PAGE.find((p) => access[p[0]] && access[p[0]].length);

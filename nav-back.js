@@ -52,6 +52,7 @@
   var ignorePop = 0;            // popstate events caused by our own history.back()
   var skipUntil = new WeakMap(); // controls that did nothing when pressed: do not press them again for a while
   var syncTimer = 0, busyUntil = 0;
+  var keepScroll = null;        // where the page was when we took our own guard entry away (see dropGuard)
 
   // ───────────── is a control really there for the user? ─────────────
   function visible(el) {
@@ -112,8 +113,27 @@
       try { history.pushState((function () { var o = {}; o[GUARD] = 1; return o; })(), ''); guardActive = true; guardHref = location.href; } catch (e) { /* ignore */ }
     } else if (!open && guardActive) {
       guardActive = false;
-      if (history.state && history.state[GUARD]) { ignorePop++; try { history.back(); } catch (e) { ignorePop--; } }
+      if (history.state && history.state[GUARD]) dropGuard();
     }
+  }
+
+  // Taking our own guard entry away is a history step, and the browser "restores" the scroll
+  // position it remembered for the entry below - which threw the page back up while the
+  // person was scrolling (a Back/Close button scrolling out of view starts this). Keep the
+  // page exactly where it is instead.
+  function dropGuard() {
+    keepScroll = { x: window.scrollX, y: window.scrollY };
+    var mode = null;
+    try { mode = history.scrollRestoration; history.scrollRestoration = 'manual'; } catch (e) { mode = null; }
+    ignorePop++;
+    try { history.back(); } catch (e) { ignorePop--; keepScroll = null; }
+    setTimeout(function () { try { if (mode) history.scrollRestoration = mode; } catch (e) { /* ignore */ } }, 400);
+  }
+  function restoreScroll() {
+    if (!keepScroll) return;
+    var k = keepScroll; keepScroll = null;
+    var put = function () { try { window.scrollTo({ left: k.x, top: k.y, behavior: 'instant' }); } catch (e) { window.scrollTo(k.x, k.y); } };
+    put(); requestAnimationFrame(put);
   }
   function syncSoon(ms) {
     if (syncTimer) return;
@@ -144,7 +164,7 @@
   }
 
   window.addEventListener('popstate', function () {
-    if (ignorePop > 0) { ignorePop--; return; }
+    if (ignorePop > 0) { ignorePop--; restoreScroll(); return; }
     if (!guardActive) return;                              // somebody else's navigation (e.g. #hash)
     if (history.state && history.state[GUARD]) return;     // still on the guard: not our Back
     // The user's Back keeps the same address (the guard was pushed without changing it). A different address

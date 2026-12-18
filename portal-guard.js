@@ -23,14 +23,51 @@
 
   var SESSION_KEY = 'softschool_session';
   var TOKEN_KEY = 'softschool_api_token';
+  var TOKEN_KEEP = 'softschool_api_token_keep';
+  var TAB_PORTAL_KEY = 'softschool_portal';             // this tab's own copy of the portal user (sessionStorage)
   var API = 'https://thesoftschool.com/api/school/portal-me';
 
   function readSession() {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY)) || null; } catch (e) { return null; }
   }
+  function readJSON(store, key) { try { return JSON.parse(store.getItem(key)) || null; } catch (e) { return null; } }
+  function tabToken() {
+    try { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEEP) || null; } catch (e) { return null; }
+  }
+  function b64d(s) {
+    s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    return decodeURIComponent(escape(atob(s)));
+  }
+  /** The sign-in name inside this tab's session key ("admin1", or "portal:<staffId>:<tag>"). */
+  function tokenUser(t) {
+    if (!t) return null;
+    try {
+      var outer = b64d(t.slice(0, t.lastIndexOf('.'))).split('.');
+      return outer.length === 3 ? b64d(outer[1]) : null;
+    } catch (e) { return null; }
+  }
+
+  // WHO IS SIGNED IN IN THIS TAB decides, not the record shared by every tab of the browser:
+  // the school admin signing in in another tab must never lift a portal user's limits here,
+  // and a portal user signing in elsewhere must never limit the admin here.
   var session = readSession();
-  var portal = session && session.school && session.school.portal;
-  if (!portal) return;                                   // the school admin: nothing to limit
+  var shared = session && session.school && session.school.portal;
+  var tUser = tokenUser(tabToken());
+  var portalTab = !!(tUser && tUser.indexOf('portal:') === 0);
+  if (tUser && !portalTab) { window.__ssPortalMode = false; return; }      // this tab is the school admin
+  var portal = null, pending = false;
+  if (portalTab) {
+    var sid = tUser.split(':')[1];
+    var own = readJSON(sessionStorage, TAB_PORTAL_KEY);
+    portal = (own && own.staffId === sid) ? own : (shared && shared.staffId === sid ? shared : null);
+    if (!portal) { pending = true; portal = { staffId: sid, roleName: '', access: {}, whoHas: {} }; }   // ask the server first
+  } else {
+    portal = shared;                                     // no key in this tab: go by the saved sign-in
+    if (!portal) { window.__ssPortalMode = false; return; }               // the school admin: nothing to limit
+  }
+  window.__ssPortalMode = true;
+  try { sessionStorage.setItem(TAB_PORTAL_KEY, JSON.stringify(portal)); } catch (e) { /* ignore */ }
 
   // ── pages ──
   var PAGE_BY_FILE = {
@@ -56,18 +93,30 @@
   function firstPage() { for (var i = 0; i < ORDER.length; i++) if (canOpen(ORDER[i])) return ORDER[i]; return null; }
 
   function signOut() {
-    try { if (window.SoftSchoolAdmin && window.SoftSchoolAdmin.clearSession) window.SoftSchoolAdmin.clearSession(); } catch (e) { /* ignore */ }
-    try { localStorage.removeItem(SESSION_KEY); sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ }
+    var mine = tabToken();
+    try {
+      // the saved sign-in is only cleared when it is this portal user's (never the admin's from another tab)
+      var s = readSession();
+      if (s && s.school && s.school.portal && s.school.portal.staffId === portal.staffId) {
+        if (window.SoftSchoolAdmin && window.SoftSchoolAdmin.clearSession) window.SoftSchoolAdmin.clearSession();
+        localStorage.removeItem(SESSION_KEY);
+      }
+      if (mine && localStorage.getItem(TOKEN_KEEP) === mine) localStorage.removeItem(TOKEN_KEEP);
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TAB_PORTAL_KEY);
+    } catch (e) { /* ignore */ }
     location.replace('index.html');
   }
 
   // 1. a page they cannot open: leave before it is drawn
-  if (page && !canOpen(page)) {
+  function leaveIfDenied() {
+    if (!page || canOpen(page)) return false;
     var to = firstPage();
-    if (!to) { signOut(); return; }
+    if (!to) { signOut(); return true; }
     location.replace(FILE_BY_PAGE[to] + '?denied=' + encodeURIComponent(page));
-    return;
+    return true;
   }
+  if (!pending && leaveIfDenied()) return;
 
   // ── text (Urdu when the portal is in Urdu) ──
   function T(key, en, vars) {
@@ -212,6 +261,11 @@
       'background:rgba(59,130,246,.14);color:#60a5fa;border:1px solid rgba(59,130,246,.3);white-space:nowrap;}' +
     '.pg-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483001;padding:11px 16px;border-radius:12px;' +
       'background:rgba(24,12,14,.95);color:#fff;border:1px solid rgba(239,68,68,.6);font:500 13px Inter,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.35);}';
+  if (pending) {
+    // Not known yet who this is allowed to be: show nothing until the server answers (refresh below).
+    css += 'html.pg-pending body{visibility:hidden!important;}';
+    document.documentElement.classList.add('pg-pending');
+  }
   function addStyle() {
     if (document.getElementById('pg-style')) return;
     var st = document.createElement('style');
@@ -402,8 +456,11 @@
   }
 
   // ── start ──
+  var started = false;
   function start() {
     addStyle();
+    if (pending || started) return;          // refresh() starts the page once the server has answered
+    started = true;
     apply();
     wrapSettings();
     setTimeout(fixSettings, 0);
@@ -419,34 +476,40 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
   // ── keep role and access current ──
+  function startWhenReady() {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  }
   function refresh() {
-    var token = null;
-    try { token = sessionStorage.getItem(TOKEN_KEY); } catch (e) { token = null; }
-    if (!token) return;
+    var token = tabToken();
+    if (!token) { if (pending) signOut(); return; }
     fetch(API, { headers: { 'Authorization': 'Bearer ' + token } })
       .then(function (res) {
         if (res.status === 401) { signOut(); return null; }
         return res.ok ? res.json() : null;
       })
       .then(function (fresh) {
-        if (!fresh || !fresh.access) return;
+        if (!fresh || !fresh.access) { if (pending) signOut(); return; }
         var before = JSON.stringify(portal);
+        try { sessionStorage.setItem(TAB_PORTAL_KEY, JSON.stringify(fresh)); } catch (e) { /* ignore */ }
         var s = readSession();
-        if (!s || !s.school) return;
-        s.school.portal = fresh;
-        try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
-        if (JSON.stringify(fresh) === before) return;
+        if (s && s.school && (!s.school.portal || s.school.portal.staffId === fresh.staffId)) {
+          s.school.portal = fresh;                 // the saved sign-in is this person's: keep it current too
+          try { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
+        }
         portal = fresh;
-        if (page && !canOpen(page)) {
-          var to = firstPage();
-          if (!to) { signOut(); return; }
-          location.replace(FILE_BY_PAGE[to] + '?denied=' + encodeURIComponent(page));
+        if (pending) {
+          pending = false;
+          if (leaveIfDenied()) return;
+          document.documentElement.classList.remove('pg-pending');
+          startWhenReady();
           return;
         }
+        if (JSON.stringify(fresh) === before) return;
+        if (leaveIfDenied()) return;
         unlockAll(); apply(); fixSettings();
         var chip = document.getElementById('pg-role-chip'); if (chip) chip.textContent = portal.roleName || '';
       })
-      .catch(function () { /* offline: keep what we have */ });
+      .catch(function () { if (pending) signOut(); /* otherwise offline: keep what we have */ });
   }
   refresh();
 
