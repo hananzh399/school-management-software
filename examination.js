@@ -2028,7 +2028,7 @@
        A paper reaches a card only when its exam/term matches the card's term (a Final Term card holds
        Final Term papers only, and all of them) and it was written for the student's class / section.
        ============================================================ */
-    let CARD = { tab: "class", subj: "", q: "", reg: "", pick: {}, extra: {} };
+    let CARD = { tab: "class", subj: "", q: "", reg: "", pick: {} };
     const tKey = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
     const sameTerm = (a, b) => tKey(a) === tKey(b);
     const sameSubj = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -2084,72 +2084,19 @@
         const pct = out ? got / out * 100 : 0;
         return { list, ids, subs, got, out, pct, g: gradeOf(pct), failed: subs.some(x => !x.pass), year: (last || iso(new Date())).slice(0, 4) };
     }
-    /* ───────── several exams on one mark sheet ───────── */
-    /* every other exam / term (including ones the school made itself) with a published result for this class */
-    function otherTerms(term, cls) {
-        const by = {};
-        db.papers.forEach(p => {
-            const r = db.results[p.id], k = tKey(p.term);
-            if (p.cls !== cls || !k || k === tKey(term) || !r || r.status !== "published") return;
-            if (!by[k] || pDate(p) < by[k].date) by[k] = { term: p.term, date: pDate(p) };
-        });
-        return Object.keys(by).map(k => by[k]).sort((a, b) => a.date.localeCompare(b.date) || natural(a.term, b.term)).map(x => x.term);
-    }
-    function sheetTerms(term, cls) {
-        const on = otherTerms(term, cls).filter(t => CARD.extra[tKey(t)]).concat([term]);
-        const first = t => termPapers(t, cls).map(pDate).sort()[0] || "";
-        return on.sort((a, b) => first(a).localeCompare(first(b)));
-    }
-    function sheetOf(s, term) {
-        const main = cardOf(s, term);
-        const parts = sheetTerms(term, s.cls).map(t => ({ term: t, c: sameTerm(t, term) ? main : cardOf(s, t) })).filter(x => x.c.subs.length);
-        const by = {};
-        parts.forEach((part, i) => part.c.subs.forEach(x => {
-            const k = x.s.trim().toLowerCase(), row = by[k] || (by[k] = { s: x.s, cells: [], m: 0, total: 0, sat: false });
-            row.cells[i] = x; row.total = r1(row.total + x.total);
-            if (!x.abs) { row.m = r1(row.m + x.m); row.sat = true; }
-        }));
-        const subs = Object.keys(by).map(k => {
-            const x = by[k], pct = x.total ? x.m / x.total * 100 : 0;
-            return Object.assign(x, { abs: !x.sat, pct, g: gradeOf(pct).grade, pass: x.sat && isPass(pct) });
-        }).sort((a, b) => natural(a.s, b.s));
-        const got = r1(parts.reduce((n, x) => n + x.c.got, 0)), out = r1(parts.reduce((n, x) => n + x.c.out, 0)), pct = out ? got / out * 100 : 0;
-        return { list: main.list, ids: main.ids, parts, subs, got, out, pct, g: gradeOf(pct), failed: subs.some(x => !x.pass), year: parts.map(x => x.c.year).sort().pop() || main.year };
-    }
-    const remarkKey = (s, d) => "ss-rc-remark|" + s.reg + "|" + d.year + "|" + d.parts.map(x => tKey(x.term)).join("+");
-    const remarkMemo = {};
-    function remarkOf(s, d) {
-        const k = remarkKey(s, d);
-        if (remarkMemo[k] != null) return remarkMemo[k];
-        try { return localStorage.getItem(k) || ""; } catch (e) { return ""; }
-    }
-    function saveRemark(s, d, v) {
-        const k = remarkKey(s, d); remarkMemo[k] = v;
-        try { localStorage.setItem(k, v); } catch (e) { /* kept for this visit only */ }
-    }
     function classCards(ro, term) {
-        const cards = {}; ro.forEach(s => { cards[s.reg] = sheetOf(s, term); });
+        const cards = {}; ro.forEach(s => { cards[s.reg] = cardOf(s, term); });
         const scored = ro.filter(s => cards[s.reg].subs.length).map(s => ({ reg: s.reg, pct: cards[s.reg].pct })).sort((a, b) => b.pct - a.pct);
         const pos = {}; scored.forEach((x, i) => { pos[x.reg] = i && Math.abs(scored[i - 1].pct - x.pct) < 1e-9 ? pos[scored[i - 1].reg] : i + 1; });
         return { cards, pos, count: scored.length };
     }
     function cardHtml(s, d, pos, count, term) {
-        const many = d.parts.length > 1, names = (d.parts.length ? d.parts.map(x => x.term) : [term]).map(x => T(x)).join(" · ");
-        const mark = x => !x ? "—" : (x.abs ? T("Abs") : SSX.esc(x.m)) + (many ? " / " + SSX.esc(x.total) : "");
-        const head = many ? d.parts.map(x => "<th>" + esc(T(x.term)) + "</th>").join("") + "<th>Total</th><th>Obtained</th>" : "<th>Total</th><th>Obtained</th>";
-        const row = x => "<tr><td>" + esc(x.s) + "</td>" + (many ? d.parts.map((p, i) => "<td>" + mark(x.cells[i]) + "</td>").join("") + "<td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td>" : "<td>" + SSX.esc(x.total) + "</td><td>" + mark(x.cells[0]) + "</td>") +
-            "<td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : esc(x.g)) + "</td><td>" + (x.pass ? T("Pass") : x.abs ? T("Absent") : T("Fail")) + "</td></tr>";
-        const summary = !many ? "" : '<table style="margin-top:12px"><thead><tr><th>Exam / Term</th><th>Total Marks</th><th>Obtained Marks</th><th>Percentage</th><th>Grade</th></tr></thead><tbody>' +
-            d.parts.map(x => "<tr><td>" + esc(T(x.term)) + "</td><td>" + SSX.esc(x.c.out) + "</td><td>" + SSX.esc(x.c.got) + "</td><td>" + x.c.pct.toFixed(1) + "%</td><td>" + esc(x.c.g.grade) + "</td></tr>").join("") + "</tbody></table>";
-        const note = remarkOf(s, d) || d.g.remark;
-        return '<div class="doc-rc pg-break">' + docHead("Result Card — " + esc(names) + " " + esc(d.year)) +
+        return '<div class="doc-rc pg-break">' + docHead("Result Card — " + esc(T(term)) + " " + esc(d.year)) +
             "<dl><dt>Name</dt><dd>" + esc(s.name) + "</dd><dt>Roll No</dt><dd>" + esc(s.roll || "—") + "</dd><dt>Father</dt><dd>" + esc(s.father || "—") + "</dd><dt>Reg No</dt><dd>" + esc(s.reg) + "</dd><dt>Class</dt><dd>" + esc(clsLabel(s.cls, s.section)) + "</dd><dt>Position</dt><dd>" + (pos ? pos + " of " + count : "—") + "</dd></dl>" +
-            "<table" + (d.parts.length > 3 ? ' style="font-size:10px"' : "") + "><thead><tr><th>Subject</th>" + head + "<th>%</th><th>Grade</th><th>Status</th></tr></thead><tbody>" +
-            (d.subs.length ? d.subs.map(row).join("") : '<tr><td colspan="6" style="text-align:center">' + T("No published papers for this term") + "</td></tr>") +
-            "</tbody></table>" + summary +
-            '<div class="sum"><span>Total Marks: ' + r1(d.out) + "</span><span>Obtained Marks: " + r1(d.got) + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div>" +
-            '<div style="border:1px solid #111;border-radius:4px;padding:8px 10px;min-height:54px;margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere">Teacher Remarks: <b class="rc-note">' + esc(note) + "</b></div>" +
-            '<div class="sig" style="margin-top:46px"><span>Class Teacher</span><span>Parent / Guardian</span><span>Principal</span></div></div>';
+            '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th><th>Status</th></tr></thead><tbody>' +
+            (d.subs.length ? d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : esc(x.g)) + "</td><td>" + (x.pass ? T("Pass") : x.abs ? T("Absent") : T("Fail")) + "</td></tr>").join("")
+                : '<tr><td colspan="6" style="text-align:center">' + T("No published papers for this term") + "</td></tr>") +
+            '</tbody></table><div class="sum"><span>Total: ' + r1(d.got) + " / " + r1(d.out) + "</span><span>Percentage: " + d.pct.toFixed(1) + "%</span><span>Grade: " + esc(d.g.grade) + "</span><span>Result: " + (d.failed ? T("FAIL") : T("PASS")) + "</span></div><div>Remarks: <b>" + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
     }
 
     /* ───────── one subject paper, whole class ───────── */
@@ -2222,8 +2169,7 @@
         if (!ro.some(s => s.reg === CARD.reg)) CARD.reg = "";
         ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Search a student to build the report card for the whole term."),
             '<button class="ex-btn ghost" id="rc-all"><i class="fas fa-layer-group"></i> ' + T("Print all cards") + '</button><button class="ex-btn ghost" id="rc-share" disabled><i class="fas fa-share-nodes"></i> ' + T("Share picture") + '</button><button class="ex-btn" id="rc-print" disabled><i class="fas fa-print"></i> ' + T("Print card") + "</button>") + dataBanner() +
-            '<div class="ex-panel">' + seg + termClassBar(field(T("Search student"), '<input type="search" id="rc-q" placeholder="' + esc(T("Name, roll no or reg no")) + '" value="' + esc(CARD.q) + '" autocomplete="off">')) +
-            (otherTerms(term, cls).length ? '<p class="ex-note"><b>' + T("Also show on this mark sheet:") + "</b> " + otherTerms(term, cls).map(t => '<label style="display:inline-block;margin:4px 12px 0 0"><input type="checkbox" data-term="' + esc(tKey(t)) + '"' + (CARD.extra[tKey(t)] ? " checked" : "") + "> " + esc(T(t)) + "</label>").join("") + "</p>" : "") + "</div>" +
+            '<div class="ex-panel">' + seg + termClassBar(field(T("Search student"), '<input type="search" id="rc-q" placeholder="' + esc(T("Name, roll no or reg no")) + '" value="' + esc(CARD.q) + '" autocomplete="off">')) + "</div>" +
             (!ro.length ? '<div class="ex-panel">' + empty("user-slash", T("No students in this class"), T("Add students in Student Management.")) + "</div>" :
                 '<div class="ex-panel"><h3><i class="fas fa-user-graduate"></i> ' + T("Students") + ' <small id="rc-count"></small></h3><div class="ex-stulist" id="rc-found"></div></div><div id="rc-card"></div>');
         bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs();
@@ -2253,8 +2199,8 @@
                         (e.m === "" ? '<span class="muted">—</span>' : (isAbs(e.m) ? '<span class="ex-chip warn">' + T("Absent") + "</span>" : "<b>" + esc(e.m) + "</b>") + ' <span class="muted">/ ' + SSX.esc(e.r.total) + "</span>") + "</td><td>" +
                         (e.why ? '<span class="ex-chip ' + (e.r ? "warn" : "") + '">' + e.why + "</span>" + (e.r && e.r.status !== "published" ? " " + link("#results/" + e.p.id, T("Open")) : "") : d.ids.has(e.p.id) ? '<span class="ex-chip ok">' + T("On card") + "</span>" : '<span class="ex-chip">' + T("Another paper of this subject is used") + "</span>") + "</td></tr>").join("") + "</tbody></table></div>"
                     : empty("file-circle-question", "No " + esc(T(term)) + " papers for " + esc(clsLabel(st.cls, st.section)), T("Only papers of the selected exam are added to this report card."))) +
-                (otherTxt ? '<p class="ex-note"><i class="fas fa-circle-info"></i> ' + T("This student also has marks in other exams:") + " " + otherTxt + ". " + T("Tick them above to add them to this mark sheet.") + "</p>" : "") + "</div>" +
-                (d.subs.length ? '<div class="ex-panel"><h3><i class="fas fa-pen"></i> ' + T("Teacher Remarks") + '</h3><textarea id="rc-remark" rows="3" maxlength="300" style="width:100%;box-sizing:border-box" placeholder="' + esc(d.g.remark) + '">' + esc(remarkOf(st, d)) + '</textarea></div><div class="ex-cards doc">' + cardHtml(st, d, CC.pos[st.reg], CC.count, term) + "</div>"
+                (otherTxt ? '<p class="ex-note"><i class="fas fa-circle-info"></i> ' + T("This student also has marks in other exams:") + " " + otherTxt + ". " + T("Change Exam / Term above to make that card.") + "</p>" : "") + "</div>" +
+                (d.subs.length ? '<div class="ex-cards doc">' + cardHtml(st, d, CC.pos[st.reg], CC.count, term) + "</div>"
                     : '<div class="ex-panel">' + empty("award", T("Nothing on the card yet"), T("Publish this student's papers for the selected exam in") + " " + link("#results", T("Result Upload")) + ".") + "</div>");
             $$("[data-inc]", box).forEach(i => i.addEventListener("change", () => {
                 const e = d.list.find(x => x.p.id === i.dataset.inc); if (!e) return;
@@ -2263,11 +2209,9 @@
                 else ids = ids.filter(id => id !== e.p.id);
                 CARD.pick[pickKey(st, term)] = ids; CC = classCards(ro, term); drawFound(); drawCard();
             }));
-            const rm = $("#rc-remark"); if (rm) rm.addEventListener("input", () => { saveRemark(st, d, rm.value); const out = $(".rc-note", box); if (out) out.textContent = rm.value || d.g.remark; });
             const rs = $("#rc-reset"); if (rs) rs.addEventListener("click", () => { delete CARD.pick[pickKey(st, term)]; CC = classCards(ro, term); drawFound(); drawCard(); });
         };
         if (ro.length) { drawFound(); drawCard(); }
-        $$("[data-term]").forEach(i => i.addEventListener("change", () => { CARD.extra[i.dataset.term] = i.checked; CC = classCards(ro, term); drawFound(); drawCard(); }));
         const q = $("#rc-q"); if (q) q.addEventListener("input", () => { CARD.q = q.value; drawFound(); });
         const one = () => { const st = ro.find(s => s.reg === CARD.reg); return st && CC.cards[st.reg].subs.length ? st : null; };
         $("#rc-print").addEventListener("click", () => { const st = one(); if (st) printDoc("Report Card — " + st.name, '<div class="doc">' + cardHtml(st, CC.cards[st.reg], CC.pos[st.reg], CC.count, term) + "</div>"); });

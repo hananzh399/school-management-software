@@ -1954,6 +1954,12 @@
       "spa.savedToast": "Portal access saved for {name}.",
       "spa.portalDeleted": "Deleted portal",
 
+      // ─── Staff portal limits (portal-guard.js) ───
+      "pg.admin": "Admin",
+      "pg.notForYou": "Not accessible for you",
+      "pg.accessibleTo": "Accessible to: {who}",
+      "pg.pageDenied": "{page} is not accessible for you.",
+
       // ───────── ADD NEW ENGLISH KEYS ABOVE THIS LINE ─────────
       'zz.marker.en': ''
     },
@@ -3867,6 +3873,12 @@
       "spa.removedToast": "{name} کی پورٹل رسائی ختم کر دی گئی۔",
       "spa.savedToast": "{name} کی پورٹل رسائی محفوظ ہو گئی۔",
       "spa.portalDeleted": "حذف شدہ پورٹل",
+
+      // ─── Staff portal limits (portal-guard.js) ───
+      "pg.admin": "ایڈمن",
+      "pg.notForYou": "یہ آپ کے لیے دستیاب نہیں",
+      "pg.accessibleTo": "یہ ان کے لیے دستیاب ہے: {who}",
+      "pg.pageDenied": "{page} آپ کے لیے دستیاب نہیں۔",
 
       // ───────── ADD NEW URDU KEYS ABOVE THIS LINE ─────────
       'zz.marker.ur': ''

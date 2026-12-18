@@ -2764,3 +2764,20 @@ html.app-mode #autoLoginOverlay { background: #0B2B28 !important; color: #fff !i
   .hero-break { display: none; }
   .btn-get-apps { width: 100%; padding: 10px 16px; font-size: 0.88rem; line-height: normal; }
 }
+
+/* Staff portal sign-in: the role sits centred under the school name, e.g. "[Accountant]" */
+.ll-role {
+  margin-top: 10px; font: 600 clamp(1rem, 3.4vw, 1.3rem)/1.2 'Space Grotesk', 'Inter', sans-serif;
+  color: var(--loader-green); letter-spacing: 0.02em; text-align: center;
+  opacity: 0; transform: translateY(10px); transition: opacity .55s .35s ease, transform .55s .35s cubic-bezier(.2,.8,.2,1);
+}
+.ll-role[hidden] { display: none; }
+.ll-msg.show .ll-role { opacity: 1; transform: none; }
+.portal-login-hint { color: var(--ink-soft); font-size: 0.78rem; }
+/* four role tabs (Admin, Teacher, Parent, Portal) must fit a phone */
+.login-role-switch { gap: 1rem; }
+@media (max-width: 440px) {
+  .login-role-switch { gap: 0.6rem; }
+  .role-tab-circle { width: 58px; height: 58px; font-size: 1.05rem; }
+  .role-tab-label { font-size: 0.74rem; }
+}

@@ -146,7 +146,7 @@ function togglePw() {
    in arcs while a login request runs. On success the dots become a "Welcome" + the school /
    teacher / parent name; on failure they become "Invalid user". */
 const LoginLoader = (function () {
-  let el, dotsWrap, caption, msg, eyebrow, main, dots = [], hops = [], order = [0, 1, 2, 3], timer = null, step = 0, hideTimer = null;
+  let el, dotsWrap, caption, msg, eyebrow, main, role, dots = [], hops = [], order = [0, 1, 2, 3], timer = null, step = 0, hideTimer = null;
   const GAP = 34;
 
   function build() {
@@ -177,7 +177,8 @@ const LoginLoader = (function () {
     eyebrow = document.createElement("div"); eyebrow.className = "ll-eyebrow";
     main = document.createElement("div"); main.className = "ll-main";
     const line = document.createElement("div"); line.className = "ll-line";
-    msg.appendChild(eyebrow); msg.appendChild(main); msg.appendChild(line);
+    role = document.createElement("div"); role.className = "ll-role";   // "[Accountant]" under the school name (staff portals)
+    msg.appendChild(eyebrow); msg.appendChild(main); msg.appendChild(role); msg.appendChild(line);
     stage.appendChild(dotsWrap); stage.appendChild(caption); stage.appendChild(msg);
     el.appendChild(stage);
     document.body.appendChild(el);
@@ -222,10 +223,12 @@ const LoginLoader = (function () {
     timer = setInterval(swapStep, 900);
   }
 
-  function showMsg(eyebrowText, mainText, cls) {
+  function showMsg(eyebrowText, mainText, cls, roleText) {
     stop();
     eyebrow.textContent = eyebrowText;
     main.textContent = mainText;
+    role.textContent = roleText ? "[" + roleText + "]" : "";
+    role.hidden = !roleText;
     msg.className = "ll-msg " + (cls || "");
     el.classList.add("done");
     requestAnimationFrame(() => requestAnimationFrame(() => msg.classList.add("show")));
@@ -242,7 +245,7 @@ const LoginLoader = (function () {
   return {
     show: show,
     hide: hide,
-    success: (name) => { if (el) showMsg("Welcome", name || "Welcome", ""); },
+    success: (name, roleName) => { if (el) showMsg("Welcome", name || "Welcome", "", roleName); },
     fail: (text, hideAfter) => {
       if (!el) return;
       showMsg("Access denied", text || "Invalid user", "invalid");
@@ -1256,8 +1259,8 @@ function closeLoginOutside(e) {
 /* ── LOGIN ROLE SWITCHING (admin / teacher / parent) ──
    A persistent tab row stays visible at the top of the login card;
    clicking a tab just swaps which form is shown beneath it. ── */
-const LOGIN_STEP_IDS = ["adminLoginStep", "teacherLoginStep", "parentLoginStep", "parentSignupStep"];
-const LOGIN_STEP_BY_ROLE = { admin: "adminLoginStep", teacher: "teacherLoginStep", parent: "parentLoginStep" };
+const LOGIN_STEP_IDS = ["adminLoginStep", "teacherLoginStep", "parentLoginStep", "parentSignupStep", "portalLoginStep"];
+const LOGIN_STEP_BY_ROLE = { admin: "adminLoginStep", teacher: "teacherLoginStep", parent: "parentLoginStep", portal: "portalLoginStep" };
 
 function showLoginStep(stepId) {
   LOGIN_STEP_IDS.forEach((id) => {
@@ -1358,6 +1361,93 @@ function handleTeacherLoginIndex(e) {
     LoginLoader.success(result.teacher.name);
     setTimeout(() => { window.location.href = "teacher-portal.html"; }, 1700);
   }, 700);
+}
+
+/* ── STAFF PORTAL LOGIN ──
+   Staff given a portal (Accountant, Receptionist ...) in Staff Management sign in with
+   their own username + password. POST /api/school/portal-login answers with the same
+   school record as the admin login plus "portal" (role, access), so they land on the
+   normal admin pages, which portal-guard.js then limits to what they may use. */
+function togglePortalPw() {
+  const pw = document.getElementById("portalPassword");
+  const icon = document.getElementById("eyeIconPortal");
+  if (!pw || !icon) return;
+  const show = pw.type === "password";
+  pw.type = show ? "text" : "password";
+  icon.className = show ? "fas fa-eye-slash" : "fas fa-eye";
+}
+
+const PORTAL_FIRST_PAGE = [
+  ["dashboard", "main.html"], ["students", "manage-students.html"], ["staff", "manage-staff.html"],
+  ["attendance", "attendance.html"], ["finance", "manage-finance.html"], ["reports", "reports.html"],
+  ["announcements", "announcements.html"], ["examination", "examination.html"],
+  ["sessions", "sessions.html"], ["settings", "settings.html"]
+];
+
+async function handlePortalLogin(e) {
+  e.preventDefault();
+  const userInput = document.getElementById("portalUsername");
+  const passInput = document.getElementById("portalPassword");
+  const btn = document.getElementById("portalLoginBtn");
+  const card = document.getElementById("loginCard");
+  [userInput, passInput].forEach((el) => el.classList.remove("error"));
+
+  const username = userInput.value.trim();
+  if (!username) { userInput.classList.add("error"); showToast("Please enter your portal username.", "error"); return; }
+  if (!passInput.value) { passInput.classList.add("error"); showToast("Please enter your password.", "error"); return; }
+  if (username.length > 30 || passInput.value.length > 128) {
+    userInput.classList.add("error"); showToast("Invalid username or password.", "error"); return;
+  }
+
+  const origText = btn.innerHTML;
+  btn.textContent = "Signing in…";
+  btn.disabled = true;
+  btn.style.opacity = "0.8";
+  LoginLoader.show();
+
+  let res = null, data = null;
+  try {
+    res = await fetch("https://thesoftschool.com/api/school/portal-login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: username, password: passInput.value })
+    });
+    try { data = await res.json(); } catch (err) { data = null; }
+  } catch (err) {
+    res = null;
+  }
+  btn.innerHTML = origText;
+  btn.disabled = false;
+  btn.style.opacity = "";
+
+  if (!res || !res.ok || !data || !data.portal || !data.sessionToken) {
+    const status = res ? res.status : 0;
+    const code = data && data.error;
+    if (status === 401) LoginLoader.fail("Invalid user"); else LoginLoader.hide();
+    passInput.classList.add("error");
+    if (card) {
+      card.classList.add("shake");
+      card.addEventListener("animationend", () => card.classList.remove("shake"), { once: true });
+    }
+    if (!res) showToast("Couldn't reach the server. Check your connection and try again.", "error");
+    else if (status === 429) showToast(code || "Too many failed login attempts. Please try again later.", "error");
+    else if (code === "blocked") showToast("Your school's access has been suspended. Please contact support.", "error");
+    else if (code === "expired") showToast("Your school's plan has expired. Please contact your school admin.", "error");
+    else if (code === "portal_inactive") showToast("Your portal access is turned off. Please contact your school admin.", "error");
+    else showToast(code || "Invalid username or password.", "error");
+    return;
+  }
+
+  // A different person signed in on this device: never auto-login the admin afterwards.
+  try { SoftSchoolAuth.clearRememberMe(); } catch (err) { /* ignore */ }
+  try { if (window.__clearPortalLogin) window.__clearPortalLogin(); } catch (err) { /* ignore */ }
+  SoftSchoolAuth.startSession({ ok: true, school: data });
+
+  const access = data.portal.access || {};
+  const first = PORTAL_FIRST_PAGE.find((p) => access[p[0]] && access[p[0]].length);
+  const schoolName = data.portal.schoolName || data.name || "Welcome";
+  LoginLoader.success(schoolName, data.portal.roleName || "");
+  setTimeout(() => { window.location.href = first ? first[1] : "index.html"; }, 1900);
 }
 
 /* ── PARENT LOGIN + SIGN UP ──

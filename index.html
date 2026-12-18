@@ -956,6 +956,10 @@ html.splash-on body > :not(#splash) * { animation-play-state: paused !important;
           <span class="role-tab-circle"><i class="fas fa-user-friends"></i></span>
           <span class="role-tab-label">Parent</span>
         </button>
+        <button type="button" class="role-tab" data-role="portal" onclick="selectLoginRole('portal')">
+          <span class="role-tab-circle"><i class="fas fa-id-badge"></i></span>
+          <span class="role-tab-label">Portal</span>
+        </button>
       </div>
 
       <!-- ADMIN LOGIN (shown by default) -->
@@ -1014,6 +1018,31 @@ html.splash-on body > :not(#splash) * { animation-play-state: paused !important;
           </label>
 
           <button type="submit" class="btn-login btn-ripple" id="teacherLoginBtnIndex"><i class="fas fa-lock"></i> Login</button>
+        </form>
+      </div>
+
+      <!-- STAFF PORTAL LOGIN (Accountant, Receptionist ... — portals made in Settings > Portals,
+           username + password set in Staff Management > Portal Access) -->
+      <div class="login-step" id="portalLoginStep" style="display:none;">
+        <form id="portalLoginForm" onsubmit="handlePortalLogin(event)" novalidate>
+          <div class="field-group field-group-underline">
+            <div class="field-wrap field-wrap-underline">
+              <i class="fas fa-user field-icon"></i>
+              <input type="text" id="portalUsername" placeholder="Your Portal Username*" required autocomplete="username" autocapitalize="off" spellcheck="false" aria-label="Portal username">
+            </div>
+          </div>
+          <div class="field-group field-group-underline">
+            <div class="field-wrap field-wrap-underline">
+              <i class="fas fa-lock field-icon"></i>
+              <input type="password" id="portalPassword" placeholder="Your Password*" required autocomplete="current-password" aria-label="Password">
+              <button type="button" class="pw-toggle" onclick="togglePortalPw()" id="eyeBtnPortal" aria-label="Toggle password visibility">
+                <i class="fas fa-eye" id="eyeIconPortal"></i>
+              </button>
+            </div>
+            <div class="forgot portal-login-hint">Forgot your password? Ask your school admin to set a new one.</div>
+          </div>
+
+          <button type="submit" class="btn-login btn-ripple" id="portalLoginBtn"><i class="fas fa-lock"></i> Login</button>
         </form>
       </div>
 

@@ -32,6 +32,16 @@
     'use strict';
     if (window.SoftSchoolSetupCheck) return;
 
+    // Staff portal users (Accountant ...) cannot change sessions or settings: the admin's
+    // "finish your setup" pop-up is not for them. Nothing is checked and nothing is blocked.
+    try {
+        var __sess = JSON.parse(localStorage.getItem('softschool_session') || 'null');
+        if (__sess && __sess.school && __sess.school.portal) {
+            window.SoftSchoolSetupCheck = { run: function () {}, evaluate: function () { return Promise.resolve(null); }, blockAdmission: function () { return false; }, close: function () {} };
+            return;
+        }
+    } catch (e) { /* not readable: carry on as before */ }
+
     var ORIGIN = (typeof window.SOFTSCHOOL_API_ORIGIN === 'string' && window.SOFTSCHOOL_API_ORIGIN.trim())
         ? window.SOFTSCHOOL_API_ORIGIN.trim().replace(/\/+$/, '')
         : 'https://thesoftschool.com';

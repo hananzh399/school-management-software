@@ -154,7 +154,10 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
         if (school.__invalid) { invalidate("not_found"); return; }   // account deleted
         if (!school.schoolId) return;                     // not a real school record: never store it
         if (school.status === "blocked") { invalidate("blocked"); return; }
-        /* Keep the cached session fresh (locks/limits/plan may have changed). */
+        /* Keep the cached session fresh (locks/limits/plan may have changed).
+           Signed out meanwhile (logout, or portal-guard.js ended a staff portal session)?
+           Then never write a session back: that would sign the person in again. */
+        if (!getSession()) return;
         const cached = getCurrentSchool() || {};
         setSession(Object.assign({}, cached, school));
         /* Let the page react right away if something it shows depends on the fresh record
