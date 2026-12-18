@@ -4611,3 +4611,17 @@ body { min-height: 100vh; min-height: 100dvh; }
     .spa-cred { grid-template-columns: 1fr; }
     .spa-feats { grid-template-columns: 1fr; }
 }
+
+
+/* ---- Staff role (teaching) / rank (non-teaching) chip beside the name ---- */
+.staff-name-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; vertical-align: middle; }
+.staff-role-chip {
+    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; line-height: 1.5; letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+.staff-role-teaching { background: rgba(99,102,241,0.14); color: #4f46e5; border: 1px solid rgba(99,102,241,0.3); }
+.staff-role-rank     { background: rgba(245,158,11,0.15); color: #b45309; border: 1px solid rgba(245,158,11,0.35); }
+[data-theme="dark"] .staff-role-teaching { color: #a5b4fc; }
+[data-theme="dark"] .staff-role-rank     { color: #fbbf24; }
+.profile-name .staff-role-chip { margin-left: 10px; font-size: 12px; vertical-align: middle; }

@@ -6969,8 +6969,8 @@ function renderTeachingSalaries(filterText = '') {
                     <div style="font-weight:600;">${SSX.esc(t.name)}</div>
                     <div style="font-size:11px; color:var(--text-secondary);">${t.classes ? 'Class ' + t.classes : ''}</div>
                 </td>
-                <td>${SSX.esc(t.subjects || 'Teacher')}</td>
-                <td><strong>RS ${basicSalary.toLocaleString()}</strong></td>
+                <td>${SSX.esc(t.teacherRole || t.subjects || 'Teacher')}</td>
+                <td><strong class="salary-amount">RS ${basicSalary.toLocaleString()}</strong></td>
                 <td>${fineLabel}</td>
                 <td><strong style="color:#eab308;">RS ${advance.toLocaleString()}</strong></td>
                 <td>
@@ -7030,7 +7030,7 @@ function renderNonTeachingSalaries(filterText = '') {
                     <div style="font-size:11px; color:var(--text-secondary);">${SSX.esc(w.email || '')}</div>
                 </td>
                 <td>${SSX.esc(w.job || 'Worker')}</td>
-                <td><strong>RS ${(Number(w.salary) || 0).toLocaleString()}</strong></td>
+                <td><strong class="salary-amount">RS ${(Number(w.salary) || 0).toLocaleString()}</strong></td>
                 <td>${fineLabel}</td>
                 <td><strong style="color:#eab308;">RS ${advance.toLocaleString()}</strong></td>
                 <td>
@@ -11207,7 +11207,7 @@ function renderSalaryRecordsTable() {
     const monthLabel = new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 
     tbody.innerHTML = rows.map(({ staff: s, entry }) => {
-        const role = category === 'Teaching' ? (s.subjects || s.role || 'Teacher') : (s.job || 'Staff');
+        const role = category === 'Teaching' ? (s.teacherRole || s.subjects || s.role || 'Teacher') : (s.job || 'Staff');
         const baseSalary = entry
             ? (Number(entry.baseSalary) || 0)
             : (isCurrentMonth ? (Number(s.salary) || 0) : null);
@@ -11279,8 +11279,8 @@ function renderSalaryRecordsTable() {
                 <td><span class="hrk-id-badge">${escapeHtml(s.id)}</span></td>
                 <td><strong>${escapeHtml(s.name)}</strong></td>
                 <td>${escapeHtml(role)}</td>
-                <td>${baseSalary == null ? nullCell : `<strong>RS ${baseSalary.toLocaleString()}</strong>`}</td>
-                <td>${bonus == null ? nullCell : `<strong>RS ${bonus.toLocaleString()}</strong>`}</td>
+                <td>${baseSalary == null ? nullCell : `<strong class="salary-amount">RS ${baseSalary.toLocaleString()}</strong>`}</td>
+                <td>${bonus == null ? nullCell : `<strong class="salary-amount">RS ${bonus.toLocaleString()}</strong>`}</td>
                 <td>${finesCell}</td>
                 <td>${secCell}</td>
                 <td>${paidCell}</td>

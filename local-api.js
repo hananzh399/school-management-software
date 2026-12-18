@@ -374,7 +374,7 @@
   // ───────────── staff ─────────────
   // Every field the server's Staff record has, in the server's order, with the server's defaults
   // (money fields are numbers that start at 0; everything else starts empty).
-  var STAFF_FIELDS = ['id', 'schoolId', 'staffId', 'type', 'name', 'category', 'role', 'salary', 'phone', 'gender', 'cnic',
+  var STAFF_FIELDS = ['id', 'schoolId', 'staffId', 'type', 'name', 'category', 'role', 'teacherRole', 'salary', 'phone', 'gender', 'cnic',
     'address', 'guardianType', 'guardianName', 'qualification', 'classes', 'subjects', 'joined', 'incharge', 'assignedClass',
     'assignedSection', 'isClassIncharge', 'classAssignments', 'inchargeAssignments', 'subjectAssignments', 'job',
     'startTime', 'endTime', 'securityTotal', 'securityCollected', 'securityMonthly', 'archived', 'leavingDate', 'fines',

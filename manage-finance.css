@@ -8938,3 +8938,39 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 #pv-mode-select .pv-sibling-toggle { margin-top: 10px; }
 .btn-global-action.btn-print-class { background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; }
 .btn-global-action.btn-print-class:hover { filter: brightness(1.08); }
+
+
+/* ============================================================
+   FIX — staff salary amounts not visible
+   - amounts in the salary tables always use the primary text colour
+     and never wrap/clip
+   - read-only inputs in the salary breakdown cards are forced to
+     render at full opacity in the card colour (Android/iOS WebViews
+     fade or blank read-only inputs otherwise)
+   - the salary tables keep a minimum width so the Basic Salary
+     column is never squeezed out of view (the card scrolls sideways)
+   ============================================================ */
+.finance-table td .salary-amount,
+.finance-table td strong.salary-amount {
+    color: var(--text-primary) !important;
+    white-space: nowrap;
+    opacity: 1;
+    visibility: visible;
+}
+#page-salary-teaching .finance-table,
+#page-salary-non-teaching .finance-table { min-width: 760px; }
+#page-salary-teaching .finance-table td,
+#page-salary-non-teaching .finance-table td { vertical-align: middle; }
+
+.sbp-card input,
+.sbp-card input[readonly] {
+    opacity: 1 !important;
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor !important;
+    min-width: 0;
+    text-overflow: clip;
+    white-space: nowrap;
+    overflow: visible;
+}
+/* the Security card also shows "(collected / total)" — give it the full row */
+.sbp-card:has(#sbp-security) { grid-column: 1 / -1; }

@@ -1901,6 +1901,19 @@ function showProfileView(staffId, category) {
 }
 
 /* ---- OVERRIDE: populateDirectory to include avatar in name cell ---- */
+/* ---- Role / Rank chip shown next to a staff member's name ---- */
+function _staffRoleLabel(s, category) {
+    if (!s) return '';
+    const v = category === 'Teaching' ? (s.teacherRole || '') : (s.job || '');
+    return String(v).trim();
+}
+function _staffRoleChipHTML(s, category) {
+    const label = _staffRoleLabel(s, category);
+    if (!label) return '';
+    const cls = category === 'Teaching' ? 'staff-role-chip staff-role-teaching' : 'staff-role-chip staff-role-rank';
+    return `<span class="${cls}">${SSValidate.escapeHtml(label)}</span>`;
+}
+
 function populateDirectory(category, filterText = '') {
     const thead = document.getElementById('directory-thead');
     const tbody = document.getElementById('directory-tbody');
@@ -1945,7 +1958,7 @@ function populateDirectory(category, filterText = '') {
         if (category === 'Teaching') {
             tr.innerHTML = `
                 <td><span class="id-badge">${esc(s.id)}</span></td>
-                <td class="td-bold">${avatarHTML}${esc(s.name)}</td>
+                <td class="td-bold">${avatarHTML}<span class="staff-name-wrap">${esc(s.name)}${_staffRoleChipHTML(s, 'Teaching')}</span></td>
                 <td>${esc(s.qualification || '')}</td>
                 <td>${esc(s.subjects || '')}</td>
                 <td>${esc(s.classes || '')}</td>
@@ -1954,7 +1967,7 @@ function populateDirectory(category, filterText = '') {
         } else {
             tr.innerHTML = `
                 <td><span class="id-badge">${esc(s.id)}</span></td>
-                <td class="td-bold">${avatarHTML}${esc(s.name)}</td>
+                <td class="td-bold">${avatarHTML}<span class="staff-name-wrap">${esc(s.name)}${_staffRoleChipHTML(s, 'Non-Teaching')}</span></td>
                 <td>${esc(s.job || '')}</td>
                 <td>${esc(s.startTime || '')}</td>
                 <td>${esc(s.endTime || '')}</td>
@@ -2632,6 +2645,7 @@ function renderFormFields(category) {
         html += buildGenderField('Male');
         html += buildGuardianField('Father', '');
         html += createInput('f-qualification', 'Qualification');
+        html += createInput('f-teacher-role', 'Role (optional)', 'text', false, false);
         html += buildSubjectClassPicker([]);
         html += buildInchargePicker('', '');
         html += createInput('f-salary', 'Salary', 'number');
@@ -2648,7 +2662,7 @@ function renderFormFields(category) {
         html += createInput('f-name', 'Staff Name');
         html += buildGenderField('Male');
         html += buildGuardianField('Father', '');
-        html += createInput('f-job', 'Job Title');
+        html += createInput('f-job', 'Job Title / Rank');
         html += createInput('f-startTime', 'Start Time', 'time');
         html += createInput('f-endTime', 'End Time', 'time');
         html += createInput('f-joined', 'Date Joined', 'date', false, false);
@@ -2760,6 +2774,7 @@ function openEditForm() {
 
     if (currentCategory === 'Teaching') {
         document.getElementById('f-qualification').value = staff.qualification || '';
+        const _trEl = document.getElementById('f-teacher-role'); if (_trEl) _trEl.value = staff.teacherRole || '';
         document.getElementById('f-joined').value = staff.joined || '';
 
         // Subjects & the classes they are taught in
@@ -2804,7 +2819,8 @@ const STAFF_FORM_SCHEMA = {
     salary:        SSValidate.rules.money({ required: false, max: 100000000, label: "Salary" }),
     qualification: SSValidate.rules.text({ required: false, maxLength: 150, label: "Qualification" }),
     subjects:      SSValidate.rules.text({ required: false, maxLength: 200, label: "Subjects" }),
-    job:           SSValidate.rules.text({ required: false, maxLength: 100, label: "Job title" }),
+    job:           SSValidate.rules.text({ required: false, maxLength: 100, label: "Job title / rank" }),
+    teacherRole:   SSValidate.rules.text({ required: false, maxLength: 100, label: "Role" }),
 };
 
 /* ---- OVERRIDE: handleFormSubmit ---- */
@@ -2836,6 +2852,7 @@ function handleFormSubmit(e) {
             salary: document.getElementById('f-salary').value,
             qualification: currentCategory === 'Teaching' ? document.getElementById('f-qualification').value : '',
             job: currentCategory !== 'Teaching' ? document.getElementById('f-job').value : '',
+            teacherRole: currentCategory === 'Teaching' ? ((document.getElementById('f-teacher-role') || {}).value || '') : '',
         },
         STAFF_FORM_SCHEMA
     );
@@ -2868,6 +2885,7 @@ function handleFormSubmit(e) {
 
     if (currentCategory === 'Teaching') {
         newData.qualification = document.getElementById('f-qualification').value;
+        newData.teacherRole = (staffCheck.values.teacherRole || '').trim();
         newData.joined = document.getElementById('f-joined').value;
 
         // Subject -> class pairs (+ the derived subjects / classes fields)
@@ -2979,7 +2997,9 @@ function showProfileView(staffId, category) {
         avatarEl.classList.remove('has-photo');
     }
 
-    document.getElementById('profile-name').textContent = staff.name;
+    const _pn = document.getElementById('profile-name');
+    _pn.textContent = staff.name;
+    _pn.insertAdjacentHTML('beforeend', _staffRoleChipHTML(staff, category));
     document.getElementById('profile-id').textContent = staff.id;
 
     const grid = document.getElementById('profile-details-grid');
@@ -3006,6 +3026,7 @@ function showProfileView(staffId, category) {
 
     if (category === 'Teaching') {
         grid.innerHTML += createItem('Qualification', staff.qualification);
+        grid.innerHTML += createItem('Role', staff.teacherRole);
         grid.innerHTML += createItem('Subjects & Classes', buildSubjectClassReadonly(staff), true, true);
         grid.innerHTML += createItem('Class Incharge', staff.incharge || 'Not assigned', true);
         grid.innerHTML += createItem('Gender', TV(staff.gender));
@@ -3018,7 +3039,7 @@ function showProfileView(staffId, category) {
         grid.innerHTML += createItem('Staff Agreement', agreementHTML, true, true);
         grid.innerHTML += buildSecurityHTML(staff);
     } else {
-        grid.innerHTML += createItem('Job Title', staff.job);
+        grid.innerHTML += createItem('Job Title / Rank', staff.job);
         grid.innerHTML += createItem('Gender', TV(staff.gender));
         grid.innerHTML += createItem(guardianLabel, staff.guardianName || staff.fatherName);
         grid.innerHTML += createItem('Salary', formatCurrency(staff.salary));
