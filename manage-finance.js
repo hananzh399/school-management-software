@@ -7107,16 +7107,28 @@ function showSalaryBreakdown(staffId, category = 'Teaching') {
     const existingRecord = getSalaryRecordForStaffMonth(staffId, currentMonthKey2);
     const combinedFine = totalFine + absenceFine;
 
-    let totalDue, paidAmount, pendingAmount;
+    // Unpaid balance left over from earlier, partly-paid months — rolled
+    // into this month's Total Due (the backend does the same on /salary/pay).
+    const arrearsPreview = _salaryRecordsCache
+        .filter(r => String(r && r.staffId) === String(staffId))
+        .filter(r => {
+            const mk = monthKeyFromDateValue(r.monthKey ?? r.month);
+            return mk && mk < currentMonthKey2 && !r.carriedForward && (Number(r.pendingAmount) || 0) > 0.01;
+        })
+        .reduce((sum, r) => sum + (Number(r.pendingAmount) || 0), 0);
+
+    let totalDue, paidAmount, pendingAmount, arrears;
     if (existingRecord) {
         // Authoritative — straight from the backend, never recomputed here.
-        totalDue     = Number(existingRecord.totalDue)     || 0;
-        paidAmount   = Number(existingRecord.amountPaid)   || 0;
-        pendingAmount = Number(existingRecord.pendingAmount) != null
+        arrears       = Number(existingRecord.arrears) || 0;
+        totalDue      = Number(existingRecord.totalDue)     || 0;
+        paidAmount    = Number(existingRecord.amountPaid)   || 0;
+        pendingAmount = existingRecord.pendingAmount != null
             ? Number(existingRecord.pendingAmount)
             : Math.max(0, totalDue - paidAmount);
     } else {
-        totalDue = Math.max(0, baseSalary + totalBonus - security - combinedFine);
+        arrears = arrearsPreview;
+        totalDue = Math.max(0, baseSalary + totalBonus + arrears - security - combinedFine);
         paidAmount = advanceTaken; // nothing paid yet this run beyond any advance already drawn
         pendingAmount = Math.max(0, totalDue - paidAmount);
     }
@@ -7134,6 +7146,12 @@ function showSalaryBreakdown(staffId, category = 'Teaching') {
     // minus everything already paid, advance included) — exact and
     // consistent with the Salary Records table and the Dashboard.
     document.getElementById('sbp-net-payable').value    = fmt(pendingAmount);
+    const arrearsEl = document.getElementById('sbp-arrears');
+    if (arrearsEl) arrearsEl.value = fmt(arrears);
+    const totalDueEl = document.getElementById('sbp-total-due');
+    if (totalDueEl) totalDueEl.value = fmt(totalDue);
+    const monthLbl = document.getElementById('sbp-month-label');
+    if (monthLbl) monthLbl.textContent = salaryMonthLabel(currentMonthKey2);
     const paidAmountEl = document.getElementById('sbp-paid-amount');
     if (paidAmountEl) paidAmountEl.value = fmt(paidAmount);
 
@@ -7162,15 +7180,34 @@ function showSalaryBreakdown(staffId, category = 'Teaching') {
     // e.g. fines wiped out the base salary) as Paid, same as
     // isSalaryEffectivelyPaid() elsewhere on this page — no reason to
     // force a $0 payroll run just to clear the badge.
-    const isPaidThisMonth = isSalaryPaid(staff.id, getCurrentMonthKey()) || totalDue <= 0;
+    const hasRecord      = !!existingRecord;
+    const isFullyPaid    = (hasRecord && pendingAmount <= 0.01) || totalDue <= 0 && !hasRecord;
+    const isPartialPaid  = hasRecord && pendingAmount > 0.01;
+    const isPaidThisMonth = hasRecord || totalDue <= 0;
     const paySalaryButton = document.getElementById('sbp-pay-salary-btn');
     if (paySalaryButton) {
         paySalaryButton.disabled = isPaidThisMonth;
-        paySalaryButton.title = isPaidThisMonth
-            ? (totalDue <= 0 && !isSalaryPaid(staff.id, getCurrentMonthKey())
-                ? 'Nothing left to pay this month'
-                : 'Salary for this month is already paid')
-            : 'Pay salary';
+        paySalaryButton.title = isPartialPaid
+            ? 'Part-paid. The remaining balance moves to next month.'
+            : (isPaidThisMonth ? 'Salary for this month is already settled' : 'Pay salary');
+    }
+    // Amount-to-pay field: pre-filled with the full pending amount, editable.
+    const payAmt = document.getElementById('sbp-pay-amount');
+    if (payAmt) {
+        payAmt.value = isPaidThisMonth ? '' : Math.round(pendingAmount);
+        payAmt.max = Math.round(pendingAmount);
+        payAmt.disabled = isPaidThisMonth;
+    }
+    panel.dataset.pending = String(pendingAmount);
+    const payBox = document.getElementById('sbp-pay-box');
+    if (payBox) payBox.classList.toggle('is-disabled', isPaidThisMonth);
+    updateSalaryPayHint();
+    if (isPartialPaid) {
+        const hint = document.getElementById('sbp-pay-hint');
+        if (hint) {
+            hint.className = 'sbp-pay-hint warn';
+            hint.innerHTML = `<i class="fas fa-info-circle"></i> Part-paid. ${fmt(pendingAmount)} will be added to ${salaryMonthLabel(nextMonthKey(currentMonthKey2))}.`;
+        }
     }
     let paidOverlay = panel.querySelector('.sbp-paid-overlay');
     if (!paidOverlay) {
@@ -7184,7 +7221,49 @@ function showSalaryBreakdown(staffId, category = 'Teaching') {
         `;
         panel.appendChild(paidOverlay);
     }
-    paidOverlay.style.display = isPaidThisMonth ? 'flex' : 'none';
+    paidOverlay.style.display = isFullyPaid ? 'flex' : 'none';
+}
+
+function nextMonthKey(mk) {
+    const [y, m] = String(mk).split('-').map(Number);
+    const d = new Date(y, m, 1); // JS month is 0-based, so m == next month
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function salaryMonthLabel(mk) {
+    const [y, m] = String(mk).split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+function fillFullSalaryAmount() {
+    const panel = document.getElementById('salary-breakdown-panel');
+    const el = document.getElementById('sbp-pay-amount');
+    if (!panel || !el || el.disabled) return;
+    el.value = Math.round(Number(panel.dataset.pending) || 0);
+    updateSalaryPayHint();
+}
+function updateSalaryPayHint() {
+    const panel = document.getElementById('salary-breakdown-panel');
+    const el = document.getElementById('sbp-pay-amount');
+    const hint = document.getElementById('sbp-pay-hint');
+    if (!panel || !el || !hint) return;
+    const pending = Number(panel.dataset.pending) || 0;
+    if (el.disabled) { hint.className = 'sbp-pay-hint'; hint.textContent = ''; return; }
+    const val = Number(el.value);
+    if (el.value === '' || isNaN(val) || val < 0) {
+        hint.className = 'sbp-pay-hint'; hint.textContent = 'Enter how much is being paid now.'; return;
+    }
+    if (val > pending + 0.01) {
+        hint.className = 'sbp-pay-hint err';
+        hint.innerHTML = `<i class="fas fa-times-circle"></i> Cannot exceed RS ${Math.round(pending).toLocaleString()}.`;
+        return;
+    }
+    const rest = Math.max(0, pending - val);
+    if (rest > 0.01) {
+        hint.className = 'sbp-pay-hint warn';
+        hint.innerHTML = `<i class="fas fa-arrow-right"></i> RS ${Math.round(rest).toLocaleString()} will carry to ${salaryMonthLabel(nextMonthKey(getCurrentMonthKey()))}.`;
+    } else {
+        hint.className = 'sbp-pay-hint ok';
+        hint.innerHTML = '<i class="fas fa-check-circle"></i> Full amount, nothing carried forward.';
+    }
 }
 
 function closeSalaryBreakdown() {
@@ -7214,8 +7293,24 @@ async function payCurrentSalary() {
     const totalFineToApply = manualFine + absenceFineVal;
     const monthKey = getCurrentMonthKey();
 
+    // Amount being paid now (asked in the panel). Anything below the pending
+    // amount is carried into next month's salary by the backend.
+    const pending = Number(panel.dataset.pending) || 0;
+    const amountPaid = Number((document.getElementById('sbp-pay-amount') || {}).value);
+    if (isNaN(amountPaid) || amountPaid <= 0) {
+        showFinanceToast('Please enter the amount to pay now.', 'error');
+        return;
+    }
+    if (amountPaid > pending + 0.01) {
+        showFinanceToast(`Amount cannot exceed RS ${Math.round(pending).toLocaleString()}.`, 'error');
+        return;
+    }
+    const remaining = Math.max(0, pending - amountPaid);
+    const nextLabel = salaryMonthLabel(nextMonthKey(monthKey));
     const paySalaryConfirmed = await ssConfirm(
-        `Confirm salary payment for ${document.getElementById('sbp-teacher-name').textContent}?`,
+        remaining > 0.01
+            ? `Pay RS ${Math.round(amountPaid).toLocaleString()} to ${document.getElementById('sbp-teacher-name').textContent}? The remaining RS ${Math.round(remaining).toLocaleString()} will be added to ${nextLabel}.`
+            : `Confirm salary payment of RS ${Math.round(amountPaid).toLocaleString()} for ${document.getElementById('sbp-teacher-name').textContent}?`,
         { title: 'Confirm Salary Payment', confirmLabel: 'Pay', danger: false }
     );
     if (!paySalaryConfirmed) return;
@@ -7226,7 +7321,8 @@ async function payCurrentSalary() {
             staffId: staffId,
             monthKey: monthKey,
             bonus: bonus,
-            fine: totalFineToApply
+            fine: totalFineToApply,
+            amountPaid: amountPaid
         });
         // The payment response is the authoritative database record. Update
         // the in-memory cache immediately so both salary tables change from
@@ -7234,7 +7330,9 @@ async function payCurrentSalary() {
         upsertSalaryRecordCache(response);
 
         // 3. Success UI updates
-        showFinanceToast("Salary processed and recorded in database!", 'success');
+        showFinanceToast(remaining > 0.01
+            ? `Paid RS ${Math.round(amountPaid).toLocaleString()}. RS ${Math.round(remaining).toLocaleString()} carried to ${nextLabel}.`
+            : "Salary processed and recorded in database!", 'success');
         
         // Refresh the table to show "Paid" status
         if (category === 'Teaching') {

@@ -993,91 +993,117 @@
                     <div class="sbp-teacher-id" id="sbp-teacher-id">—</div>
                 </div>
             </div>
-            <button class="sbp-close-btn" onclick="closeSalaryBreakdown()" title="Close" data-i18n-title="fin.closeTitle"><i class="fas fa-times"></i></button>
+            <div class="sbp-header-right">
+                <span class="sbp-month-pill"><i class="fas fa-calendar-alt"></i> <span id="sbp-month-label">—</span></span>
+                <button class="sbp-close-btn" onclick="closeSalaryBreakdown()" title="Close" data-i18n-title="fin.closeTitle"><i class="fas fa-times"></i></button>
+            </div>
         </div>
 
-        <!-- Formula Banner -->
+        <!-- Formula strip -->
         <div class="sbp-formula-box">
             <span class="sbp-formula-text">
                 <i class="fas fa-calculator"></i>
-                &nbsp;Net =&nbsp;
+                <b>Net</b> =
                 <span class="f-total" data-i18n="fin.salary">Salary</span>
-                &nbsp;+&nbsp;<span class="f-bonus" data-i18n="fin.bonus">Bonus</span>
-                &nbsp;−&nbsp;<span class="f-security" data-i18n="fin.security">Security</span>
-                &nbsp;−&nbsp;<span class="f-fine" data-i18n="fin.fine">Fine</span>
-                &nbsp;−&nbsp;<span class="f-fine" style="color:#c4b5fd;" data-i18n="fin.absence">Absence</span>
-                &nbsp;−&nbsp;<span class="f-advance" data-i18n="fin.advance">Advance</span>
+                + <span class="f-bonus" data-i18n="fin.bonus">Bonus</span>
+                + <span class="f-arrears">Previous Pending</span>
+                − <span class="f-security" data-i18n="fin.security">Security</span>
+                − <span class="f-fine" data-i18n="fin.fine">Fine</span>
+                − <span class="f-absence" data-i18n="fin.absence">Absence</span>
+                − <span class="f-advance" data-i18n="fin.advance">Advance</span>
             </span>
         </div>
 
-        <!-- Breakdown Cards -->
-        <div class="sbp-cards-grid">
-            <div class="sbp-card sbp-c-blue">
-                <label><i class="fas fa-money-bill-wave"></i> <span data-i18n="fin.totalSalary">Total Salary</span></label>
-                <input type="text" id="sbp-total-salary" readonly>
+        <div class="sbp-body">
+            <!-- LEFT: breakdown cards -->
+            <div class="sbp-cards-grid">
+                <div class="sbp-card sbp-c-blue">
+                    <label><i class="fas fa-money-bill-wave"></i> <span data-i18n="fin.totalSalary">Total Salary</span></label>
+                    <input type="text" id="sbp-total-salary" readonly>
+                </div>
+                <div class="sbp-card sbp-c-green sbp-card-with-action">
+                    <label><i class="fas fa-gift"></i> <span data-i18n="fin.bonus">Bonus</span>
+                        <button type="button" class="sbp-inline-add-btn" id="sbp-add-bonus-btn" onclick="toggleInlineBonus()" title="Add Bonus" data-i18n-title="fin.addBonusTitle">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </label>
+                    <input type="text" id="sbp-bonus" readonly>
+                    <div id="sbp-inline-bonus-wrap" class="sbp-inline-bonus-wrap d-none">
+                        <input type="number" min="1" id="sbp-inline-bonus-amount" placeholder="Amount" data-i18n-placeholder="fin.amountPh">
+                        <input type="text" id="sbp-inline-bonus-desc" placeholder="Reason" data-i18n-placeholder="fin.reasonPh">
+                        <button type="button" class="sbp-btn sbp-btn-pay" onclick="addBonusFromSalaryPanel()">
+                            <i class="fas fa-check"></i> <span data-i18n="fin.add">Add</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="sbp-card sbp-c-rose">
+                    <label><i class="fas fa-history"></i> <span>Previous Pending</span></label>
+                    <input type="text" id="sbp-arrears" readonly>
+                </div>
+                <div class="sbp-card sbp-c-orange">
+                    <label><i class="fas fa-shield-alt"></i> <span data-i18n="fin.security">Security</span></label>
+                    <input type="text" id="sbp-security" readonly>
+                </div>
+                <div class="sbp-card sbp-c-purple">
+                    <label><i class="fas fa-exclamation-triangle"></i> <span data-i18n="fin.manualFine">Manual Fine</span></label>
+                    <input type="text" id="sbp-fine" readonly>
+                </div>
+                <div class="sbp-card sbp-c-violet">
+                    <label><i class="fas fa-calendar-times"></i> <span data-i18n="fin.absenceFine">Absence Fine</span> <span id="sbp-absent-days-label" class="sbp-days-lbl"></span></label>
+                    <input type="text" id="sbp-absence-fine" readonly>
+                </div>
+                <div class="sbp-card sbp-c-yellow">
+                    <label><i class="fas fa-hand-holding"></i> <span data-i18n="fin.advanceTaken">Advance Taken</span></label>
+                    <input type="text" id="sbp-advance-taken" readonly>
+                </div>
+                <div class="sbp-card sbp-c-green">
+                    <label><i class="fas fa-check-circle"></i> <span data-i18n="fin.paidAmount">Paid Amount</span></label>
+                    <input type="text" id="sbp-paid-amount" readonly>
+                </div>
+                <div class="sbp-card sbp-c-teal">
+                    <label><i class="fas fa-file-invoice-dollar"></i> <span>Total Due</span></label>
+                    <input type="text" id="sbp-total-due" readonly>
+                </div>
             </div>
-            <div class="sbp-card sbp-c-green sbp-card-with-action">
-                <label><i class="fas fa-gift"></i> <span data-i18n="fin.bonus">Bonus</span>
-                    <button type="button" class="sbp-inline-add-btn" id="sbp-add-bonus-btn" onclick="toggleInlineBonus()" title="Add Bonus" data-i18n-title="fin.addBonusTitle">
-                        <i class="fas fa-plus"></i>
+
+            <!-- RIGHT: payment column -->
+            <div class="sbp-pay-col">
+                <div class="sbp-card sbp-c-grand">
+                    <label><i class="fas fa-hand-holding-usd"></i> <span data-i18n="fin.pendingAmount">Pending Amount</span></label>
+                    <input type="text" id="sbp-net-payable" readonly>
+                </div>
+
+                <div class="sbp-pay-box" id="sbp-pay-box">
+                    <label class="sbp-pay-label" for="sbp-pay-amount"><i class="fas fa-coins"></i> Amount to pay now</label>
+                    <div class="sbp-pay-input-wrap">
+                        <span class="sbp-pay-prefix">RS</span>
+                        <input type="number" min="0" step="1" id="sbp-pay-amount" placeholder="0" oninput="updateSalaryPayHint()">
+                        <button type="button" class="sbp-fill-btn" onclick="fillFullSalaryAmount()" title="Fill full pending amount">Full</button>
+                    </div>
+                    <div class="sbp-pay-hint" id="sbp-pay-hint"></div>
+                </div>
+
+                <div class="sbp-advance-section">
+                    <button type="button" class="sbp-advance-toggle-btn" id="sbp-toggle-advance-btn" onclick="toggleAdvancePay()">
+                        <i class="fas fa-hand-holding-usd"></i> <span data-i18n="fin.payAdvance">Pay Advance Salary</span>
                     </button>
-                </label>
-                <input type="text" id="sbp-bonus" readonly>
-                <div id="sbp-inline-bonus-wrap" class="sbp-inline-bonus-wrap d-none">
-                    <input type="number" min="1" id="sbp-inline-bonus-amount" placeholder="Amount" data-i18n-placeholder="fin.amountPh">
-                    <input type="text" id="sbp-inline-bonus-desc" placeholder="Reason" data-i18n-placeholder="fin.reasonPh">
-                    <button type="button" class="sbp-btn sbp-btn-pay" onclick="addBonusFromSalaryPanel()">
-                        <i class="fas fa-check"></i> <span data-i18n="fin.add">Add</span>
+                    <div id="sbp-advance-input-wrap" class="d-none sbp-advance-input-row">
+                        <input type="number" min="1" id="sbp-advance-amount" placeholder="Advance amount…" data-i18n-placeholder="fin.advanceAmountPh">
+                        <button type="button" class="sbp-btn sbp-btn-pay" onclick="payAdvanceSalary()">
+                            <i class="fas fa-check"></i> <span data-i18n="fin.pay">Pay</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="sbp-actions">
+                    <button type="button" class="sbp-btn sbp-btn-cancel" onclick="closeSalaryBreakdown()">
+                        <i class="fas fa-times"></i> <span data-i18n="fin.cancel">Cancel</span>
+                    </button>
+                    <button type="button" class="sbp-btn sbp-btn-pay" id="sbp-pay-salary-btn" onclick="payCurrentSalary()">
+                        <i class="fas fa-check-circle"></i> <span data-i18n="fin.paySalary">Pay Salary</span>
                     </button>
                 </div>
             </div>
-            <div class="sbp-card sbp-c-orange">
-                <label><i class="fas fa-shield-alt"></i> <span data-i18n="fin.security">Security</span></label>
-                <input type="text" id="sbp-security" readonly>
-            </div>
-            <div class="sbp-card sbp-c-purple">
-                <label><i class="fas fa-exclamation-triangle"></i> <span data-i18n="fin.manualFine">Manual Fine</span></label>
-                <input type="text" id="sbp-fine" readonly>
-            </div>
-            <div class="sbp-card sbp-c-violet">
-                <label><i class="fas fa-calendar-times"></i> <span data-i18n="fin.absenceFine">Absence Fine</span> <span id="sbp-absent-days-label" style="font-weight:400;opacity:0.7;font-size:9px;margin-left:2px;"></span></label>
-                <input type="text" id="sbp-absence-fine" readonly>
-            </div>
-            <div class="sbp-card sbp-c-yellow">
-                <label><i class="fas fa-hand-holding"></i> <span data-i18n="fin.advanceTaken">Advance Taken</span></label>
-                <input type="text" id="sbp-advance-taken" readonly>
-            </div>
-            <div class="sbp-card sbp-c-green">
-                <label><i class="fas fa-check-circle"></i> <span data-i18n="fin.paidAmount">Paid Amount</span><span style="font-weight:400;opacity:0.7;font-size:9px;margin-left:2px;" data-i18n="fin.inclAdvance">(incl. advance)</span></label>
-                <input type="text" id="sbp-paid-amount" readonly>
-            </div>
-            <div class="sbp-card sbp-c-grand">
-                <label><i class="fas fa-hand-holding-usd"></i> <span data-i18n="fin.pendingAmount">Pending Amount</span></label>
-                <input type="text" id="sbp-net-payable" readonly>
-            </div>
-        </div>
-
-        <!-- Advance Pay Section -->
-        <div class="sbp-advance-section">
-            <button type="button" class="sbp-advance-toggle-btn" id="sbp-toggle-advance-btn" onclick="toggleAdvancePay()">
-                <i class="fas fa-hand-holding-usd"></i> <span data-i18n="fin.payAdvance">Pay Advance Salary</span>
-            </button>
-            <div id="sbp-advance-input-wrap" class="d-none sbp-advance-input-row">
-                <input type="number" min="1" id="sbp-advance-amount" placeholder="Enter advance amount…" data-i18n-placeholder="fin.advanceAmountPh">
-                <button type="button" class="sbp-btn sbp-btn-pay" onclick="payAdvanceSalary()">
-                    <i class="fas fa-check"></i> <span data-i18n="fin.pay">Pay</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Action Buttons -->
-        <div class="sbp-actions">
-            <button type="button" class="sbp-btn sbp-btn-cancel" onclick="closeSalaryBreakdown()">
-                <i class="fas fa-times"></i> <span data-i18n="fin.cancel">Cancel</span>
-            </button>
-            <button type="button" class="sbp-btn sbp-btn-pay" id="sbp-pay-salary-btn" onclick="payCurrentSalary()">
-                <i class="fas fa-check-circle"></i> <span data-i18n="fin.paySalary">Pay Salary</span>
-            </button>
         </div>
     </div>
 
