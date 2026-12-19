@@ -11,6 +11,7 @@
   var DEFAULT_CLASSES = ['Play Group', 'Nursery', 'Prep', 'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5',
     'Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'];
   var SAMPLE_SUBJECTS = ['English', 'Urdu', 'Mathematics', 'Science', 'Islamiat', 'Social Studies'];
+  var MAX_TEXT = 6000;   // same ceiling as the server
   var LINK_RE = /^https?:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]{16,32}\/?(\?.*)?$/;
 
   var $ = function (id) { return document.getElementById(id); };
@@ -183,7 +184,9 @@
   }
   function problem(cls) {
     var c = S.data.classes[cls];
-    if (!buildMessage(cls)) return 'Nothing written';
+    var msg = buildMessage(cls);
+    if (!msg) return 'Nothing written';
+    if (msg.length > MAX_TEXT) return 'Too long (' + msg.length + '/' + MAX_TEXT + ' characters)';
     if (!c.link.trim()) return 'No group link';
     if (!linkOk(c.link)) return 'Invalid group link';
     return '';
@@ -230,6 +233,55 @@
   }
   function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
 
+
+  // ───────────────────────── school account sync ─────────────────────────
+  // Subjects + group links are kept on the server (GET/PUT {API}/diary/classes) so they follow the school
+  // to every computer. The diary text of the day stays in this browser and is only sent, never stored.
+  var pulled = false, pushTimer = null;
+  function setSync(t, bad) { var e = $('dy-sync'); if (e) { e.textContent = t; e.style.color = bad ? 'var(--dy-amber)' : ''; } }
+  function setupPayload() {
+    return { classes: S.data.order.map(function (n) {
+      var c = S.data.classes[n];
+      return { className: n, groupLink: linkOk(c.link) ? c.link.trim() : '',
+        subjects: c.subjects.map(function (x) { return x.name.trim(); }).filter(Boolean) };
+    }) };
+  }
+  function setupChanged() {
+    if (!pulled) { setSync('Saved on this device only', true); return; }
+    clearTimeout(pushTimer); setSync('Saving\u2026');
+    pushTimer = setTimeout(pushSetup, 800);
+  }
+  async function pushSetup() {
+    try {
+      var r = await fetch(API + '/diary/classes', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(setupPayload()) });
+      var d = {}; try { d = await r.json(); } catch (e) { /* not json */ }
+      if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+      setSync('Saved to school account');
+    } catch (e) { setSync('Could not save to school account: ' + (e.message || 'offline'), true); }
+  }
+  async function pullSetup() {
+    try {
+      var r = await fetch(API + '/diary/classes');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var list = ((await r.json()).classes) || [];
+      if (!list.length) { pulled = true; pushSetup(); return; }          // first time: store what is on this screen
+      var serverNames = {};
+      list.forEach(function (row) {
+        var n = row.className; serverNames[n] = true;
+        var c = S.data.classes[n] || (S.data.classes[n] = newClass());
+        var old = c.subjects;
+        c.subjects = (row.subjects || []).map(function (name) {
+          return old.filter(function (o) { return o.name === name; })[0] || { id: uid(), name: name };
+        });
+        c.link = row.groupLink || '';
+      });
+      var localOnly = S.data.order.filter(function (n) { return !serverNames[n]; });
+      S.data.order = list.map(function (row) { return row.className; }).concat(localOnly);
+      pulled = true; save(true); render(); setSync('Saved to school account');
+      if (localOnly.length) pushSetup();
+    } catch (e) { setSync('Offline: saved on this device only', true); }
+  }
+
   // ───────────────────────── events ─────────────────────────
   function clsOf(t) { var c = t.closest('.dy-card'); return c ? c.getAttribute('data-cls') : null; }
   function subjOf(cls, t) {
@@ -248,9 +300,9 @@
         var s = subjOf(cls, e.target);
         entry(cls)[s.id] = e.target.value; delete c.sent[S.date]; save(); refreshCard(cls);
       } else if (e.target.classList.contains('dy-subj-name')) {
-        var s2 = subjOf(cls, e.target); s2.name = e.target.value; save();
+        var s2 = subjOf(cls, e.target); s2.name = e.target.value; save(); setupChanged();
       } else if (e.target.matches('[data-act="link"]')) {
-        c.link = e.target.value.trim(); save(); refreshHint(cls); refreshStats();
+        c.link = e.target.value.trim(); save(); refreshHint(cls); refreshStats(); setupChanged();
       }
     });
 
@@ -259,13 +311,13 @@
       var act = b.getAttribute('data-act'), cls = clsOf(b); if (!cls) return;
       var c = S.data.classes[cls];
       if (act === 'add-subj') {
-        var s = { id: uid(), name: '' }; c.subjects.push(s); save(true); render();
+        var s = { id: uid(), name: '' }; c.subjects.push(s); save(true); render(); setupChanged();
         var el = document.querySelector('.dy-subj[data-sid="' + s.id + '"] .dy-subj-name'); if (el) el.focus();
       } else if (act === 'del-subj') {
         var sub = subjOf(cls, b); if (!sub) return;
         var has = String((entry(cls)[sub.id]) || '').trim();
         if (has && !confirm('Remove "' + (sub.name || 'this subject') + '" and the text written in it?')) return;
-        c.subjects = c.subjects.filter(function (x) { return x.id !== sub.id; }); save(true); render();
+        c.subjects = c.subjects.filter(function (x) { return x.id !== sub.id; }); save(true); render(); setupChanged();
       } else if (act === 'clear') {
         if (!filledCount(cls) || confirm('Clear all diary text for ' + cls + ' on ' + prettyDate(S.date) + '?')) {
           delete S.data.entries[S.date][cls]; delete c.sent[S.date]; save(true); render();
@@ -279,7 +331,7 @@
       var inp = $('dy-new-class'), n = inp.value.trim().slice(0, 40);
       if (!n) { inp.focus(); return; }
       if (S.data.classes[n]) { toast(n + ' already exists.'); return; }
-      S.data.classes[n] = newClass(); S.data.order.push(n); inp.value = ''; save(true); render();
+      S.data.classes[n] = newClass(); S.data.order.push(n); inp.value = ''; save(true); render(); setupChanged();
     });
     $('dy-new-class').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('dy-add-class').click(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
@@ -301,26 +353,11 @@
     sidebar.querySelectorAll('.nav-link').forEach(function (l) { l.addEventListener('click', shut); });
   }
 
-  // Best effort: use the school's own class list when the app can provide it; otherwise keep the defaults.
-  async function syncClasses() {
-    try {
-      var s = JSON.parse(localStorage.getItem('softschool_session') || 'null');
-      var id = s && s.school && (s.school.id || s.school.schoolId || s.school.username);
-      if (!id || S.data.userEdited) return;
-      var r = await fetch('/api/settings/' + encodeURIComponent(id) + '/classes');
-      if (!r.ok) return;
-      var list = (await r.json()).map(function (k) { return k && k.className; }).filter(Boolean);
-      if (!list.length) return;
-      list.forEach(function (n) { if (!S.data.classes[n]) S.data.classes[n] = newClass(); });
-      if (!localStorage.getItem(KEY + '_seeded')) { S.data.order = list; localStorage.setItem(KEY + '_seeded', '1'); }
-      save(true); render();
-    } catch (e) { /* keep defaults */ }
-  }
-
   function init() {
     load();
     $('dy-date').value = S.date;
-    pageControls(); bind(); render(); syncClasses();
+    pageControls(); bind(); render(); setSync('Loading\u2026'); pullSetup();
+    window.addEventListener('online', function () { if (!pulled) pullSetup(); });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
