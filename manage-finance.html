@@ -468,77 +468,6 @@
                 </div>
         </div>
 
-        <!-- ===================== PAGE: VIEW STAFF BONUS (Records) ===================== -->
-        <div id="page-view-staff-bonus" class="sub-page d-none">
-            <section class="page-title-section sub-title-section">
-                <button class="back-btn" onclick="goBackFromBonusRecords()"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
-                <h2 class="page-title" data-i18n="fin.bonusRecords">Bonus Records</h2>
-                <p class="page-description" data-i18n="fin.bonusHistory">History of all staff bonuses.</p>
-                <div class="title-divider"></div>
-            </section>
-
-            <div class="fines-panels-area">
-
-                <!-- TEACHING BONUS RECORDS -->
-                <div id="vb-panel-teaching" class="fine-panel">
-                    <div class="bonus-records-toolbar">
-                        <div class="bonus-records-category-chip">
-                            <i class="fas fa-chalkboard-teacher"></i> <span data-i18n="fin.teachingBonuses">Teaching Staff Bonuses</span>
-                        </div>
-                        <div class="fee-search-wrap bonus-search-wrap">
-                            <i class="fas fa-search"></i>
-                            <input type="text" id="staff-bonus-view-search-teaching" oninput="filterStaffBonusTable('Teaching')" placeholder="Search by name, ID or subject…" data-i18n-placeholder="fin.searchSubjectPh">
-                        </div>
-                    </div>
-                    <div class="table-container table-container-full bonus-table-container">
-                        <table class="bonus-table">
-                            <thead>
-                                <tr>
-                                    <th><i class="fas fa-user"></i> &nbsp;Name</th>
-                                    <th><i class="fas fa-book"></i> &nbsp;Subject</th>
-                                    <th><i class="fas fa-money-bill-wave"></i> &nbsp;Amount (RS)</th>
-                                    <th><i class="fas fa-comment-alt"></i> &nbsp;Description</th>
-                                    <th><i class="fas fa-circle-check"></i> &nbsp;Status</th>
-                                </tr>
-                            </thead>
-                            <tbody id="staff-bonus-tbody-teaching">
-                                <tr><td colspan="5" class="empty-row" data-i18n="fin.noBonuses">No bonuses recorded yet.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- NON-TEACHING BONUS RECORDS -->
-                <div id="vb-panel-non-teaching" class="fine-panel d-none">
-                    <div class="bonus-records-toolbar">
-                        <div class="bonus-records-category-chip bonus-chip-nt">
-                            <i class="fas fa-user-tie"></i> <span data-i18n="fin.nonTeachingBonuses">Non-Teaching Staff Bonuses</span>
-                        </div>
-                        <div class="fee-search-wrap bonus-search-wrap">
-                            <i class="fas fa-search"></i>
-                            <input type="text" id="staff-bonus-view-search-non-teaching" oninput="filterStaffBonusTable('Non-Teaching')" placeholder="Search by name, ID or job role…" data-i18n-placeholder="fin.searchJobPh">
-                        </div>
-                    </div>
-                    <div class="table-container table-container-full bonus-table-container">
-                        <table class="bonus-table">
-                            <thead>
-                                <tr>
-                                    <th><i class="fas fa-user"></i> &nbsp;Name</th>
-                                    <th><i class="fas fa-briefcase"></i> &nbsp;Job Role</th>
-                                    <th><i class="fas fa-money-bill-wave"></i> &nbsp;Amount (RS)</th>
-                                    <th><i class="fas fa-comment-alt"></i> &nbsp;Description</th>
-                                    <th><i class="fas fa-circle-check"></i> &nbsp;Status</th>
-                                </tr>
-                            </thead>
-                            <tbody id="staff-bonus-tbody-non-teaching">
-                                <tr><td colspan="5" class="empty-row" data-i18n="fin.noBonuses">No bonuses recorded yet.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-            </div>
-        </div>
         <!-- ===================== PAGE: EXPENSE HUB ===================== -->
         <div id="page-expense-hub" class="sub-page d-none">
             <section class="page-title-section sub-title-section header-with-action">
@@ -733,9 +662,6 @@
         <button type="button" class="btn-salary-view-records" onclick="showSalaryRecords('Teaching')">
             <i class="fas fa-history"></i> <span data-i18n="fin.salaryRecords">Salary Records</span>
         </button>
-        <button type="button" class="btn-salary-bonus" onclick="showPage('page-bonus-teaching')">
-            <i class="fas fa-gift"></i> <span data-i18n="fin.bonus">Bonus</span>
-        </button>
     </div>
 
     <!-- Salary Table (search + month filter live inside the same card) -->
@@ -788,9 +714,6 @@
     <div class="salary-table-actions">
         <button type="button" class="btn-salary-view-records" onclick="showSalaryRecords('Non-Teaching')">
             <i class="fas fa-history"></i> <span data-i18n="fin.salaryRecords">Salary Records</span>
-        </button>
-        <button type="button" class="btn-salary-bonus" onclick="showPage('page-bonus-non-teaching')">
-            <i class="fas fa-gift"></i> <span data-i18n="fin.bonus">Bonus</span>
         </button>
     </div>
 
@@ -885,103 +808,7 @@
     </div>
 </div>
 
-<!-- ===================== PAGE: BONUS HUB ===================== -->
-<div id="page-bonus-hub" class="sub-page d-none">
-    <section class="page-title-section sub-title-section">
-        <button class="back-btn" onclick="showPage('page-main')"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
-        <h2 class="page-title" data-i18n="fin.manageBonuses">Manage Staff Bonuses</h2>
-        <p class="page-description" data-i18n="fin.selectCatBonus">Select staff category to add or review bonuses.</p>
-        <div class="title-divider"></div>
-    </section>
-
-    <section class="finance-cards-container sub-cards">
-        <div class="finance-card salary-theme" onclick="showPage('page-bonus-teaching')">
-            <div class="card-glow"></div>
-            <div class="icon-wrapper"><i class="fas fa-chalkboard-teacher"></i></div>
-            <h3 class="card-title" data-i18n="fin.teachingStaff">Teaching Staff</h3>
-            <p class="card-description" data-i18n="fin.addViewTeaching">Add or view bonuses for teachers and instructors.</p>
-        </div>
-        <div class="finance-card salary-theme" onclick="showPage('page-bonus-non-teaching')">
-            <div class="card-glow"></div>
-            <div class="icon-wrapper"><i class="fas fa-user-tie"></i></div>
-            <h3 class="card-title" data-i18n="fin.nonTeachingStaff">Non-Teaching Staff</h3>
-            <p class="card-description" data-i18n="fin.addViewNonTeaching">Add or view bonuses for admin and support staff.</p>
-        </div>
-    </section>
-</div>
-
-<!-- ===================== PAGE: BONUS - TEACHING STAFF ===================== -->
-<div id="page-bonus-teaching" class="sub-page d-none">
-    <section class="page-title-section sub-title-section header-with-action">
-        <button class="back-btn" onclick="goBackToSalaryFromBonus()"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
-        <button type="button" class="btn-global-action btn-view-records header-action-btn" onclick="openBonusRecordsForCategory('Teaching')">
-            <i class="fas fa-list-alt"></i> <span data-i18n="fin.viewRecords">View Records</span>
-        </button>
-        <h2 class="page-title" data-i18n="fin.addBonusTeaching">Add Bonus — Teaching Staff</h2>
-        <p class="page-description" data-i18n="fin.pickTeachingMember">Select a teaching staff member and record their bonus.</p>
-        <div class="title-divider"></div>
-    </section>
-    <div class="form-page-container">
-        <div class="form-group full-width">
-            <label data-i18n="fin.searchStaff">Search Staff</label>
-            <input type="text" id="bonus-search-teaching" class="fine-search-input" oninput="filterSalaryBonusList('teaching')" placeholder="Search teacher by name, ID or subject…" data-i18n-placeholder="fin.searchTeacherPh">
-            <p class="search-hint" data-i18n="fin.resultsShowShort">Results show ID, Name, Class &amp; Subject.</p>
-            <div id="bonus-members-list-teaching" class="staff-members-list fine-results-list"></div>
-        </div>
-        <div class="sbp-bonus-row">
-            <div class="form-group">
-                <label data-i18n="fin.bonusAmount">Bonus Amount (RS)</label>
-                <input type="number" id="bonus-amount-teaching" min="1" placeholder="Enter amount">
-            </div>
-            <div class="form-group">
-                <label data-i18n="fin.reasonDesc">Reason / Description</label>
-                <input type="text" id="bonus-desc-teaching" placeholder="e.g. Annual performance bonus" data-i18n-placeholder="fin.bonusReasonPh">
-            </div>
-        </div>
-        <div class="modal-actions mt-12">
-            <button type="button" class="btn btn-cancel" onclick="resetSalaryBonusForm('teaching')" data-i18n="fin.clear">Clear</button>
-            <button type="button" class="btn btn-primary" onclick="handleSalaryPageBonus('Teaching')" data-i18n="fin.addBonus">Add Bonus</button>
-        </div>
-    </div>
-</div>
-
-<!-- ===================== PAGE: BONUS - NON-TEACHING STAFF ===================== -->
-<div id="page-bonus-non-teaching" class="sub-page d-none">
-    <section class="page-title-section sub-title-section header-with-action">
-        <button class="back-btn" onclick="goBackToSalaryFromBonus()"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
-        <button type="button" class="btn-global-action btn-view-records header-action-btn" onclick="openBonusRecordsForCategory('Non-Teaching')">
-            <i class="fas fa-list-alt"></i> <span data-i18n="fin.viewRecords">View Records</span>
-        </button>
-        <h2 class="page-title" data-i18n="fin.addBonusNonTeaching">Add Bonus — Non-Teaching Staff</h2>
-        <p class="page-description" data-i18n="fin.pickNonTeachingMember">Select a non-teaching staff member and record their bonus.</p>
-        <div class="title-divider"></div>
-    </section>
-    <div class="form-page-container">
-        <div class="form-group full-width">
-            <label data-i18n="fin.searchStaff">Search Staff</label>
-            <input type="text" id="bonus-search-non-teaching" class="fine-search-input" oninput="filterSalaryBonusList('non-teaching')" placeholder="Search staff by name, ID or job role…" data-i18n-placeholder="fin.searchStaffJobPh">
-            <p class="search-hint" data-i18n="fin.resultsShowJob">Results show ID, Name and Job Role.</p>
-            <div id="bonus-members-list-non-teaching" class="staff-members-list fine-results-list"></div>
-        </div>
-        <div class="sbp-bonus-row">
-            <div class="form-group">
-                <label data-i18n="fin.bonusAmount">Bonus Amount (RS)</label>
-                <input type="number" id="bonus-amount-non-teaching" min="1" placeholder="Enter amount">
-            </div>
-            <div class="form-group">
-                <label data-i18n="fin.reasonDesc">Reason / Description</label>
-                <input type="text" id="bonus-desc-non-teaching" placeholder="e.g. Annual performance bonus">
-            </div>
-        </div>
-        <div class="modal-actions mt-12">
-            <button type="button" class="btn btn-cancel" onclick="resetSalaryBonusForm('non-teaching')" data-i18n="fin.clear">Clear</button>
-            <button type="button" class="btn btn-primary" onclick="handleSalaryPageBonus('Non-Teaching')" data-i18n="fin.addBonus">Add Bonus</button>
-        </div>
-    </div>
-</div>
-
-        <!-- Shared Salary Breakdown Overlay (used by Teaching & Non-Teaching) -->
-    <div id="salary-breakdown-backdrop" class="sbp-backdrop d-none" onclick="closeSalaryBreakdown()"></div>
+<div id="salary-breakdown-backdrop" class="sbp-backdrop d-none" onclick="closeSalaryBreakdown()"></div>
     <div id="salary-breakdown-panel" class="salary-breakdown-panel salary-breakdown-overlay d-none" data-teacher-id="">
 
         <!-- Header -->
@@ -1021,20 +848,9 @@
                     <label><i class="fas fa-money-bill-wave"></i> <span data-i18n="fin.totalSalary">Total Salary</span></label>
                     <input type="text" id="sbp-total-salary" readonly>
                 </div>
-                <div class="sbp-card sbp-c-green sbp-card-with-action">
-                    <label><i class="fas fa-gift"></i> <span data-i18n="fin.bonus">Bonus</span>
-                        <button type="button" class="sbp-inline-add-btn" id="sbp-add-bonus-btn" onclick="toggleInlineBonus()" title="Add Bonus" data-i18n-title="fin.addBonusTitle">
-                            <i class="fas fa-plus"></i>
-                        </button>
-                    </label>
+                <div class="sbp-card sbp-c-green">
+                    <label><i class="fas fa-gift"></i> <span data-i18n="fin.bonus">Bonus</span></label>
                     <input type="text" id="sbp-bonus" readonly>
-                    <div id="sbp-inline-bonus-wrap" class="sbp-inline-bonus-wrap d-none">
-                        <input type="number" min="1" id="sbp-inline-bonus-amount" placeholder="Amount" data-i18n-placeholder="fin.amountPh">
-                        <input type="text" id="sbp-inline-bonus-desc" placeholder="Reason" data-i18n-placeholder="fin.reasonPh">
-                        <button type="button" class="sbp-btn sbp-btn-pay" onclick="addBonusFromSalaryPanel()">
-                            <i class="fas fa-check"></i> <span data-i18n="fin.add">Add</span>
-                        </button>
-                    </div>
                 </div>
                 <div class="sbp-card sbp-c-rose">
                     <label><i class="fas fa-history"></i> <span>Previous Pending</span></label>
@@ -1083,16 +899,34 @@
                     <div class="sbp-pay-hint" id="sbp-pay-hint"></div>
                 </div>
 
-                <div class="sbp-advance-section">
-                    <button type="button" class="sbp-advance-toggle-btn" id="sbp-toggle-advance-btn" onclick="toggleAdvancePay()">
-                        <i class="fas fa-hand-holding-usd"></i> <span data-i18n="fin.payAdvance">Pay Advance Salary</span>
+                <div class="sbp-quick-actions">
+                    <button type="button" class="sbp-qa-btn sbp-qa-bonus" id="sbp-add-bonus-btn" onclick="toggleInlineBonus()" title="Add Bonus" data-i18n-title="fin.addBonusTitle">
+                        <i class="fas fa-gift"></i> <span data-i18n="fin.addBonus">Add Bonus</span>
                     </button>
-                    <div id="sbp-advance-input-wrap" class="d-none sbp-advance-input-row">
-                        <input type="number" min="1" id="sbp-advance-amount" placeholder="Advance amount…" data-i18n-placeholder="fin.advanceAmountPh">
-                        <button type="button" class="sbp-btn sbp-btn-pay" onclick="payAdvanceSalary()">
-                            <i class="fas fa-check"></i> <span data-i18n="fin.pay">Pay</span>
-                        </button>
+                    <button type="button" class="sbp-qa-btn sbp-qa-advance" id="sbp-toggle-advance-btn" onclick="toggleAdvancePay()">
+                        <i class="fas fa-hand-holding-usd"></i> <span data-i18n="fin.payAdvance">Pay Advance</span>
+                    </button>
+                </div>
+
+                <!-- Bonus form (opens in the pay column — never floats over the cards) -->
+                <div id="sbp-inline-bonus-wrap" class="sbp-form-box d-none">
+                    <div class="sbp-form-grid">
+                        <input type="number" min="1" id="sbp-inline-bonus-amount" placeholder="Amount" data-i18n-placeholder="fin.amountPh">
+                        <input type="text" id="sbp-inline-bonus-desc" maxlength="300" placeholder="Reason" data-i18n-placeholder="fin.reasonPh">
                     </div>
+                    <button type="button" class="sbp-btn sbp-btn-pay sbp-form-submit" onclick="addBonusFromSalaryPanel()">
+                        <i class="fas fa-plus-circle"></i> <span>Add Bonus to This Month</span>
+                    </button>
+                </div>
+
+                <!-- Advance form -->
+                <div id="sbp-advance-input-wrap" class="sbp-form-box d-none">
+                    <div class="sbp-form-grid sbp-form-grid-1">
+                        <input type="number" min="1" id="sbp-advance-amount" placeholder="Advance amount…" data-i18n-placeholder="fin.advanceAmountPh">
+                    </div>
+                    <button type="button" class="sbp-btn sbp-btn-pay sbp-form-submit" onclick="payAdvanceSalary()">
+                        <i class="fas fa-check"></i> <span>Give Advance</span>
+                    </button>
                 </div>
 
                 <div class="sbp-actions">

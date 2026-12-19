@@ -1171,7 +1171,6 @@ function refreshCurrentFinanceView() {
     const SAFE_LIVE_PAGES = {
         'page-main':              renderClassCardGrid,
         'page-fine-records':      initFineRecordsHub,
-        'page-view-staff-bonus':  initBonusRecordsHub,
         'page-view-expenses':     renderExpensesTable,
         'page-salary-teaching':   renderTeachingSalaries,
         'page-salary-non-teaching': renderNonTeachingSalaries,
@@ -1320,7 +1319,6 @@ const ALL_PAGES = [
     'page-student-fees',
     'page-student-fine',
     'page-fine-records',
-    'page-view-staff-bonus',
     'page-expense-hub',
     'page-add-expense',
     'page-view-expenses',
@@ -1329,9 +1327,6 @@ const ALL_PAGES = [
     'page-salary-teaching',
     'page-salary-non-teaching',
     'page-salary-records',
-    'page-bonus-hub',
-    'page-bonus-teaching',
-    'page-bonus-non-teaching',
     'page-custom-fee',
     'page-custom-fee-generate',
     'page-custom-fee-records',
@@ -1349,15 +1344,12 @@ function showPage(pageId) {
     if (pageId === 'page-student-fees') { renderClassCardGrid(); if (typeof backToClassSelection === 'function') backToClassSelection(); }
     if (pageId === 'page-student-fine') initFinesHub();
     if (pageId === 'page-fine-records') initFineRecordsHub();
-    if (pageId === 'page-view-staff-bonus') initBonusRecordsHub();
     if (pageId === 'page-view-expenses') renderExpensesTable();
     if (pageId === 'page-salary-teaching') initTeachingSalaryPage();
     if (pageId === 'page-salary-non-teaching') initNonTeachingSalaryPage();
     if (pageId === 'page-salary-records') initSalaryRecordsPage();
     if (pageId === 'page-expense-hub') initExpenseHub();
     if (pageId === 'page-add-expense') setExpenseDateInput('exp-date');
-    if (pageId === 'page-bonus-teaching') initBonusPage('teaching');
-    if (pageId === 'page-bonus-non-teaching') initBonusPage('non-teaching');
     if (pageId === 'page-custom-fee')          initCfWorkspace();
     if (pageId === 'page-custom-fee-generate') initCustomFeeGeneratePage();
     if (pageId === 'page-custom-fee-records')  _onShowCustomFeeRecords();
@@ -2282,88 +2274,6 @@ function saveStaffBonusData(arr) {
             renderNonTeachingSalaries();
             renderSalaryRecordsTable();
         });
-}
-
-/* Bonus Records: Teaching and Non-Teaching are two fully separate tabs,
-   each with its own search box and table — mirrors the Fine Records
-   Student/Staff tab pattern instead of a single merged table. */
-let bonusRecordsTab = 'Teaching';
-
-/**
- * Context set before navigating to bonus records.
- * 'Teaching' | 'Non-Teaching'
- */
-let _bonusContext = 'Teaching';
-
-function initBonusRecordsHub() {
-    const ctx = _bonusContext || 'Teaching';
-    const tSearch  = document.getElementById('staff-bonus-view-search-teaching');  if (tSearch)  tSearch.value  = '';
-    const ntSearch = document.getElementById('staff-bonus-view-search-non-teaching'); if (ntSearch) ntSearch.value = '';
-    setBonusRecordsTab(ctx);
-}
-
-function setBonusRecordsTab(category) {
-    bonusRecordsTab = category;
-    const isTeaching = category === 'Teaching';
-    // Tab buttons removed — just show/hide the relevant panel
-    const tPanel  = document.getElementById('vb-panel-teaching');
-    const ntPanel = document.getElementById('vb-panel-non-teaching');
-    if (tPanel)  tPanel.classList.toggle('d-none', !isTeaching);
-    if (ntPanel) ntPanel.classList.toggle('d-none', isTeaching);
-    renderStaffBonusTable(category);
-}
-
-function filterStaffBonusTable(category) {
-    renderStaffBonusTable(category);
-}
-
-function renderStaffBonusTable(category) {
-    const tbody = document.getElementById(category === 'Teaching' ? 'staff-bonus-tbody-teaching' : 'staff-bonus-tbody-non-teaching');
-    if (!tbody) return;
-
-    const allStaff = getStaffCache(category);
-    const allLog = getStaffBonusData();
-    const currentMonthKey = getCurrentMonthKey();
-    const searchId = category === 'Teaching' ? 'staff-bonus-view-search-teaching' : 'staff-bonus-view-search-non-teaching';
-    const q = ((document.getElementById(searchId) || {}).value || '').trim().toLowerCase();
-
-    // Filter staff by search query
-    const staffToShow = allStaff.filter(s => {
-        if (!q) return true;
-        return (s.name || '').toLowerCase().includes(q) ||
-               String(s.id || '').toLowerCase().includes(q) ||
-               (s.subjects || s.job || s.role || '').toLowerCase().includes(q);
-    });
-
-    if (staffToShow.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" class="empty-row">No ${category === 'Teaching' ? 'teaching' : 'non-teaching'} staff found.</td></tr>`;
-        return;
-    }
-
-    tbody.innerHTML = staffToShow.map(s => {
-        // Find a bonus for this staff member in the current month
-        const bonus = allLog.find(b =>
-            (String(b.staffId) === String(s.id) || String(b.id) === String(s.id)) &&
-            b.category === category &&
-            (!b.monthKey || b.monthKey === currentMonthKey)
-        );
-        const given = !!bonus;
-        const role    = category === 'Teaching' ? (s.subjects || 'Teacher') : (s.job || 'Staff');
-        const amount  = given ? `RS ${Number(bonus.amount).toLocaleString()}` : '—';
-        const desc    = given ? (bonus.description || '—') : '—';
-        const badge   = given
-            ? `<span class="status-badge status-paid"><i class="fas fa-check-circle"></i> Given</span>`
-            : `<span class="status-badge status-pending"><i class="fas fa-clock"></i> Not Given</span>`;
-        return `
-            <tr>
-                <td>${escapeHtml(s.name)}</td>
-                <td>${escapeHtml(role)}</td>
-                <td>${amount}</td>
-                <td>${escapeHtml(desc)}</td>
-                <td>${badge}</td>
-            </tr>
-        `;
-    }).join('');
 }
 
 /* ============================================
@@ -7161,11 +7071,16 @@ function showSalaryBreakdown(staffId, category = 'Teaching') {
     if (absEl) absEl.value = absenceFine > 0 ? fmt(absenceFine) : 'RS 0';
     if (absLabel) absLabel.textContent = absentDays > 0 ? `(${absentDays}d)` : '';
 
-    // reset advance input UI
-    const wrap = document.getElementById('sbp-advance-input-wrap');
-    if (wrap) wrap.classList.add('d-none');
-    const amt = document.getElementById('sbp-advance-amount');
-    if (amt) amt.value = '';
+    // reset the bonus / advance forms
+    ['sbp-advance-input-wrap', 'sbp-inline-bonus-wrap'].forEach(id => {
+        const w = document.getElementById(id); if (w) w.classList.add('d-none');
+    });
+    ['sbp-add-bonus-btn', 'sbp-toggle-advance-btn'].forEach(id => {
+        const b = document.getElementById(id); if (b) b.classList.remove('active');
+    });
+    ['sbp-advance-amount', 'sbp-inline-bonus-amount', 'sbp-inline-bonus-desc'].forEach(id => {
+        const e = document.getElementById(id); if (e) e.value = '';
+    });
 
     const panel = document.getElementById('salary-breakdown-panel');
     panel.dataset.teacherId = staffId;
@@ -7199,6 +7114,11 @@ function showSalaryBreakdown(staffId, category = 'Teaching') {
         payAmt.disabled = isPaidThisMonth;
     }
     panel.dataset.pending = String(pendingAmount);
+    const bonusBtnEl = document.getElementById('sbp-add-bonus-btn');
+    if (bonusBtnEl) {
+        bonusBtnEl.disabled = isPaidThisMonth;
+        bonusBtnEl.title = isPaidThisMonth ? 'Salary for this month is already settled' : 'Add Bonus';
+    }
     const payBox = document.getElementById('sbp-pay-box');
     if (payBox) payBox.classList.toggle('is-disabled', isPaidThisMonth);
     updateSalaryPayHint();
@@ -7403,18 +7323,23 @@ function isStaffPaidThisMonth(staffId, category) {
    Reuses the same eduflow-staff-bonus log as the Staff Bonus page,
    just entered from a different section of the UI.
    ============================================ */
-function toggleInlineBonus() {
-    const panel = document.getElementById('salary-breakdown-panel');
-    const staffId  = panel && panel.dataset.teacherId;
-    const category = (panel && panel.dataset.category) || 'Teaching';
-    const wrap = document.getElementById('sbp-inline-bonus-wrap');
-    if (!wrap) return;
-    wrap.classList.toggle('d-none');
-    if (!wrap.classList.contains('d-none')) {
-        const amt = document.getElementById('sbp-inline-bonus-amount');
-        if (amt) amt.focus();
-    }
+function _sbpOpenForm(which) {
+    const bonusWrap = document.getElementById('sbp-inline-bonus-wrap');
+    const advWrap   = document.getElementById('sbp-advance-input-wrap');
+    const bonusBtn  = document.getElementById('sbp-add-bonus-btn');
+    const advBtn    = document.getElementById('sbp-toggle-advance-btn');
+    const wantBonus = which === 'bonus' && bonusWrap && bonusWrap.classList.contains('d-none');
+    const wantAdv   = which === 'advance' && advWrap && advWrap.classList.contains('d-none');
+    if (bonusWrap) bonusWrap.classList.toggle('d-none', !wantBonus);
+    if (advWrap)   advWrap.classList.toggle('d-none', !wantAdv);
+    if (bonusBtn)  bonusBtn.classList.toggle('active', !!wantBonus);
+    if (advBtn)    advBtn.classList.toggle('active', !!wantAdv);
+    const focusEl = wantBonus ? document.getElementById('sbp-inline-bonus-amount')
+                  : wantAdv   ? document.getElementById('sbp-advance-amount') : null;
+    if (focusEl) focusEl.focus();
 }
+
+function toggleInlineBonus() { _sbpOpenForm('bonus'); }
 
 /* SECURITY: schema-validated amount/description (see handleAddStudentFine above). */
 function addBonusFromSalaryPanel() {
@@ -7442,7 +7367,7 @@ function addBonusFromSalaryPanel() {
     const desc = bonusCheck.values.reason;
 
     const members = getStaffCache(category);
-    const member = members.find(s => s.id === staffId);
+    const member = members.find(s => String(s.id) === String(staffId));
     if (!member) { showFinanceToast('Staff member not found.', 'error'); return; }
 
     const role = category === 'Teaching' ? (member.subjects || 'Teacher') : (member.job || 'Staff');
@@ -7458,24 +7383,13 @@ function addBonusFromSalaryPanel() {
 
     document.getElementById('sbp-inline-bonus-amount').value = '';
     document.getElementById('sbp-inline-bonus-desc').value = '';
-    document.getElementById('sbp-inline-bonus-wrap').classList.add('d-none');
+    showFinanceToast('Bonus of RS ' + Number(amount).toLocaleString() + ' added to ' + member.name + '.', 'success');
 
     // Refresh the breakdown so the Bonus / Net Payable figures update immediately
     showSalaryBreakdown(staffId, category);
 }
 
-function toggleAdvancePay() {
-    const panel = document.getElementById('salary-breakdown-panel');
-    const staffId  = panel && panel.dataset.teacherId;
-    const category = (panel && panel.dataset.category) || 'Teaching';
-    const wrap = document.getElementById('sbp-advance-input-wrap');
-    if (!wrap) return;
-    wrap.classList.toggle('d-none');
-    if (!wrap.classList.contains('d-none')) {
-        const amt = document.getElementById('sbp-advance-amount');
-        if (amt) amt.focus();
-    }
-}
+function toggleAdvancePay() { _sbpOpenForm('advance'); }
 
 async function payAdvanceSalary() {
     const panel = document.getElementById('salary-breakdown-panel');
@@ -10978,174 +10892,6 @@ async function deleteCustomFeeFromWorkspace(feeId) {
     _toast('Custom fee record deleted.', 'success');
     showCfCreateForm();
     renderCfRecordsList();
-}
-
-/* ============================================================
-   SALARY PAGE — BONUS PANEL
-   Bonus state per salary page (keyed by 'teaching' / 'non-teaching')
-   ============================================================ */
-
-const _salaryBonusSelected = { teaching: null, 'non-teaching': null };
-
-/**
- * Toggle the collapsible bonus panel on a salary page.
- * panelId: 'teaching' | 'non-teaching'
- */
-function toggleSalaryBonusPanel(panelId) {
-    const panel = document.getElementById('salary-bonus-panel-' + panelId);
-    if (!panel) return;
-    const isHidden = panel.classList.contains('d-none');
-    panel.classList.toggle('d-none', !isHidden);
-    if (isHidden) {
-        // Panel just opened — populate the staff list
-        filterSalaryBonusList(panelId);
-    }
-}
-
-/**
- * Filter/render staff list inside a salary page bonus panel.
- * panelId: 'teaching' | 'non-teaching'
- */
-function filterSalaryBonusList(panelId) {
-    const searchEl = document.getElementById('bonus-search-' + panelId);
-    const query = searchEl ? searchEl.value : '';
-    const category = panelId === 'teaching' ? 'Teaching' : 'Non-Teaching';
-    const container = document.getElementById('bonus-members-list-' + panelId);
-    if (!container) return;
-
-    let members = getStaffCache(category);
-    if (query.trim()) {
-        members = members.filter(s => staffMatchesQuery(s, query));
-    }
-
-    if (members.length === 0) {
-        container.innerHTML = '<p class="search-empty">No staff found.</p>';
-        return;
-    }
-    const selectedId = _salaryBonusSelected[panelId];
-    container.innerHTML = members.map(s => {
-        const active = (String(s.id) === String(selectedId)) ? 'selected' : '';
-        return `
-        <div class="staff-member-item ${active}" id="sbp-bonus-item-${panelId}-${SSX.esc(s.id)}"
-             onclick="_selectSalaryBonusStaff('${panelId}','${SSX.jsStr(s.id)}')">
-            <div class="staff-member-info">
-                <span class="staff-member-name">${SSX.esc(s.name)}</span>
-                <span class="staff-member-role">${staffSubLine(s, category)}</span>
-            </div>
-            <div class="staff-member-check"><i class="fas fa-check"></i></div>
-        </div>`;
-    }).join('');
-}
-
-function _selectSalaryBonusStaff(panelId, id) {
-    const container = document.getElementById('bonus-members-list-' + panelId);
-    if (container) {
-        container.querySelectorAll('.staff-member-item').forEach(el => el.classList.remove('selected'));
-        const item = container.querySelector('#sbp-bonus-item-' + panelId + '-' + id);
-        if (item) item.classList.add('selected');
-    }
-    _salaryBonusSelected[panelId] = id;
-}
-
-/**
- * Reset the salary page bonus form.
- */
-function resetSalaryBonusForm(panelId) {
-    _salaryBonusSelected[panelId] = null;
-    const amtEl  = document.getElementById('bonus-amount-' + panelId);
-    const descEl = document.getElementById('bonus-desc-' + panelId);
-    const srchEl = document.getElementById('bonus-search-' + panelId);
-    if (amtEl)  amtEl.value  = '';
-    if (descEl) descEl.value = '';
-    if (srchEl) srchEl.value = '';
-    filterSalaryBonusList(panelId);
-}
-
-/**
- * Submit bonus from salary page.
- * category: 'Teaching' | 'Non-Teaching'
- */
-function handleSalaryPageBonus(category) {
-    const panelId = category === 'Teaching' ? 'teaching' : 'non-teaching';
-    const selectedId = _salaryBonusSelected[panelId];
-    if (!selectedId) { showFinanceToast('Please select a staff member.', 'error'); return; }
-
-    const amount = Number((document.getElementById('bonus-amount-' + panelId) || {}).value);
-    const desc   = ((document.getElementById('bonus-desc-' + panelId) || {}).value || '').trim();
-    if (!amount || amount < 1) { showFinanceToast('Please enter a valid bonus amount.', 'error'); return; }
-    if (!desc) { showFinanceToast('Please enter a bonus description.', 'error'); return; }
-
-    const members = getStaffCache(category);
-    const member  = members.find(s => String(s.id) === String(selectedId));
-    if (!member) { showFinanceToast('Staff member not found.', 'error'); return; }
-
-    const role = category === 'Teaching'
-        ? (member.subjects || 'Teacher')
-        : (member.job || 'Staff');
-
-    const log = getStaffBonusData();
-    log.push({
-        staffId: member.id, id: member.id, name: member.name, role: role,
-        category: category, amount: amount, description: desc,
-        date: new Date().toLocaleDateString('en-US'),
-        monthKey: getCurrentMonthKey()
-    });
-    saveStaffBonusData(log);
-
-    showFinanceToast('Bonus of RS ' + amount.toLocaleString() + ' added to ' + member.name + '.', 'success');
-    resetSalaryBonusForm(panelId);
-}
-
-/**
- * Navigate to the bonus records page pre-filtered to a category.
- * category: 'Teaching' | 'Non-Teaching'
- */
-let _bonusRecordsOrigin = 'page-salary-hub';
-
-// Tracks which salary page the user came from when opening a bonus page
-let _bonusSalaryOrigin = 'page-salary-teaching';
-
-function goBackFromBonusRecords() {
-    showPage(_bonusRecordsOrigin);
-}
-
-/**
- * Navigate back from the bonus form page to the salary page the user came from.
- */
-function goBackToSalaryFromBonus() {
-    showPage(_bonusSalaryOrigin);
-}
-
-/**
- * Initialize a bonus page when navigated to.
- * panelId: 'teaching' | 'non-teaching'
- */
-function initBonusPage(panelId) {
-    // Track which salary page to return to when the user hits Back
-    _bonusSalaryOrigin = panelId === 'teaching' ? 'page-salary-teaching' : 'page-salary-non-teaching';
-    resetSalaryBonusForm(panelId);
-    filterSalaryBonusList(panelId);
-}
-
-/**
- * Navigate to bonus records filtered to a specific category,
- * called from the bonus page's "View Records" button.
- * category: 'Teaching' | 'Non-Teaching'
- */
-function openBonusRecordsForCategory(category) {
-    _bonusContext = category;
-    _bonusRecordsOrigin = category === 'Teaching' ? 'page-bonus-teaching' : 'page-bonus-non-teaching';
-    showPage('page-view-staff-bonus');
-}
-
-/**
- * Navigate to bonus records from the salary page "Bonus Records" button.
- * category: 'Teaching' | 'Non-Teaching'
- */
-function showSalaryBonusRecords(category) {
-    _bonusContext = category;
-    _bonusRecordsOrigin = category === 'Teaching' ? 'page-salary-teaching' : 'page-salary-non-teaching';
-    showPage('page-view-staff-bonus');
 }
 
 /* ============================================

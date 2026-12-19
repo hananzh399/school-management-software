@@ -197,7 +197,7 @@
       ['.finance-card[onclick*="page-salary-hub"]', ['paySalary', 'advanceSalary', 'bonus']],
       ['#sbp-pay-salary-btn', ['paySalary']],
       ['#sbp-toggle-advance-btn, [onclick^="payAdvanceSalary"]', ['advanceSalary']],
-      ['.btn-salary-bonus, #sbp-add-bonus-btn, [onclick^="handleSalaryPageBonus"], .finance-card[onclick*="page-bonus-"]', ['bonus']]
+      ['#sbp-add-bonus-btn, #sbp-inline-bonus-wrap', ['bonus']]
     ],
     announcements: [
       ['#am-new, #an-new, #cm-send, [data-sa="edit"]', ['send']],

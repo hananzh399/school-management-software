@@ -8992,7 +8992,9 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     max-width: none;
     max-height: calc(100vh - 24px);
     max-height: calc(100dvh - 24px);
-    overflow: hidden;               /* everything fits — no scrollbar */
+    overflow-x: hidden;
+    overflow-y: auto;               /* only appears if the screen is genuinely too short */
+    scrollbar-width: thin;
     padding: clamp(14px, 2.4vh, 24px) clamp(16px, 2.4vw, 26px);
     background: var(--sbp-bg);
     color: var(--sbp-text);
@@ -9099,33 +9101,16 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 [data-theme="dark"] #salary-breakdown-panel .sbp-c-rose   { background: #301520; color: #fb8ba0; border-color: #53233a; }
 [data-theme="dark"] #salary-breakdown-panel .sbp-c-teal   { background: #0d2a2e; color: #4fd1c5; border-color: #144549; }
 
-/* bonus "+" popover (no longer stretches the card) */
-#salary-breakdown-panel .sbp-inline-bonus-wrap {
-    position: absolute; top: calc(100% + 6px); left: 0; z-index: 20;
-    width: 250px; display: flex; flex-direction: column; gap: 8px;
-    padding: 12px; border-radius: 14px;
-    background: var(--sbp-bg); border: 1px solid var(--sbp-border);
-    box-shadow: 0 16px 40px rgba(2, 6, 23, 0.4);
-}
-#salary-breakdown-panel .sbp-inline-bonus-wrap.d-none { display: none; }
-#salary-breakdown-panel .sbp-inline-bonus-wrap input {
-    pointer-events: auto; font-size: 0.9rem; font-weight: 500;
-    color: var(--sbp-text); -webkit-text-fill-color: var(--sbp-text);
-    background: var(--sbp-input-bg); border: 1px solid var(--sbp-border);
-    border-radius: 9px; padding: 8px 10px; width: 100%;
-}
-#salary-breakdown-panel .sbp-inline-bonus-wrap button { justify-content: center; }
-
 /* right column */
-#salary-breakdown-panel .sbp-pay-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+#salary-breakdown-panel .sbp-pay-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 #salary-breakdown-panel .sbp-c-grand {
     display: block; grid-column: auto; text-align: left;
     background: linear-gradient(135deg, #14306b, #2563eb);
-    color: #fff; border: none; padding: 14px 16px;
+    color: #fff; border: none; padding: 11px 16px;
     box-shadow: 0 10px 26px rgba(37, 99, 235, 0.3);
 }
 #salary-breakdown-panel .sbp-c-grand label { color: rgba(255,255,255,0.8); }
-#salary-breakdown-panel .sbp-c-grand input { font-size: 1.7rem; font-weight: 900; text-align: left; color: #fff; -webkit-text-fill-color: #fff; }
+#salary-breakdown-panel .sbp-c-grand input { font-size: 1.55rem; font-weight: 900; text-align: left; color: #fff; -webkit-text-fill-color: #fff; }
 
 #salary-breakdown-panel .sbp-pay-box {
     background: var(--sbp-surface); border: 1px solid var(--sbp-border);
@@ -9164,7 +9149,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 /* >>> THE FIX FOR "can't see what I type": every editable input in the panel
    gets an explicit background + text colour that always contrast. <<< */
 #salary-breakdown-panel .sbp-pay-input-wrap input,
-#salary-breakdown-panel .sbp-advance-input-row input {
+#salary-breakdown-panel .sbp-form-grid input {
     pointer-events: auto;
     flex: 1; min-width: 0; width: 100%;
     background: var(--sbp-input-bg) !important;
@@ -9174,11 +9159,11 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     border: none; outline: none;
     font: inherit; font-size: 1.05rem; font-weight: 700; padding: 10px 0;
 }
-#salary-breakdown-panel .sbp-advance-input-row input {
+#salary-breakdown-panel .sbp-form-grid input {
     border: 1.5px solid var(--sbp-border); border-radius: 11px; padding: 9px 12px;
-    font-size: 0.95rem; font-weight: 600;
+    font-size: 0.92rem; font-weight: 600;
 }
-#salary-breakdown-panel .sbp-advance-input-row input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+#salary-breakdown-panel .sbp-form-grid input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
 #salary-breakdown-panel input::placeholder { color: var(--sbp-muted) !important; -webkit-text-fill-color: var(--sbp-muted) !important; opacity: 0.8; font-weight: 500; }
 #salary-breakdown-panel input[type="number"] { color-scheme: light; }
 [data-theme="dark"] #salary-breakdown-panel input[type="number"] { color-scheme: dark; }
@@ -9187,13 +9172,36 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     -webkit-text-fill-color: var(--sbp-text) !important;
 }
 
-#salary-breakdown-panel .sbp-advance-section { margin: 0; padding: 0; border: none; }
-#salary-breakdown-panel .sbp-advance-toggle-btn {
-    padding: 9px 12px; font-size: 0.8rem; border-radius: 11px;
-    color: #2563eb; border-color: rgba(37, 99, 235, 0.45);
+/* quick actions: Add Bonus | Pay Advance */
+#salary-breakdown-panel .sbp-quick-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#salary-breakdown-panel .sbp-qa-btn {
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 9px 10px; border-radius: 11px; cursor: pointer; font: inherit;
+    font-size: 0.78rem; font-weight: 700; background: transparent;
+    border: 1.5px dashed var(--sbp-border); color: var(--sbp-muted);
+    transition: all .18s;
 }
-[data-theme="dark"] #salary-breakdown-panel .sbp-advance-toggle-btn { color: #93c5fd; border-color: rgba(147,197,253,0.4); }
-#salary-breakdown-panel .sbp-advance-input-row { margin-top: 8px; gap: 8px; }
+#salary-breakdown-panel .sbp-qa-bonus   { color: #16a34a; border-color: rgba(22,163,74,.45); }
+#salary-breakdown-panel .sbp-qa-advance { color: #2563eb; border-color: rgba(37,99,235,.45); }
+[data-theme="dark"] #salary-breakdown-panel .sbp-qa-bonus   { color: #4ade80; border-color: rgba(74,222,128,.4); }
+[data-theme="dark"] #salary-breakdown-panel .sbp-qa-advance { color: #93c5fd; border-color: rgba(147,197,253,.4); }
+#salary-breakdown-panel .sbp-qa-btn:hover:not(:disabled) { background: var(--sbp-surface); transform: translateY(-1px); }
+#salary-breakdown-panel .sbp-qa-bonus.active   { background: rgba(22,163,74,.14);  border-style: solid; }
+#salary-breakdown-panel .sbp-qa-advance.active { background: rgba(37,99,235,.14); border-style: solid; }
+#salary-breakdown-panel .sbp-qa-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* shared form box (bonus / advance) — sits in the column, never overlaps */
+#salary-breakdown-panel .sbp-form-box {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 10px; border-radius: 13px;
+    background: var(--sbp-surface); border: 1px solid var(--sbp-border);
+    animation: sbpFormIn .18s ease;
+}
+#salary-breakdown-panel .sbp-form-box.d-none { display: none; }
+#salary-breakdown-panel .sbp-form-grid { display: grid; grid-template-columns: 0.8fr 1.4fr; gap: 8px; }
+#salary-breakdown-panel .sbp-form-grid-1 { grid-template-columns: 1fr; }
+#salary-breakdown-panel .sbp-form-submit { width: 100%; padding: 9px 14px; font-size: 0.82rem; }
+@keyframes sbpFormIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 #salary-breakdown-panel .sbp-actions {
     margin: auto 0 0; padding: 12px 0 0; border-top: 1px solid var(--sbp-border);
@@ -9223,5 +9231,5 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     #salary-breakdown-panel .sbp-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #salary-breakdown-panel .sbp-month-pill { display: none; }
     #salary-breakdown-panel .sbp-pay-input-wrap input,
-    #salary-breakdown-panel .sbp-advance-input-row input { font-size: 16px !important; }
+    #salary-breakdown-panel .sbp-form-grid input { font-size: 16px !important; }
 }
