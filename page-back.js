@@ -67,12 +67,18 @@
   }
 
   var mq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
+  function phone() { return !!(mq && mq.matches); }
+
+  // Sub-view Back buttons that mobile-ui.css floats at the top-left on phones. There the header arrow takes
+  // over (they stay on the page, invisible, and the header arrow forwards the tap to the one on top).
+  var FLOATING = '.back-btn, .msc-back-btn, .cert-back-btn, .ex-back, .am-back';
+  // (checked each time: on some pages mobile-ui.js is loaded after this script)
+  function floatingMode() { return phone() && !!document.querySelector('script[src*="mobile-ui"]'); }
 
   // a sub-view's own Back control that is already on screen => we do not add a second arrow
   var BACKISH = [
-    '.back-btn', '.msc-back-btn', '.cert-back-btn', '.ex-back', '.am-back', '.pv-back-btn', '.fees-back-btn',
-    '.sa-fb-back', '.fin-back-btn', '[data-qback]', '[data-classback]', '[data-chatback]', '.legal-back-btn',
-    '#btnFeedbackBack'
+    '.pv-back-btn', '.fees-back-btn', '.sa-fb-back', '.fin-back-btn', '[data-qback]', '[data-classback]',
+    '[data-chatback]', '.legal-back-btn', '#btnFeedbackBack'
   ].join(',');
   var NEVER = '.pgb-btn, [data-ss-noback]';
 
@@ -81,24 +87,32 @@
 
   // ───────────── style (injected, so no page needs another stylesheet) ─────────────
   var css = [
-    '.pgb-btn{display:none;flex:0 0 auto;align-items:center;justify-content:center;box-sizing:border-box;',
-    ' width:40px;height:40px;min-width:40px;padding:0;margin:0 12px 0 0;border-radius:12px;cursor:pointer;',
+    '.pgb-btn{display:none;flex:0 0 auto;align-items:center;justify-content:center;box-sizing:border-box;align-self:center;',
+    ' width:40px;height:40px;min-width:40px;padding:0;margin:0;border-radius:12px;cursor:pointer;',
     ' border:1px solid var(--border-subtle,var(--border-color,rgba(148,163,184,.35)));',
     ' background:var(--bg-card,#1e293b);color:var(--text-primary,#f1f5f9);line-height:1;',
     ' -webkit-tap-highlight-color:transparent;transition:transform .12s,background .15s,border-color .15s}',
     '.pgb-btn.pgb-on{display:inline-flex}',
     '.pgb-btn:hover{border-color:var(--accent,#3b82f6)}',
-    '.pgb-btn:active{transform:scale(.92)}',
-    '.pgb-btn:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px}',
+    '.pgb-btn:active{transform:scale(.94)}',
+    '.pgb-btn:focus-visible{outline:2px solid var(--accent,#3b82f6);outline-offset:2px;position:relative;z-index:1}',
     '.pgb-btn svg{width:20px;height:20px;pointer-events:none}',
     '[data-theme="light"] .pgb-btn{background:#fff;color:#1e293b}',
-    'html[dir="rtl"] .pgb-btn,body[dir="rtl"] .pgb-btn{margin:0 0 0 12px}',
     'html[dir="rtl"] .pgb-btn svg,body[dir="rtl"] .pgb-btn svg{transform:scaleX(-1)}',
+    // header: the name may shrink (and cut with ...) but can never be pushed over the buttons
+    '.main-header .header-left,.top-header .header-left{min-width:0;align-items:center}',
+    '.main-header .school-branding,.top-header .school-branding{min-width:0;flex:1 1 auto}',
+    '.main-header .school-name,.top-header .school-name{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.main-header .header-right,.top-header .header-right{flex:0 0 auto}',
+    '@media (max-width:768px){',
+    ' .main-header .school-name,.top-header .school-name{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2;overflow-wrap:anywhere}',
+    '}',
+    // the side menu is slightly see-through: give it a solid base so the school name / page text can't show through it
+    '.sidebar{background:linear-gradient(var(--bg-sidebar,rgba(13,20,40,.94)),var(--bg-sidebar,rgba(13,20,40,.94))),#0d1428}',
+    '[data-theme="light"] .sidebar{background:linear-gradient(var(--bg-sidebar,rgba(255,255,255,.96)),var(--bg-sidebar,rgba(255,255,255,.96))),#ffffff}',
     // not inside a header (fallback): pinned top-left
     '.pgb-btn.pgb-float{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;z-index:98;margin:0;',
-    ' box-shadow:0 2px 10px rgba(0,0,0,.28)}',
-    '@media (max-width:768px){.pgb-btn{width:38px;height:38px;min-width:38px;margin-right:10px;border-radius:11px}',
-    ' html[dir="rtl"] .pgb-btn,body[dir="rtl"] .pgb-btn{margin:0 0 0 10px}}'
+    ' box-shadow:0 2px 10px rgba(0,0,0,.28)}'
   ].join('');
   var st = document.createElement('style');
   st.setAttribute('data-page-back', '1');
@@ -171,17 +185,51 @@
     return null;
   }
 
-  // copy the look of the menu button next to us so the two are one family (same height, radius, colours)
-  function matchMenuButton(host) {
-    var ref = host && host.querySelector('.menu-toggle,.menu-toggle-btn,#open-sidebar,.icon-btn');
-    if (!ref || !shown(ref)) return;
-    var cs = getComputedStyle(ref), r = ref.getBoundingClientRect();
-    if (r.height >= 28 && r.height <= 56) {
-      btn.style.height = Math.round(r.height) + 'px';
-      btn.style.width = Math.round(r.height) + 'px';
-      btn.style.minWidth = Math.round(r.height) + 'px';
+  // the menu button that sits in the header
+  function menuIn(host) {
+    var m = host && host.querySelector('.menu-toggle,.menu-toggle-btn,#open-sidebar');
+    return m && shown(m) ? m : null;
+  }
+
+  // Back and menu become ONE joined control: same height, centred on the same line, one shared divider.
+  // (Two separate boxes side by side is what squeezed the school name.)
+  function joinWith(menu, host) {
+    var r = menu.getBoundingClientRect();
+    var h = Math.round(r.height);
+    if (h < 28 || h > 56) h = 40;
+    var rad = getComputedStyle(menu).borderTopLeftRadius || '12px';
+    var rtl = getComputedStyle(host).direction === 'rtl';
+    btn.style.width = btn.style.minWidth = btn.style.height = h + 'px';
+    btn.style.borderRadius = rtl ? '0 ' + rad + ' ' + rad + ' 0' : rad + ' 0 0 ' + rad;
+    btn.style.borderRightWidth = rtl ? '' : '0';
+    btn.style.borderLeftWidth = rtl ? '0' : '';
+    var gap = parseFloat(getComputedStyle(host).columnGap) || 0;     // cancel the header's own gap between them
+    btn.style.margin = '0';
+    btn.style[rtl ? 'marginLeft' : 'marginRight'] = (-gap) + 'px';
+    if (menu.getAttribute('data-pgb-radius') == null) menu.setAttribute('data-pgb-radius', menu.style.borderRadius || '-');
+    menu.style.borderRadius = rtl ? rad + ' 0 0 ' + rad : '0 ' + rad + ' ' + rad + ' 0';
+    menu.style.alignSelf = 'center';
+    menu.style.height = h + 'px';
+    menu.style.minHeight = h + 'px';
+    menu.setAttribute('data-pgb-joined', '1');
+  }
+  function unjoin() {
+    document.querySelectorAll('[data-pgb-joined]').forEach(function (m) {
+      var o = m.getAttribute('data-pgb-radius');
+      m.style.borderRadius = (o && o !== '-') ? o : '';
+      m.style.height = m.style.minHeight = m.style.alignSelf = '';
+      m.removeAttribute('data-pgb-joined'); m.removeAttribute('data-pgb-radius');
+    });
+  }
+
+  // the floating sub-view Back that is on top right now (phones with mobile-ui.js)
+  function floatingTop() {
+    if (!floatingMode()) return null;
+    var list = document.querySelectorAll(FLOATING);
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (!list[i].classList.contains('mu-back-hidden') && shown(list[i])) return list[i];
     }
-    if (cs.borderRadius) btn.style.borderRadius = cs.borderRadius;
+    return null;
   }
 
   // ───────────── show / hide / place ─────────────
@@ -192,29 +240,52 @@
     var b = ensureBtn();
 
     var want = !atHome();
-    if (want) {
+    var float = floatingTop();
+    if (want && !float) {
       // a sub-view's own Back or an open pop-up already covers "go back" => no second arrow
       var own = firstTappable(BACKISH);
       var popup = window.SSNav && window.SSNav.top && window.SSNav.top();
       if (own || popup) want = false;
+      // on a desktop, the labelled Back that sits inside the page is the one to use
+      if (want && !floatingMode() && firstTappable(FLOATING)) want = false;
     }
-    if (!want) { b.classList.remove('pgb-on'); return; }
+    if (!want) { b.classList.remove('pgb-on'); unjoin(); return; }
 
     var host = findHost();
     if (host) {
-      if (b.parentNode !== host || host.firstChild !== b) host.insertBefore(b, host.firstChild);
+      var menu = inTeacher ? null : menuIn(host);
+      if (menu) {
+        if (b.nextSibling !== menu || b.parentNode !== menu.parentNode) menu.parentNode.insertBefore(b, menu);
+      } else if (b.parentNode !== host || host.firstChild !== b) {
+        host.insertBefore(b, host.firstChild);
+      }
       b.classList.remove('pgb-float');
-      matchMenuButton(host);
+      b.classList.add('pgb-on');                 // visible first, so it can be measured
+      if (menu) joinWith(menu, host);
+      else {
+        unjoin();
+        var ref = host.querySelector('.icon-btn');
+        if (ref && shown(ref)) {                 // teacher bar: same look as the profile button
+          var rr = ref.getBoundingClientRect(), cs = getComputedStyle(ref);
+          btn.style.width = btn.style.minWidth = btn.style.height = Math.round(rr.height) + 'px';
+          btn.style.background = cs.backgroundColor; btn.style.color = cs.color;
+          btn.style.borderRadius = cs.borderRadius; btn.style.border = cs.border;
+          btn.style.margin = '0 10px 0 0';
+        }
+      }
     } else {
       if (b.parentNode !== document.body) document.body.appendChild(b);
-      b.classList.add('pgb-float');
+      b.classList.add('pgb-float', 'pgb-on');
     }
-    b.classList.add('pgb-on');
   }
   function soon(ms) { if (!timer) timer = setTimeout(sync, ms == null ? 120 : ms); }
 
   // ───────────── go up one level ─────────────
   function goUp() {
+    // 0. a sub-view of this page is open (phones): its own Back handles it
+    var fl = floatingTop();
+    if (fl) { fl.click(); soon(250); return; }
+
     // 1. an open pop-up / sub-page that nav-back.js knows about
     if (window.SSNav && window.SSNav.top && window.SSNav.top() && window.SSNav.back()) { soon(250); return; }
 
