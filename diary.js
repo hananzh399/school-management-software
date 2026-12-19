@@ -119,8 +119,7 @@
       d.toLocaleDateString('en-GB', { weekday: 'long' }) + '</span></div></div>' +
       '<div class="dy-pb">' + rows +
       '<button type="button" class="dy-add" data-act="add-subj"><i class="fas fa-plus"></i> Add subject</button>' +
-      '<div class="dy-note"><label for="dy-note">NOTE FOR PARENTS (OPTIONAL)</label><textarea id="dy-note" data-act="note" maxlength="' + MAX_NOTE + '" placeholder="e.g. Tomorrow is a half day.">' + esc(en._note || '') + '</textarea></div></div>' +
-      '<div class="dy-pf"><span>Please check the diary daily and sign.</span><span>Parent\u2019s signature: ____________</span></div>';
+      '<div class="dy-note"><label for="dy-note">NOTE FOR PARENTS (OPTIONAL)</label><textarea id="dy-note" data-act="note" maxlength="' + MAX_NOTE + '" placeholder="e.g. Tomorrow is a half day.">' + esc(en._note || '') + '</textarea></div></div>';
   }
   function renderPaper() { $('dy-paper').innerHTML = paperHtml(); }
 
@@ -285,16 +284,7 @@
       }
       y += nh + 20;
     }
-    // ---- footer ----
-    var fy = y + 14;
-    if (draw) {
-      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
-      ctx.beginPath(); ctx.moveTo(PAD, fy); ctx.lineTo(W - PAD, fy); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#64748b'; ctx.font = '500 24px ' + FONT;
-      ctx.fillText('Please check the diary daily and sign.', PAD, fy + 26);
-      ctx.textAlign = 'right'; ctx.fillText('Parent\u2019s signature: ____________', W - PAD, fy + 26); ctx.textAlign = 'left';
-    }
-    return fy + 26 + 24 + 40;
+    return y + 20;   // no footer / signature line
   }
 
   /** Builds the picture of one class's diary. Resolves to a JPEG data URL. */
@@ -313,7 +303,7 @@
       H = layout(ctx, d, sizes[i], false); fs = sizes[i];
       if (H <= 2100) break;
     }
-    H = Math.max(1350, Math.ceil(H));
+    H = Math.max(760, Math.ceil(H));
     canvas.width = 1080; canvas.height = H;          // resizing clears the canvas
     ctx = canvas.getContext('2d');
     ctx.fillStyle = '#f3f6f5'; ctx.fillRect(0, 0, 1080, H);
