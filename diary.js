@@ -35,6 +35,20 @@
   function prettyDate(s) { return parseDate(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); }
   function linkOk(l) { return LINK_RE.test(String(l || '').trim()); }
 
+  // The server only accepts requests that carry the school login token. Other pages get it from
+  // shared-data.js, which the diary page does not load — so the diary adds it itself.
+  function apiToken() {
+    try { return sessionStorage.getItem('softschool_api_token') || localStorage.getItem('softschool_api_token_keep') || ''; } catch (e) { return ''; }
+  }
+  function authFetch(url, opts) {
+    opts = opts || {};
+    var headers = new Headers(opts.headers || {});
+    var t = apiToken();
+    if (t && !headers.has('Authorization')) headers.set('Authorization', 'Bearer ' + t);
+    return fetch(url, Object.assign({}, opts, { headers: headers }));
+  }
+  var SESSION_MSG = 'Your login session has expired. Please log out and log in again, then try again.';
+
   function school() {
     try { if (window.SoftSchoolAdmin && window.SoftSchoolAdmin.getCurrentSchool) { var s = window.SoftSchoolAdmin.getCurrentSchool(); if (s) return s; } } catch (e) { /* ignore */ }
     try { var x = JSON.parse(localStorage.getItem('softschool_session') || 'null'); if (x && x.school) return x.school; } catch (e) { /* ignore */ }
@@ -316,12 +330,13 @@
   }
   async function postGroup(cls) {
     var pic = await buildPicture(cls);
-    var res = await fetch(API + '/send/group', {
+    var res = await authFetch(API + '/send/group', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ groupLink: S.data.classes[cls].link.trim(), image: pic, caption: captionOf(cls), className: cls, date: S.date })
     });
     var data = {};
     try { data = await res.json(); } catch (e) { /* not json */ }
+    if (res.status === 401) throw new Error(SESSION_MSG);
     if (!res.ok) throw new Error(data.error || (res.status === 404 ? 'Group sending is not enabled on the server yet.' : 'Request failed (' + res.status + ')'));
     return data;
   }
@@ -393,8 +408,9 @@
   }
   async function pushSetup() {
     try {
-      var r = await fetch(API + '/diary/classes', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(setupPayload()) });
+      var r = await authFetch(API + '/diary/classes', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(setupPayload()) });
       var d = {}; try { d = await r.json(); } catch (e) { /* not json */ }
+      if (r.status === 401) throw new Error(SESSION_MSG);
       if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
       setSync('Saved to school account');
     } catch (e) { setSync('Could not save to school account: ' + (e.message || 'offline'), true); }
@@ -402,7 +418,7 @@
   async function fetchSettingsClasses() {
     var sid = schoolId(); if (!sid) return null;
     try {
-      var r = await fetch(ORIGIN + '/api/settings/' + encodeURIComponent(sid), { headers: { Accept: 'application/json' } });
+      var r = await authFetch(ORIGIN + '/api/settings/' + encodeURIComponent(sid), { headers: { Accept: 'application/json' } });
       if (!r.ok) return null;
       var seen = {}, list = [];
       (((await r.json()) || {}).classes || []).forEach(function (c) {
@@ -414,7 +430,7 @@
   }
   async function fetchSetup() {
     try {
-      var r = await fetch(API + '/diary/classes');
+      var r = await authFetch(API + '/diary/classes');
       if (!r.ok) return null;
       return ((await r.json()).classes) || [];
     } catch (e) { return null; }
