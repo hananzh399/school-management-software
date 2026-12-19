@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261218e"></script>
-<link rel="stylesheet" href="settings.css?v=20261218e">
+<script src="admin-i18n.js?v=20261219w"></script>
+<link rel="stylesheet" href="settings.css?v=20261219w">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -109,6 +109,9 @@
       </button>
       <button class="tab-btn" id="tab-btn-whatsapp" onclick="switchTab('whatsapp', this)">
         <i class="fab fa-whatsapp"></i> WhatsApp
+      </button>
+      <button class="tab-btn" id="tab-btn-website" onclick="switchTab('website', this)">
+        <i class="fas fa-globe"></i> <span data-i18n="set.tabWebsite">Website Management</span>
       </button>
       <button class="tab-btn" onclick="switchTab('teacherlogin', this)">
         <i class="fas fa-user-lock"></i> <span data-i18n="set.tabTeacherLogin">Teacher Login</span>
@@ -882,6 +885,267 @@
       <p class="var-hint wa-note"><i class="fas fa-info-circle"></i> <span data-i18n="set.waFootnote">Messages are sent a few seconds apart to protect your number. Keep the linked phone on and online — WhatsApp unlinks it after about 2 weeks offline. Parent numbers come from each student's Phone 1 / Phone 2.</span></p>
     </div>
 
+    <!-- ═══════════════════ TAB: WEBSITE MANAGEMENT ═══════════════════
+         The content of the school's public website. Opens on a menu of four sections,
+         each its own page (same pattern as Fees & Finance):
+           Details    → About Us, Why Us, School History, founded year, founders, contact numbers, address
+           Gallery    → many pictures with captions
+           News       → news items (title, date, text, picture)
+           Components → Hero section: picture, up to 3 headings (H1-H6 each) and 1 paragraph
+         Deep links: #website, #website-details, #website-gallery, #website-news, #website-components
+         Saved on its own (settings.js → "WEBSITE MANAGEMENT", server: SchoolWebsiteController). -->
+    <div class="tab-panel" id="tab-website">
+
+      <div class="web-status" id="web-status" hidden>
+        <i class="fas fa-circle-info"></i><span id="web-status-text"></span>
+        <button type="button" class="btn-outline web-retry" id="web-retry" onclick="loadWebsite()" hidden>
+          <i class="fas fa-rotate"></i> <span data-i18n="set.webRetry">Try again</span>
+        </button>
+      </div>
+
+      <!-- HUB -->
+      <div class="fin-hub" id="web-hub">
+        <button type="button" class="fin-hub-card" onclick="openWebsiteSub('details')">
+          <span class="fin-hub-icon web-icon--details"><i class="fas fa-circle-info"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.webDetails">Details</span>
+            <span class="fin-hub-sub" data-i18n="set.webDetailsSub">About us, why us, history, founders and contact.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+        <button type="button" class="fin-hub-card" onclick="openWebsiteSub('gallery')">
+          <span class="fin-hub-icon web-icon--gallery"><i class="fas fa-images"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.webGallery">Gallery</span>
+            <span class="fin-hub-sub"><span data-i18n="set.webGallerySub">Upload pictures of your school.</span> <b class="web-hub-count" id="web-hub-count-gallery"></b></span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+        <button type="button" class="fin-hub-card" onclick="openWebsiteSub('news')">
+          <span class="fin-hub-icon web-icon--news"><i class="fas fa-newspaper"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.webNews">News</span>
+            <span class="fin-hub-sub"><span data-i18n="set.webNewsSub">Latest news and events.</span> <b class="web-hub-count" id="web-hub-count-news"></b></span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+        <button type="button" class="fin-hub-card" onclick="openWebsiteSub('components')">
+          <span class="fin-hub-icon web-icon--components"><i class="fas fa-puzzle-piece"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.webComponents">Components</span>
+            <span class="fin-hub-sub" data-i18n="set.webComponentsSub">Hero section: picture, headings and paragraph.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+      </div>
+
+      <!-- SUB-PAGE: DETAILS -->
+      <div class="fin-sub" id="web-sub-details">
+        <div class="fin-sub-bar">
+          <button type="button" class="fin-back-btn" onclick="closeWebsiteSub()">
+            <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabWebsite">Website Management</span>
+          </button>
+          <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.webDetails">Details</span></span>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-school"></i> <span data-i18n="set.webAboutTitle">About the School</span></h2>
+              <p data-i18n="set.webAboutSub">The main text visitors read about your school.</p>
+            </div>
+          </div>
+          <div class="variables-panel">
+            <div class="var-item web-wide">
+              <label for="web-about-us" data-i18n="set.webAboutUs">About Us</label>
+              <textarea id="web-about-us" class="var-input" rows="5" maxlength="5000" data-counter="web-about-us-count" placeholder="Who you are, what you teach and what makes your school special." data-i18n-placeholder="set.webAboutUsPh"></textarea>
+              <div class="web-counter" id="web-about-us-count"></div>
+            </div>
+            <div class="var-item web-wide">
+              <label for="web-why-us" data-i18n="set.webWhyUs">Why Us</label>
+              <textarea id="web-why-us" class="var-input" rows="5" maxlength="5000" data-counter="web-why-us-count" placeholder="Reasons parents should choose your school, e.g. qualified teachers, safe campus, good results." data-i18n-placeholder="set.webWhyUsPh"></textarea>
+              <div class="web-counter" id="web-why-us-count"></div>
+            </div>
+            <div class="var-item web-wide">
+              <label for="web-history" data-i18n="set.webHistory">School History</label>
+              <textarea id="web-history" class="var-input" rows="5" maxlength="5000" data-counter="web-history-count" placeholder="How and when the school started, and how it has grown." data-i18n-placeholder="set.webHistoryPh"></textarea>
+              <div class="web-counter" id="web-history-count"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-landmark"></i> <span data-i18n="set.webFoundingTitle">Founding &amp; Founders</span></h2>
+              <p data-i18n="set.webFoundingSub">The year the school was founded and the people who founded it.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-founder" onclick="webAddFounder()">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddFounder">Add Founder</span>
+            </button>
+          </div>
+          <div class="variables-panel">
+            <div class="var-item">
+              <label for="web-founded-year" data-i18n="set.webFoundedYear">Founded Year</label>
+              <input type="number" id="web-founded-year" class="var-input" min="1800" step="1" inputmode="numeric" placeholder="e.g. 1995" data-i18n-placeholder="set.webFoundedYearPh">
+              <div class="var-hint" id="web-founded-hint" data-i18n="set.webFoundedYearHint">The year the school opened.</div>
+            </div>
+            <div>
+              <div class="web-list-title"><span data-i18n="set.webFounders">Founders</span> <span class="web-count" id="web-founders-count"></span></div>
+              <div class="web-founders" id="web-founders"></div>
+              <div class="web-empty" id="web-founders-empty" data-i18n="set.webNoFounders">No founders added yet. Use “Add Founder” to add a name and picture.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-address-book"></i> <span data-i18n="set.webContactTitle">Contact</span></h2>
+              <p data-i18n="set.webContactSub">Shown on the website so parents can reach you.</p>
+            </div>
+            <button type="button" class="btn-outline" onclick="webCopyFromSchoolInfo()">
+              <i class="fas fa-copy"></i> <span data-i18n="set.webCopyInfo">Copy from Info &amp; Setting</span>
+            </button>
+          </div>
+          <div class="variables-panel">
+            <div class="var-item">
+              <label data-i18n="set.webPhones">Contact Numbers</label>
+              <div class="web-phones" id="web-phones"></div>
+              <button type="button" class="btn-outline web-add-inline" id="web-add-phone" onclick="webAddPhone()">
+                <i class="fas fa-plus"></i> <span data-i18n="set.webAddPhone">Add Number</span>
+              </button>
+              <div class="var-hint" data-i18n="set.webPhonesHint">Up to 5 numbers.</div>
+            </div>
+            <div class="var-item web-wide">
+              <label for="web-address" data-i18n="set.webAddress">Address</label>
+              <textarea id="web-address" class="var-input" rows="3" maxlength="500" placeholder="Street, area, city" data-i18n-placeholder="set.schoolAddressPh"></textarea>
+            </div>
+          </div>
+        </div>
+      </div><!-- /web-sub-details -->
+
+      <!-- SUB-PAGE: GALLERY -->
+      <div class="fin-sub" id="web-sub-gallery">
+        <div class="fin-sub-bar">
+          <button type="button" class="fin-back-btn" onclick="closeWebsiteSub()">
+            <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabWebsite">Website Management</span>
+          </button>
+          <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.webGallery">Gallery</span></span>
+        </div>
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-images"></i> <span data-i18n="set.webGallery">Gallery</span> <span class="web-count" id="web-gallery-count"></span></h2>
+              <p data-i18n="set.webGalleryCardSub">Pick many pictures at once. Add a caption under any picture if you like.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-gallery-add" onclick="document.getElementById('web-gallery-input').click()">
+              <i class="fas fa-upload"></i> <span data-i18n="set.webUploadPics">Upload Pictures</span>
+            </button>
+            <input type="file" id="web-gallery-input" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
+          </div>
+          <div class="web-upload-progress" id="web-gallery-progress" hidden></div>
+          <div class="web-gallery" id="web-gallery"></div>
+          <div class="web-empty web-empty--pad" id="web-gallery-empty">
+            <i class="fas fa-images"></i>
+            <span data-i18n="set.webNoGallery">No pictures yet. Use “Upload Pictures” to add some.</span>
+          </div>
+        </div>
+      </div><!-- /web-sub-gallery -->
+
+      <!-- SUB-PAGE: NEWS -->
+      <div class="fin-sub" id="web-sub-news">
+        <div class="fin-sub-bar">
+          <button type="button" class="fin-back-btn" onclick="closeWebsiteSub()">
+            <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabWebsite">Website Management</span>
+          </button>
+          <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.webNews">News</span></span>
+        </div>
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-newspaper"></i> <span data-i18n="set.webNews">News</span> <span class="web-count" id="web-news-count"></span></h2>
+              <p data-i18n="set.webNewsCardSub">The newest item is shown first.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-news-add" onclick="webAddNews()">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddNews">Add News</span>
+            </button>
+          </div>
+          <div class="web-news" id="web-news"></div>
+          <div class="web-empty web-empty--pad" id="web-news-empty">
+            <i class="fas fa-newspaper"></i>
+            <span data-i18n="set.webNoNews">No news yet. Use “Add News” to write the first one.</span>
+          </div>
+        </div>
+      </div><!-- /web-sub-news -->
+
+      <!-- SUB-PAGE: COMPONENTS -->
+      <div class="fin-sub" id="web-sub-components">
+        <div class="fin-sub-bar">
+          <button type="button" class="fin-back-btn" onclick="closeWebsiteSub()">
+            <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabWebsite">Website Management</span>
+          </button>
+          <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.webComponents">Components</span></span>
+        </div>
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-panorama"></i> <span data-i18n="set.webHero">Hero Section</span></h2>
+              <p data-i18n="set.webHeroSub">The big banner at the top of your website's home page.</p>
+            </div>
+          </div>
+          <div class="variables-panel">
+            <div class="var-item web-wide">
+              <label data-i18n="set.webHeroImage">Hero Picture</label>
+              <div class="web-hero-pic" id="web-hero-pic">
+                <div class="web-hero-pic-empty" id="web-hero-pic-empty">
+                  <i class="fas fa-image"></i>
+                  <span data-i18n="set.webNoHeroPic">No picture yet</span>
+                </div>
+                <img id="web-hero-pic-img" alt="Hero picture" hidden>
+              </div>
+              <div class="web-row">
+                <button type="button" class="btn-primary" onclick="document.getElementById('web-hero-input').click()">
+                  <i class="fas fa-upload"></i> <span id="web-hero-upload-label" data-i18n="set.webUploadHero">Upload Picture</span>
+                </button>
+                <button type="button" class="btn-outline web-danger" id="web-hero-remove" onclick="webRemoveHeroImage()" hidden>
+                  <i class="fas fa-trash-alt"></i> <span data-i18n="set.webRemove">Remove</span>
+                </button>
+              </div>
+              <input type="file" id="web-hero-input" accept="image/jpeg,image/png,image/webp" hidden>
+              <div class="var-hint" data-i18n="set.webHeroImageHint">A wide picture works best (for example 1920 × 800).</div>
+            </div>
+
+            <div class="var-item web-wide">
+              <label data-i18n="set.webHeadings">Headings</label>
+              <div class="web-headings" id="web-headings"></div>
+              <button type="button" class="btn-outline web-add-inline" id="web-add-heading" onclick="webAddHeading()">
+                <i class="fas fa-plus"></i> <span data-i18n="set.webAddHeading">Add Heading</span>
+              </button>
+              <div class="var-hint" data-i18n="set.webHeadingsHint">Up to 3 headings. Choose the size of each one: H1 is the biggest, H6 the smallest.</div>
+            </div>
+
+            <div class="var-item web-wide">
+              <label for="web-hero-paragraph" data-i18n="set.webParagraph">Paragraph</label>
+              <textarea id="web-hero-paragraph" class="var-input" rows="3" maxlength="2000" data-counter="web-hero-paragraph-count" placeholder="A short line under the headings, e.g. Admissions open for the new session." data-i18n-placeholder="set.webParagraphPh"></textarea>
+              <div class="web-counter" id="web-hero-paragraph-count"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-eye"></i> <span data-i18n="set.webPreview">Preview</span></h2>
+              <p data-i18n="set.webPreviewSub">Roughly how the hero section will look.</p>
+            </div>
+          </div>
+          <div class="web-hero-preview" id="web-hero-preview"></div>
+        </div>
+      </div><!-- /web-sub-components -->
+
+    </div><!-- /tab-website -->
+
     <!-- ═══════════════════ TAB: TEACHER LOGIN ═══════════════════ -->
     <div class="tab-panel" id="tab-teacherlogin">
       <div class="section-card">
@@ -1312,7 +1576,7 @@
 
 <script src="shared-data.js?v=20261217b"></script>
 <script src="portal-catalog.js?v=20261218e"></script>
-<script src="settings.js?v=20261218e"></script>
+<script src="settings.js?v=20261219w"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

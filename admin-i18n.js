@@ -1793,6 +1793,31 @@
 
       'set.langNotStored': 'The language changed on this device, but the server did not store it. The portal will go back to English on another device until the server is updated.',
 
+      // ─── Settings > Website Management ───
+      "set.tabWebsite": "Website Management",
+      "set.webDetails": "Details",
+      "set.webGallery": "Gallery",
+      "set.webNews": "News",
+      "set.webComponents": "Components",
+      "set.webAboutUs": "About Us",
+      "set.webWhyUs": "Why Us",
+      "set.webHistory": "School History",
+      "set.webFoundedYear": "Founded Year",
+      "set.webFounders": "Founders",
+      "set.webAddFounder": "Add Founder",
+      "set.webPhones": "Contact Numbers",
+      "set.webAddPhone": "Add Number",
+      "set.webAddress": "Address",
+      "set.webUploadPics": "Upload Pictures",
+      "set.webAddNews": "Add News",
+      "set.webHero": "Hero Section",
+      "set.webHeroImage": "Hero Picture",
+      "set.webHeadings": "Headings",
+      "set.webAddHeading": "Add Heading",
+      "set.webParagraph": "Paragraph",
+      "set.webPreview": "Preview",
+      "set.webRemove": "Remove",
+
       // ─── Settings > Portals ───
       "set.tabPortals": "Portals",
       "set.portalsTitle": "Portals",
@@ -3712,6 +3737,31 @@
       'ex.StudentsHeading': 'طلباء',
 
       'set.langNotStored': 'زبان اس ڈیوائس پر بدل گئی، مگر سرور نے اسے محفوظ نہیں کیا۔ جب تک سرور تازہ نہیں ہوتا، دوسری ڈیوائس پر پورٹل انگریزی میں ہی رہے گا۔',
+
+      // ─── Settings > Website Management ───
+      "set.tabWebsite": "ویب سائٹ مینجمنٹ",
+      "set.webDetails": "تفصیلات",
+      "set.webGallery": "گیلری",
+      "set.webNews": "خبریں",
+      "set.webComponents": "اجزاء",
+      "set.webAboutUs": "ہمارے بارے میں",
+      "set.webWhyUs": "ہمیں کیوں چنیں",
+      "set.webHistory": "اسکول کی تاریخ",
+      "set.webFoundedYear": "سالِ قیام",
+      "set.webFounders": "بانیان",
+      "set.webAddFounder": "بانی شامل کریں",
+      "set.webPhones": "رابطہ نمبر",
+      "set.webAddPhone": "نمبر شامل کریں",
+      "set.webAddress": "پتہ",
+      "set.webUploadPics": "تصاویر اپلوڈ کریں",
+      "set.webAddNews": "خبر شامل کریں",
+      "set.webHero": "ہیرو سیکشن",
+      "set.webHeroImage": "ہیرو تصویر",
+      "set.webHeadings": "سرخیاں",
+      "set.webAddHeading": "سرخی شامل کریں",
+      "set.webParagraph": "پیراگراف",
+      "set.webPreview": "پیش منظر",
+      "set.webRemove": "ہٹائیں",
 
       // ─── Settings > Portals ───
       "set.tabPortals": "پورٹلز",
