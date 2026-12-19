@@ -1,16 +1,15 @@
 /* Sidebar extras (include on every admin page):
-   1. Makes sure the Diary and Timetable links exist in the menu.
+   1. Makes sure the single "Diary" link exists in the menu (Timetable lives inside the Diary page).
    2. Shows a small bouncing arrow + fade at the bottom of the menu while there is more to scroll. */
 (function () {
   'use strict';
 
-  var LINKS = [
-    { href: 'diary.html', icon: 'fa-book-open', text: 'Diary' },
-    { href: 'timetable.html', icon: 'fa-table', text: 'Timetable' }
-  ];
+  // One menu entry: Diary. The Timetable is reached from the button at the top right of the Diary page.
+  var LINKS = [{ href: 'diary.html', icon: 'fa-book-open', text: 'Diary' }];
 
   function ensureLinks(nav) {
     var file = (location.pathname.split('/').pop() || '').toLowerCase();
+    nav.querySelectorAll('a[href="timetable.html"]').forEach(function (a) { a.remove(); });   // old separate entry
     var before = nav.querySelector('a[href="sessions.html"]') || nav.querySelector('a[href="settings.html"]');
     LINKS.forEach(function (l) {
       if (nav.querySelector('a[href="' + l.href + '"]')) return;

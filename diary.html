@@ -53,7 +53,6 @@
             <a href="announcements.html" class="nav-link"><i class="fas fa-bullhorn"></i><span data-i18n="nav.announcements">Announcements</span></a>
             <a href="examination.html" class="nav-link"><i class="fas fa-file-signature"></i><span data-i18n="nav.examination">Examination</span></a>
             <a href="diary.html" class="nav-link active"><i class="fas fa-book-open"></i><span>Diary</span></a>
-            <a href="timetable.html" class="nav-link"><i class="fas fa-table"></i><span>Timetable</span></a>
             <a href="sessions.html" class="nav-link"><i class="fas fa-calendar-alt"></i><span data-i18n="nav.sessions">Sessions</span></a>
             <a href="settings.html" class="nav-link"><i class="fas fa-cog"></i><span data-i18n="nav.settings">Settings</span></a>
         </nav>
@@ -78,19 +77,34 @@
         <section class="dy-page" id="dy-page">
             <div class="dy-head">
                 <div>
-                    <h2><i class="fas fa-book-open"></i> Diary</h2>
-                    <p class="dy-sub">Write each class&rsquo;s homework diary, then send it to that class&rsquo;s WhatsApp group.</p>
+                    <h2 id="dy-title"><i class="fas fa-book-open"></i> Diary</h2>
+                    <p class="dy-sub" id="dy-subtitle">Write the class diary, then send it as a picture to that class&rsquo;s WhatsApp group.</p>
                 </div>
-                <button type="button" class="dy-btn wa" id="dy-send-all"><i class="fab fa-whatsapp"></i> Send all diaries</button>
+                <button type="button" class="dy-btn pri" id="dy-switch"><i class="fas fa-table"></i> Timetable</button>
             </div>
-            <div class="dy-toolbar">
-                <label class="dy-field">Diary date<input type="date" id="dy-date"></label>
-                <label class="dy-field">Add a class<input type="text" id="dy-new-class" maxlength="40" placeholder="e.g. Class 6 - B"></label>
-                <button type="button" class="dy-btn" id="dy-add-class"><i class="fas fa-plus"></i> Add class</button>
-                <span class="dy-spacer"></span>
-                <div class="dy-stats"><span id="dy-sync"></span><span id="dy-stats" style="display:contents"></span></div>
+
+            <div id="view-diary">
+                <div class="dy-toolbar">
+                    <label class="dy-field">Class<select id="dy-class"></select></label>
+                    <label class="dy-field">Diary date<input type="date" id="dy-date"></label>
+                    <span class="dy-spacer"></span>
+                    <span class="dy-sync" id="dy-sync"></span>
+                </div>
+                <div class="dy-layout">
+                    <article class="dy-paper" id="dy-paper" aria-label="Diary template"></article>
+                    <aside class="dy-side" id="dy-side"></aside>
+                </div>
             </div>
-            <div class="dy-grid" id="dy-grid"></div>
+
+            <div id="view-timetable" hidden>
+                <div class="dy-toolbar">
+                    <label class="dy-field">Class<select id="tt-class"></select></label>
+                </div>
+                <div class="tt-wrap"><table class="tt-table">
+                    <thead><tr><th></th><th scope="col">Monday</th><th scope="col">Tuesday</th><th scope="col">Wednesday</th><th scope="col">Thursday</th><th scope="col">Friday</th><th scope="col">Saturday</th></tr></thead>
+                    <tbody><tr><th scope="row">Period 1</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 2</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 3</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 4</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 5</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 6</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 7</th><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><th scope="row">Period 8</th><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody>
+                </table></div>
+            </div>
         </section>
     </main>
     <script src="diary.js"></script>
