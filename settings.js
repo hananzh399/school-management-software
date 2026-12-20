@@ -3903,9 +3903,10 @@ document.addEventListener('DOMContentLoaded', () => {
 // ═══════════════════════════════════════════════
 //  WEBSITE MANAGEMENT  —  Settings > Website Management
 //    details    → About Us, Why Us, School History, founded year, founders (name + picture),
-//                 contact numbers, address
-//    gallery    → many pictures, each with an optional caption
-//    news       → news items (title, date, text, optional picture), newest first
+//                 contact numbers (each with an ID the admin types: 1, 2, ...), address
+//    gallery    → many pictures and video links, each with an optional caption
+//    news       → the news popup (on/off; text, one picture or a video link) and
+//                 news items (title, date, text, optional picture), newest first
 //    components → Hero section: picture, up to 3 headings (H1-H6 each), 1 paragraph
 //
 //  Server (SchoolWebsiteController):
@@ -3925,8 +3926,10 @@ const WEBSITE_PUBLIC_BASE = 'https://thesoftschool.com/api/public/website';
 // Same limits as SchoolWebsiteController.
 const WEBSITE_LIMITS = {
   longText: 5000, paragraph: 2000, address: 500, shortText: 200, name: 100,
-  phones: 5, phoneLen: 30, founders: 10, gallery: 200, news: 100, headings: 3,
+  phones: 5, phoneLen: 30, phoneIdMax: 99, founders: 10, gallery: 200, news: 100, headings: 3,
+  videoUrl: 500,
 };
+const WEB_POPUP_TYPES = ['text', 'image', 'video'];
 const WEB_HEADING_LEVELS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
 let _web = null;                // the content being edited
@@ -3944,6 +3947,7 @@ function webEmptyContent() {
     details: { aboutUs: '', whyUs: '', history: '', address: '', foundedYear: '', phones: [], founders: [] },
     gallery: [],
     news: [],
+    newsPopup: { enabled: false, type: 'text', heading: '', text: '', image: '', video: '' },
     components: { hero: { image: '', headings: [], paragraph: '' } },
   };
 }
@@ -3961,11 +3965,23 @@ function webNormalize(c) {
   e.details.history = s(d.history);
   e.details.address = s(d.address);
   e.details.foundedYear = s(d.foundedYear);
-  e.details.phones = arr(d.phones).map(s).slice(0, WEBSITE_LIMITS.phones);
+  // Numbers saved before IDs existed are plain strings: they get IDs 1, 2, 3...
+  e.details.phones = arr(d.phones).slice(0, WEBSITE_LIMITS.phones).map((p, i) => (
+    p && typeof p === 'object' ? { id: s(p.id), number: s(p.number) } : { id: String(i + 1), number: s(p) }
+  ));
   e.details.founders = arr(d.founders).slice(0, WEBSITE_LIMITS.founders)
     .map(f => ({ name: s(f && f.name), role: s(f && f.role), photo: s(f && f.photo) }));
-  e.gallery = arr(c.gallery).filter(g => g && g.image)
-    .map(g => ({ image: s(g.image), caption: s(g.caption) })).slice(0, WEBSITE_LIMITS.gallery);
+  e.gallery = arr(c.gallery).map(g => {
+    if (!g) return null;
+    if (g.type === 'video') return g.video ? { type: 'video', video: s(g.video), caption: s(g.caption) } : null;
+    return g.image ? { type: 'image', image: s(g.image), caption: s(g.caption) } : null;
+  }).filter(Boolean).slice(0, WEBSITE_LIMITS.gallery);
+  const pp = c.newsPopup && typeof c.newsPopup === 'object' ? c.newsPopup : {};
+  e.newsPopup = {
+    enabled: pp.enabled === true,
+    type: WEB_POPUP_TYPES.indexOf(pp.type) > -1 ? pp.type : 'text',
+    heading: s(pp.heading), text: s(pp.text), image: s(pp.image), video: s(pp.video),
+  };
   e.news = arr(c.news).slice(0, WEBSITE_LIMITS.news)
     .map(n => ({ id: s(n && n.id) || webNewId(), title: s(n && n.title), date: s(n && n.date), body: s(n && n.body), image: s(n && n.image) }));
   e.components.hero.image = s(hero.image);
@@ -3979,6 +3995,80 @@ function webNormalize(c) {
 
 function webNewId() {
   return 'n_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/* ───────── video links ───────── */
+/** Same rule as the server: a full http(s) web address with a host, at most 500 characters. */
+function webVideoLinkOk(link) {
+  link = (link || '').trim();
+  if (!link || link.length > WEBSITE_LIMITS.videoUrl || /\s/.test(link)) return false;
+  try {
+    const u = new URL(link);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !!u.hostname;
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
+ * What a video link points to: YouTube and Vimeo links can be played inside the page
+ * (embed address) and YouTube also gives a thumbnail picture. Other links (Facebook, a
+ * direct .mp4, ...) are kept as they are and opened in a new tab.
+ */
+function webVideoInfo(link) {
+  const out = { link: link, embed: '', thumb: '', site: '' };
+  let u;
+  try { u = new URL(link); } catch (e) { return out; }
+  const host = u.hostname.replace(/^www\.|^m\./, '').toLowerCase();
+  out.site = host;
+  let yt = '';
+  if (host === 'youtu.be') yt = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com' || host === 'music.youtube.com') {
+    if (u.pathname === '/watch') yt = u.searchParams.get('v') || '';
+    else {
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([^/?#]+)/);
+      if (m) yt = m[1];
+    }
+  }
+  if (/^[A-Za-z0-9_-]{6,20}$/.test(yt)) {
+    out.site = 'YouTube';
+    out.embed = 'https://www.youtube-nocookie.com/embed/' + yt;
+    out.thumb = 'https://img.youtube.com/vi/' + yt + '/hqdefault.jpg';
+    return out;
+  }
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const m = u.pathname.match(/(\d{5,})/);
+    if (m) { out.site = 'Vimeo'; out.embed = 'https://player.vimeo.com/video/' + m[1]; }
+    return out;
+  }
+  if (/(^|\.)facebook\.com$|^fb\.watch$/.test(host)) out.site = 'Facebook';
+  return out;
+}
+
+/** Fills a preview box with a playable video (YouTube / Vimeo) or a link card for other sites. */
+function webFillVideoPreview(box, link) {
+  if (!box) return;
+  if (!webVideoLinkOk(link)) { box.hidden = true; box.replaceChildren(); return; }
+  const info = webVideoInfo(link.trim());
+  const current = box.dataset.link || '';
+  box.hidden = false;
+  if (current === link.trim() && box.childNodes.length) return;   // do not reload the player while typing elsewhere
+  box.dataset.link = link.trim();
+  if (info.embed) {
+    box.replaceChildren(webEl('iframe', {
+      src: info.embed, title: Tp('set.webVideoPreview', 'Video preview'), loading: 'lazy',
+      allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen', allowfullscreen: true,
+      referrerpolicy: 'strict-origin-when-cross-origin',
+    }));
+  } else {
+    box.replaceChildren(webEl('a', { class: 'web-video-linkcard', href: info.link, target: '_blank', rel: 'noopener noreferrer' }, [
+      webIcon('fa-play-circle'),
+      webEl('span', {}, [
+        webEl('b', { text: info.site || Tp('set.webVideo', 'Video') }),
+        webEl('small', { text: Tp('set.webVideoOpensTab', 'This video opens on its own site. Tap to check the link.') }),
+      ]),
+    ]));
+  }
 }
 
 /* ───────── small DOM helper (user text only ever goes in through textContent / value) ───────── */
@@ -4098,7 +4188,7 @@ async function saveWebsite(opts = {}) {
     const res = await fetch(_settingsUrl('/website'), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(_web),
+      body: JSON.stringify(webPayload()),
     });
     if (!res.ok) throw new Error(await _webErrorText(res));
     showBadge();
@@ -4112,6 +4202,21 @@ async function saveWebsite(opts = {}) {
     }
     throw err;
   }
+}
+
+/**
+ * What is sent to the server: the content as it is, except contact numbers that are not
+ * finished yet (no ID, a wrong ID, or an ID used twice). Those stay on the page, marked in
+ * red, and are saved as soon as they are fixed; everything else keeps saving meanwhile.
+ */
+function webPayload() {
+  const copy = JSON.parse(JSON.stringify(_web));
+  const check = webCheckPhones();
+  copy.details.phones = _web.details.phones
+    .map((p, i) => ({ p, i }))
+    .filter(x => x.p.number.trim() && !check.bad.has(x.i))
+    .map(x => ({ id: Number(x.p.id), number: x.p.number.trim() }));
+  return copy;
 }
 
 function webChanged(immediate) {
@@ -4206,6 +4311,7 @@ function renderWebsite() {
   renderWebPhones();
   renderWebGallery();
   renderWebNews();
+  renderWebPopup();
   renderWebHero();
   renderWebHubCounts();
 }
@@ -4223,8 +4329,18 @@ function renderWebHubCounts() {
     const el = document.getElementById(id);
     if (el) el.textContent = n ? '(' + n + ' ' + (n === 1 ? one : many) + ')' : '';
   };
-  set('web-hub-count-gallery', _web.gallery.length, Tp('set.webPicture', 'picture'), Tp('set.webPictures', 'pictures'));
+  const pics = _web.gallery.filter(g => g.type !== 'video').length;
+  const vids = _web.gallery.length - pics;
+  const gal = document.getElementById('web-hub-count-gallery');
+  if (gal) {
+    const parts = [];
+    if (pics) parts.push(pics + ' ' + (pics === 1 ? Tp('set.webPicture', 'picture') : Tp('set.webPictures', 'pictures')));
+    if (vids) parts.push(vids + ' ' + (vids === 1 ? Tp('set.webVideo1', 'video') : Tp('set.webVideos', 'videos')));
+    gal.textContent = parts.length ? '(' + parts.join(', ') + ')' : '';
+  }
   set('web-hub-count-news', _web.news.length, Tp('set.webItem', 'item'), Tp('set.webItems', 'items'));
+  const nw = document.getElementById('web-hub-count-news');
+  if (nw && _web.newsPopup.enabled) nw.textContent = (nw.textContent ? nw.textContent + ' ' : '') + '· ' + Tp('set.webPopupOnShort', 'popup on');
 }
 
 /* ───────── Details › founders ───────── */
@@ -4287,20 +4403,73 @@ function webAddFounder() {
   webChanged(true);
 }
 
-/* ───────── Details › contact numbers ───────── */
+/* ───────── Details › contact numbers (each with an ID) ───────── */
+/** Which rows are not ready to save, and why (shown under the list). */
+function webCheckPhones() {
+  const list = _web ? _web.details.phones : [];
+  const bad = new Set(), badId = new Set(), badNum = new Set();
+  const reasons = [];
+  const seen = {};
+  list.forEach((p, i) => {
+    const num = p.number.trim(), id = String(p.id).trim();
+    if (!num && !id) return;                                   // an empty new row: nothing to save yet
+    if (!num) { bad.add(i); badNum.add(i); reasons.push(Tp('set.webPhoneNeedNumber', 'Enter the number for ID {id}.').replace('{id}', id)); return; }
+    if (!id) { bad.add(i); badId.add(i); reasons.push(Tp('set.webPhoneNeedId', 'Enter an ID (like 1 or 2) for {n}.').replace('{n}', num)); return; }
+    const n = Number(id);
+    if (!/^\d+$/.test(id) || n < 1 || n > WEBSITE_LIMITS.phoneIdMax) {
+      bad.add(i); badId.add(i); reasons.push(Tp('set.webPhoneBadId', 'The ID for {n} must be a number from 1 to {max}.').replace('{n}', num).replace('{max}', WEBSITE_LIMITS.phoneIdMax));
+      return;
+    }
+    if (seen[n] != null) {
+      bad.add(i); bad.add(seen[n]); badId.add(i); badId.add(seen[n]);
+      reasons.push(Tp('set.webPhoneDupId', 'ID {id} is used more than once. Each number needs its own ID.').replace('{id}', n));
+      return;
+    }
+    seen[n] = i;
+  });
+  return { bad, badId, badNum, reasons: Array.from(new Set(reasons)) };
+}
+
+/** Marks unfinished rows red and explains under the list that they are not saved yet. */
+function webShowPhoneErrors() {
+  const box = document.getElementById('web-phones');
+  const err = document.getElementById('web-phones-error');
+  if (!box || !_web) return;
+  const { badId, badNum, reasons } = webCheckPhones();
+  box.querySelectorAll('.web-phone').forEach((row, i) => {
+    const idEl = row.querySelector('.web-phone-id'), numEl = row.querySelector('.web-phone-num');
+    if (idEl) idEl.classList.toggle('web-invalid', badId.has(i));
+    if (numEl) numEl.classList.toggle('web-invalid', badNum.has(i));
+  });
+  if (err) {
+    err.hidden = !reasons.length;
+    err.textContent = reasons.length ? reasons.join(' ') + ' ' + Tp('set.webPhoneNotSaved', '(Not saved until fixed.)') : '';
+  }
+}
+
 function renderWebPhones() {
   const box = document.getElementById('web-phones');
   if (!box) return;
   const list = _web.details.phones;
   box.replaceChildren(...list.map((p, i) => webEl('div', { class: 'web-phone' }, [
-    webEl('span', { class: 'web-phone-icon' }, [webIcon('fa-phone')]),
     webEl('input', {
-      type: 'tel', class: 'var-input', maxlength: WEBSITE_LIMITS.phoneLen, value: p, inputmode: 'tel',
+      type: 'text', class: 'var-input web-phone-id', inputmode: 'numeric', maxlength: 2, value: p.id,
+      placeholder: Tp('set.webPhoneId', 'ID'), 'aria-label': Tp('set.webPhoneIdAria', 'ID of contact number') + ' ' + (i + 1),
+      oninput: (e) => {
+        const clean = e.target.value.replace(/\D/g, '').slice(0, 2);
+        if (clean !== e.target.value) e.target.value = clean;
+        p.id = clean;
+        webShowPhoneErrors();
+      },
+    }),
+    webEl('input', {
+      type: 'tel', class: 'var-input web-phone-num', maxlength: WEBSITE_LIMITS.phoneLen, value: p.number, inputmode: 'tel',
       placeholder: Tp('set.webPhonePh', 'e.g. 0300-1234567'), 'aria-label': Tp('set.webPhoneAria', 'Contact number') + ' ' + (i + 1),
       oninput: (e) => {
         const clean = e.target.value.replace(/[^0-9+()\-\s]/g, '');
         if (clean !== e.target.value) e.target.value = clean;
-        list[i] = clean;
+        p.number = clean;
+        webShowPhoneErrors();
       },
     }),
     webEl('button', {
@@ -4308,18 +4477,28 @@ function renderWebPhones() {
       onclick: () => { list.splice(i, 1); renderWebPhones(); webChanged(true); },
     }, [webIcon('fa-times')]),
   ])));
+  const head = document.getElementById('web-phone-head');
+  if (head) head.hidden = list.length === 0;
   const add = document.getElementById('web-add-phone');
   if (add) add.disabled = list.length >= WEBSITE_LIMITS.phones;
+  webShowPhoneErrors();
 }
 
 function webAddPhone() {
   if (!_webLoaded) return;
   const list = _web.details.phones;
   if (list.length >= WEBSITE_LIMITS.phones) return;
-  list.push('');
+  list.push({ id: '', number: '' });                         // the admin types the ID
   renderWebPhones();
-  const inputs = document.querySelectorAll('#web-phones input');
-  if (inputs.length) inputs[inputs.length - 1].focus();
+  const ids = document.querySelectorAll('#web-phones .web-phone-id');
+  if (ids.length) ids[ids.length - 1].focus();
+}
+
+function webNextPhoneId() {
+  const used = new Set(_web.details.phones.map(p => Number(p.id)).filter(Boolean));
+  let id = 1;
+  while (used.has(id)) id++;
+  return String(id);
 }
 
 /** Fills the contact numbers and address from Info & Setting (only empty ones are filled). */
@@ -4330,7 +4509,10 @@ function webCopyFromSchoolInfo() {
   let changed = false;
   [val('school-phone'), val('school-phone-alt')].forEach(p => {
     p = p.replace(/[^0-9+()\-\s]/g, '').slice(0, WEBSITE_LIMITS.phoneLen);
-    if (p && d.phones.indexOf(p) < 0 && d.phones.length < WEBSITE_LIMITS.phones) { d.phones.push(p); changed = true; }
+    if (p && !d.phones.some(x => x.number.trim() === p) && d.phones.length < WEBSITE_LIMITS.phones) {
+      d.phones.push({ id: webNextPhoneId(), number: p });     // copied numbers get the next free ID; it can be changed
+      changed = true;
+    }
   });
   const addr = val('school-address').slice(0, WEBSITE_LIMITS.address);
   if (addr && !d.address.trim()) { d.address = addr; changed = true; }
@@ -4353,17 +4535,34 @@ function renderWebGallery() {
       const [it] = list.splice(i, 1); list.splice(to, 0, it);
       renderWebGallery(); webChanged(true);
     };
-    return webEl('figure', { class: 'web-gal-item' }, [
+    const isVideo = g.type === 'video';
+    let media;
+    if (isVideo) {
+      const info = webVideoInfo(g.video);
+      media = webEl('a', {
+        class: 'web-gal-video', href: g.video, target: '_blank', rel: 'noopener noreferrer',
+        title: Tp('set.webPlayVideo', 'Play video (opens in a new tab)'),
+      }, [
+        info.thumb ? webEl('img', { src: info.thumb, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null,
+        webEl('span', { class: 'web-gal-play' }, [webIcon('fa-play')]),
+        webEl('span', { class: 'web-gal-site', text: info.site || Tp('set.webVideo', 'Video') }),
+      ]);
+    } else {
+      media = webEl('img', { src: webImageUrl(g.image), alt: g.caption || Tp('set.webGalleryPic', 'Gallery picture') + ' ' + (i + 1), loading: 'lazy' });
+    }
+    return webEl('figure', { class: 'web-gal-item' + (isVideo ? ' web-gal-item--video' : '') }, [
       webEl('div', { class: 'web-gal-img' }, [
-        webEl('img', { src: webImageUrl(g.image), alt: g.caption || Tp('set.webGalleryPic', 'Gallery picture') + ' ' + (i + 1), loading: 'lazy' }),
+        media,
         webEl('div', { class: 'web-gal-tools' }, [
           webEl('button', { type: 'button', class: 'web-gal-btn', title: Tp('set.webMoveLeft', 'Move earlier'), disabled: i === 0, onclick: () => move(i - 1) }, [webIcon('fa-arrow-left')]),
           webEl('button', { type: 'button', class: 'web-gal-btn', title: Tp('set.webMoveRight', 'Move later'), disabled: i === list.length - 1, onclick: () => move(i + 1) }, [webIcon('fa-arrow-right')]),
           webEl('button', {
-            type: 'button', class: 'web-gal-btn web-gal-btn--del', title: Tp('set.webRemovePic', 'Remove picture'),
+            type: 'button', class: 'web-gal-btn web-gal-btn--del',
+            title: isVideo ? Tp('set.webRemoveVideo', 'Remove video') : Tp('set.webRemovePic', 'Remove picture'),
             onclick: async () => {
-              const ok = await showConfirmDialog(Tp('set.webRemovePicQ', 'Remove this picture from the gallery?'),
-                { title: Tp('set.webRemovePic', 'Remove picture'), confirmLabel: Tp('set.webRemove', 'Remove') });
+              const ok = await showConfirmDialog(
+                isVideo ? Tp('set.webRemoveVideoQ', 'Remove this video from the gallery?') : Tp('set.webRemovePicQ', 'Remove this picture from the gallery?'),
+                { title: isVideo ? Tp('set.webRemoveVideo', 'Remove video') : Tp('set.webRemovePic', 'Remove picture'), confirmLabel: Tp('set.webRemove', 'Remove') });
               if (!ok) return;
               list.splice(i, 1); renderWebGallery(); renderWebHubCounts(); webChanged(true);
             },
@@ -4381,8 +4580,50 @@ function renderWebGallery() {
   if (cnt) cnt.textContent = list.length ? '(' + list.length + ' / ' + WEBSITE_LIMITS.gallery + ')' : '';
   const empty = document.getElementById('web-gallery-empty');
   if (empty) empty.hidden = list.length > 0;
+  const full = list.length >= WEBSITE_LIMITS.gallery;
   const add = document.getElementById('web-gallery-add');
-  if (add) add.disabled = list.length >= WEBSITE_LIMITS.gallery;
+  if (add) add.disabled = full;
+  const addV = document.getElementById('web-gallery-add-video');
+  if (addV) addV.disabled = full;
+}
+
+/* ───────── Gallery › add a video by its link ───────── */
+function webOpenVideoForm() {
+  if (!_webLoaded || _web.gallery.length >= WEBSITE_LIMITS.gallery) return;
+  const form = document.getElementById('web-video-form');
+  if (!form) return;
+  form.hidden = false;
+  document.getElementById('web-video-link').value = '';
+  document.getElementById('web-video-caption').value = '';
+  document.getElementById('web-video-error').hidden = true;
+  webFillVideoPreview(document.getElementById('web-video-form-preview'), '');
+  document.getElementById('web-video-link').focus();
+}
+
+function webCloseVideoForm() {
+  const form = document.getElementById('web-video-form');
+  if (form) form.hidden = true;
+  webFillVideoPreview(document.getElementById('web-video-form-preview'), '');
+}
+
+/** "Save Video": checks the link, adds the video to the gallery and saves straight away. */
+function webSaveGalleryVideo() {
+  if (!_webLoaded) return;
+  const linkEl = document.getElementById('web-video-link');
+  const err = document.getElementById('web-video-error');
+  const link = linkEl.value.trim();
+  const fail = (msg) => { err.textContent = msg; err.hidden = false; linkEl.classList.add('web-invalid'); linkEl.focus(); };
+  if (!link) return fail(Tp('set.webVideoNeedLink', 'Paste the video link first.'));
+  if (!webVideoLinkOk(link)) return fail(Tp('set.webVideoBadLink', 'This is not a full video link. It should start with https://, e.g. https://www.youtube.com/watch?v=...'));
+  if (_web.gallery.some(g => g.type === 'video' && g.video === link)) return fail(Tp('set.webVideoDup', 'This video is already in the gallery.'));
+  if (_web.gallery.length >= WEBSITE_LIMITS.gallery) return fail(Tp('set.webGalleryIsFull', 'The gallery is full.'));
+  const caption = document.getElementById('web-video-caption').value.trim().slice(0, WEBSITE_LIMITS.shortText);
+  _web.gallery.push({ type: 'video', video: link, caption });
+  webCloseVideoForm();
+  renderWebGallery();
+  renderWebHubCounts();
+  webChanged(true);
+  showToast(Tp('set.webVideoAdded', 'Video added to the gallery.'), 'success');
 }
 
 async function webUploadGallery(files) {
@@ -4407,7 +4648,7 @@ async function webUploadGallery(files) {
     }
     try {
       const name = await webUploadImage(picked[i], 2000);
-      _web.gallery.push({ image: name, caption: '' });
+      _web.gallery.push({ type: 'image', image: name, caption: '' });
       ok++;
       renderWebGallery();
     } catch (err) {
@@ -4494,6 +4735,127 @@ function webAddNews() {
   const first = document.querySelector('#web-news .web-news-title');
   if (first) first.focus();
   webChanged(true);
+}
+
+/* ───────── News › News popup ───────── */
+function webPopupHasContent(pp) {
+  if (pp.type === 'image') return !!pp.image;
+  if (pp.type === 'video') return webVideoLinkOk(pp.video);
+  return !!(pp.heading.trim() || pp.text.trim());
+}
+
+function renderWebPopup() {
+  if (!_web) return;
+  const pp = _web.newsPopup;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el && el !== document.activeElement) el.value = v; };
+  const en = document.getElementById('web-popup-enabled');
+  if (en) en.checked = !!pp.enabled;
+  setVal('web-popup-heading', pp.heading);
+  setVal('web-popup-text', pp.text);
+  setVal('web-popup-video', pp.video);
+  const ta = document.getElementById('web-popup-text');
+  if (ta) webUpdateCounter(ta);
+  document.querySelectorAll('#web-popup-type .web-seg-btn').forEach(b => {
+    const on = b.dataset.type === pp.type;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('#web-popup-card [data-popup-for]').forEach(el => { el.hidden = el.dataset.popupFor !== pp.type; });
+  const hh = document.getElementById('web-popup-heading-hint');
+  if (hh) hh.textContent = pp.type === 'text'
+    ? Tp('set.webPopupHeadingHintText', 'Shown at the top of the popup.')
+    : Tp('set.webPopupHeadingHint', 'Shown at the top of the popup (optional for picture and video).');
+  const img = document.getElementById('web-popup-pic-img');
+  if (img) { img.hidden = !pp.image; if (pp.image) img.src = webImageUrl(pp.image); else img.removeAttribute('src'); }
+  const empty = document.getElementById('web-popup-pic-empty');
+  if (empty) empty.hidden = !!pp.image;
+  const rm = document.getElementById('web-popup-pic-remove');
+  if (rm) rm.hidden = !pp.image;
+  const lbl = document.getElementById('web-popup-upload-label');
+  if (lbl) lbl.textContent = pp.image ? Tp('set.webChangePic', 'Change picture') : Tp('set.webUploadHero', 'Upload Picture');
+  webPopupVideoState();
+  webPopupStatus();
+}
+
+/** The On/Off label next to the title, and a warning when it is on but has nothing to show. */
+function webPopupStatus() {
+  const pp = _web.newsPopup;
+  const pill = document.getElementById('web-popup-pill');
+  if (pill) {
+    pill.textContent = pp.enabled ? Tp('set.webOn', 'On') : Tp('set.webOff', 'Off');
+    pill.classList.toggle('web-pill--on', !!pp.enabled);
+  }
+  const warn = document.getElementById('web-popup-warn');
+  if (warn) {
+    const show = pp.enabled && !webPopupHasContent(pp);
+    warn.hidden = !show;
+    warn.textContent = show ? ({
+      text: Tp('set.webPopupWarnText', 'The popup is on, but it has no heading or text yet, so visitors will not see it.'),
+      image: Tp('set.webPopupWarnImage', 'The popup is on, but no picture is uploaded yet, so visitors will not see it.'),
+      video: Tp('set.webPopupWarnVideo', 'The popup is on, but there is no correct video link yet, so visitors will not see it.'),
+    })[pp.type] : '';
+  }
+  renderWebHubCounts();
+}
+
+/** Video link box: only a correct link is taken into the content; a wrong one is flagged. */
+function webPopupVideoState() {
+  const el = document.getElementById('web-popup-video');
+  if (!el) return;
+  const v = el.value.trim();
+  const ok = !v || webVideoLinkOk(v);
+  el.classList.toggle('web-invalid', !ok);
+  const hint = document.getElementById('web-popup-video-hint');
+  if (hint) {
+    hint.textContent = ok ? Tp('set.webVideoLinkHint', 'Paste the full link of a YouTube, Vimeo or Facebook video.')
+      : Tp('set.webVideoBadLink', 'This is not a full video link. It should start with https://, e.g. https://www.youtube.com/watch?v=...');
+    hint.classList.toggle('web-hint-error', !ok);
+  }
+  webFillVideoPreview(document.getElementById('web-popup-video-preview'), ok ? v : '');
+  return ok;
+}
+
+function webPickPopupImage() {
+  if (!_webLoaded) return;
+  // Only one picture: a new upload replaces the old one.
+  webPickOne(1600, (name) => { _web.newsPopup.image = name; renderWebPopup(); webChanged(true); });
+}
+
+function webRemovePopupImage() {
+  if (!_webLoaded) return;
+  _web.newsPopup.image = '';
+  renderWebPopup();
+  webChanged(true);
+}
+
+/** Opens the popup roughly as visitors will see it. */
+function webPreviewPopup() {
+  if (!_webLoaded) return;
+  const pp = _web.newsPopup;
+  const body = webEl('div', { class: 'web-pop-body' });
+  if (pp.heading.trim()) body.appendChild(webEl('h2', { class: 'web-pop-heading', text: pp.heading }));
+  if (pp.type === 'text' && pp.text.trim()) body.appendChild(webEl('p', { class: 'web-pop-text', text: pp.text }));
+  if (pp.type === 'image' && pp.image) body.appendChild(webEl('img', { class: 'web-pop-img', src: webImageUrl(pp.image), alt: pp.heading || '' }));
+  if (pp.type === 'video' && webVideoLinkOk(pp.video)) {
+    const box = webEl('div', { class: 'web-video-preview web-pop-video' });
+    webFillVideoPreview(box, pp.video);
+    body.appendChild(box);
+  }
+  if (!body.childNodes.length) {
+    body.appendChild(webEl('p', { class: 'web-pop-empty', text: Tp('set.webPopupEmpty', 'The popup is empty. Add a heading, text, picture or video link first.') }));
+  }
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const overlay = webEl('div', { class: 'web-pop-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': Tp('set.webPreviewPopup', 'Preview Popup'),
+    onclick: (e) => { if (e.target === overlay) close(); } }, [
+    webEl('div', { class: 'web-pop' }, [
+      webEl('button', { type: 'button', class: 'web-pop-close', 'aria-label': Tp('set.closeBtn', 'Close'), onclick: close }, ['×']),
+      body,
+    ]),
+  ]);
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  overlay.querySelector('.web-pop-close').focus();
 }
 
 /* ───────── Components › Hero section ───────── */
@@ -4604,6 +4966,32 @@ function initWebsite() {
 
   root.querySelectorAll('textarea[data-counter]').forEach(ta => ta.addEventListener('input', () => webUpdateCounter(ta)));
 
+  // News popup
+  const popEn = document.getElementById('web-popup-enabled');
+  if (popEn) popEn.addEventListener('change', () => { if (_webLoaded) { _web.newsPopup.enabled = popEn.checked; webPopupStatus(); } });
+  bind('web-popup-heading', v => { _web.newsPopup.heading = v; webPopupStatus(); });
+  bind('web-popup-text', v => { _web.newsPopup.text = v; webPopupStatus(); });
+  const popVid = document.getElementById('web-popup-video');
+  if (popVid) popVid.addEventListener('input', () => {
+    if (!_webLoaded) return;
+    if (webPopupVideoState()) _web.newsPopup.video = popVid.value.trim();
+    webPopupStatus();
+  });
+  document.querySelectorAll('#web-popup-type .web-seg-btn').forEach(b => b.addEventListener('click', () => {
+    if (!_webLoaded || _web.newsPopup.type === b.dataset.type) return;
+    _web.newsPopup.type = b.dataset.type;
+    renderWebPopup();
+    webChanged(true);
+  }));
+
+  // Gallery video form: live preview of the link; a wrong link is flagged only on Save
+  const vLink = document.getElementById('web-video-link');
+  if (vLink) vLink.addEventListener('input', () => {
+    vLink.classList.remove('web-invalid');
+    document.getElementById('web-video-error').hidden = true;
+    webFillVideoPreview(document.getElementById('web-video-form-preview'), vLink.value);
+  });
+
   const galInput = document.getElementById('web-gallery-input');
   if (galInput) galInput.addEventListener('change', () => {
     const files = Array.from(galInput.files || []);
@@ -4629,7 +5017,10 @@ function initWebsite() {
   // Typing → saved ~1 s after the last key; dropdowns / dates / leaving a box → right away.
   // File pickers are not settings: their result is saved by the upload code above.
   wireAutoSave(root, websiteAutoSave, {
-    ignore: (t) => !_webLoaded || t.type === 'file' || (t.id === 'web-founded-year' && t.classList.contains('web-invalid')),
+    ignore: (t) => !_webLoaded || t.type === 'file'
+      || (t.id === 'web-founded-year' && t.classList.contains('web-invalid'))
+      || (t.id === 'web-popup-video' && t.classList.contains('web-invalid'))
+      || !!t.closest('#web-video-form'),
   });
 }
 document.addEventListener('DOMContentLoaded', initWebsite);
