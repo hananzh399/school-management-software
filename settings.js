@@ -3902,12 +3902,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ═══════════════════════════════════════════════
 //  WEBSITE MANAGEMENT  —  Settings > Website Management
-//    details    → About Us, Why Us, School History, founded year, founders (name + picture),
+//    details    → About Us, Why Us, School History, Vision, Mission (each up to 2 pictures),
+//                 leadership messages (picture, name, designation, message),
+//                 founded year, founders (name + picture), downloads (PDFs with title + description),
+//                 facilities (title, optional picture, description),
 //                 contact numbers (each with an ID the admin types: 1, 2, ...), address
+//    faculty    → management faculty (name, title, description, optional picture) and
+//                 teaching faculty (the same plus qualification)
 //    gallery    → many pictures and video links, each with an optional caption
 //    news       → the news popup (on/off; text, one picture or a video link) and
 //                 news items (title, date, text, optional picture), newest first
-//    components → Hero section: picture, up to 3 headings (H1-H6 each), 1 paragraph
+//    components → Hero section: picture, up to 3 headings (H1-H6 each), 1 paragraph;
+//                 Slider: many pictures, uploaded or picked from the Gallery;
+//                 FAQs (question + answer); Achievements (all fields optional);
+//                 Events (title required; status Upcoming / Completed, see EVENTS below)
+//
+//  Every list item has an Order box, a Shown/Hidden switch, Move up/down and Delete (webItemTools);
+//  every section has a "Show on website" switch (WEB_SECTION_SWITCHES). Hidden things stay saved here
+//  and are left out of what the public website gets (server: publicView).
 //
 //  Server (SchoolWebsiteController):
 //    GET  /api/settings/{schoolId}/website         → { content, updatedAt }
@@ -3921,15 +3933,37 @@ document.addEventListener('DOMContentLoaded', () => {
 //  been loaded, so a failed load can never blank the website.
 //  This needs the server: offline-only schools get a clear message instead.
 // ═══════════════════════════════════════════════
-const WEBSITE_PAGES = ['details', 'gallery', 'news', 'components'];
+const WEBSITE_PAGES = ['details', 'faculty', 'gallery', 'news', 'components'];
 const WEBSITE_PUBLIC_BASE = 'https://thesoftschool.com/api/public/website';
 // Same limits as SchoolWebsiteController.
 const WEBSITE_LIMITS = {
   longText: 5000, paragraph: 2000, address: 500, shortText: 200, name: 100,
   phones: 5, phoneLen: 30, phoneIdMax: 99, founders: 10, gallery: 200, news: 100, headings: 3,
-  videoUrl: 500,
+  videoUrl: 500, facilities: 30, management: 30, teaching: 200, description: 2000,
+  sectionPics: 2, slides: 20,
+  leaders: 20, downloads: 50, faqs: 100, achievements: 200, message: 5000, question: 400,
+  pdfMb: 25, events: 200,
 };
+// Details text sections that can each have up to 2 pictures: [key, label key, English label].
+const WEB_SECTIONS = [
+  ['aboutUs', 'set.webAboutUs', 'About Us'], ['whyUs', 'set.webWhyUs', 'Why Us'],
+  ['history', 'set.webHistory', 'School History'], ['vision', 'set.webVision', 'School Vision'],
+  ['mission', 'set.webMission', 'School Mission'],
+];
 const WEB_POPUP_TYPES = ['text', 'image', 'video'];
+// Sections that can be hidden from the website as a whole: [key, element inside it, where the switch goes].
+// 'item' = a text section inside the About card (switch next to its label); 'card' = a whole card.
+const WEB_SECTION_SWITCHES = [
+  ['aboutUs', 'web-about-us', 'item'], ['whyUs', 'web-why-us', 'item'], ['history', 'web-history', 'item'],
+  ['vision', 'web-vision', 'item'], ['mission', 'web-mission', 'item'],
+  ['leaders', 'web-leaders', 'card'], ['founders', 'web-founders', 'card'], ['facilities', 'web-facilities', 'card'],
+  ['downloads', 'web-downloads', 'card'], ['contact', 'web-phones', 'card'],
+  ['management', 'web-management', 'card'], ['teaching', 'web-teaching', 'card'],
+  ['gallery', 'web-gallery', 'card'], ['news', 'web-news', 'card'],
+  ['hero', 'web-headings', 'card'], ['slider', 'web-slider', 'card'], ['faqs', 'web-faqs', 'card'],
+  ['achievements', 'web-achievements', 'card'], ['events', 'web-events', 'card'],
+];
+const WEB_SECTION_KEYS = WEB_SECTION_SWITCHES.map(x => x[0]);
 const WEB_HEADING_LEVELS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
 let _web = null;                // the content being edited
@@ -3944,11 +3978,17 @@ const websiteAutoSave = makeAutoSaver('website', (o) => saveWebsite(o));
 function webEmptyContent() {
   return {
     version: 1,
-    details: { aboutUs: '', whyUs: '', history: '', address: '', foundedYear: '', phones: [], founders: [] },
+    details: {
+      aboutUs: '', whyUs: '', history: '', vision: '', mission: '', address: '', foundedYear: '',
+      pictures: { aboutUs: [], whyUs: [], history: [], vision: [], mission: [] },
+      phones: [], founders: [], facilities: [], leaders: [], downloads: [],
+    },
+    faculty: { management: [], teaching: [] },
     gallery: [],
     news: [],
     newsPopup: { enabled: false, type: 'text', heading: '', text: '', image: '', video: '' },
-    components: { hero: { image: '', headings: [], paragraph: '' } },
+    components: { hero: { image: '', headings: [], paragraph: '' }, slider: [], faqs: [], achievements: [], events: [] },
+    visibility: Object.fromEntries(WEB_SECTION_KEYS.map(k => [k, true])),
   };
 }
 
@@ -3957,24 +3997,40 @@ function webNormalize(c) {
   const e = webEmptyContent();
   const s = (v) => (v == null ? '' : String(v));
   const arr = (v) => (Array.isArray(v) ? v : []);
+  const on = (x) => !(x && x.enabled === false);   // shown on the website unless switched off
   c = c && typeof c === 'object' ? c : {};
   const d = c.details && typeof c.details === 'object' ? c.details : {};
   const hero = (c.components && c.components.hero && typeof c.components.hero === 'object') ? c.components.hero : {};
   e.details.aboutUs = s(d.aboutUs);
   e.details.whyUs = s(d.whyUs);
   e.details.history = s(d.history);
+  e.details.vision = s(d.vision);
+  e.details.mission = s(d.mission);
+  const dp = d.pictures && typeof d.pictures === 'object' ? d.pictures : {};
+  WEB_SECTIONS.forEach(([k]) => { e.details.pictures[k] = arr(dp[k]).map(s).filter(Boolean).slice(0, WEBSITE_LIMITS.sectionPics); });
   e.details.address = s(d.address);
   e.details.foundedYear = s(d.foundedYear);
   // Numbers saved before IDs existed are plain strings: they get IDs 1, 2, 3...
   e.details.phones = arr(d.phones).slice(0, WEBSITE_LIMITS.phones).map((p, i) => (
-    p && typeof p === 'object' ? { id: s(p.id), number: s(p.number) } : { id: String(i + 1), number: s(p) }
+    p && typeof p === 'object' ? { id: s(p.id), number: s(p.number), enabled: on(p) } : { id: String(i + 1), number: s(p), enabled: true }
   ));
   e.details.founders = arr(d.founders).slice(0, WEBSITE_LIMITS.founders)
-    .map(f => ({ name: s(f && f.name), role: s(f && f.role), photo: s(f && f.photo) }));
+    .map(f => ({ enabled: on(f), name: s(f && f.name), role: s(f && f.role), photo: s(f && f.photo) }));
+  e.details.facilities = arr(d.facilities).slice(0, WEBSITE_LIMITS.facilities)
+    .map(f => ({ enabled: on(f), title: s(f && f.title), image: s(f && f.image), description: s(f && f.description) }));
+  e.details.leaders = arr(d.leaders).slice(0, WEBSITE_LIMITS.leaders)
+    .map(f => ({ enabled: on(f), name: s(f && f.name), designation: s(f && f.designation), message: s(f && f.message), photo: s(f && f.photo) }));
+  e.details.downloads = arr(d.downloads).filter(f => f && f.file).slice(0, WEBSITE_LIMITS.downloads)
+    .map(f => ({ enabled: on(f), title: s(f.title), description: s(f.description), file: s(f.file), fileName: s(f.fileName), size: Number(f.size) || 0 }));
+  const fac = c.faculty && typeof c.faculty === 'object' ? c.faculty : {};
+  e.faculty.management = arr(fac.management).slice(0, WEBSITE_LIMITS.management)
+    .map(f => ({ enabled: on(f), name: s(f && f.name), title: s(f && f.title), description: s(f && f.description), photo: s(f && f.photo) }));
+  e.faculty.teaching = arr(fac.teaching).slice(0, WEBSITE_LIMITS.teaching)
+    .map(f => ({ enabled: on(f), name: s(f && f.name), title: s(f && f.title), qualification: s(f && f.qualification), description: s(f && f.description), photo: s(f && f.photo) }));
   e.gallery = arr(c.gallery).map(g => {
     if (!g) return null;
-    if (g.type === 'video') return g.video ? { type: 'video', video: s(g.video), caption: s(g.caption) } : null;
-    return g.image ? { type: 'image', image: s(g.image), caption: s(g.caption) } : null;
+    if (g.type === 'video') return g.video ? { type: 'video', video: s(g.video), caption: s(g.caption), enabled: on(g) } : null;
+    return g.image ? { type: 'image', image: s(g.image), caption: s(g.caption), enabled: on(g) } : null;
   }).filter(Boolean).slice(0, WEBSITE_LIMITS.gallery);
   const pp = c.newsPopup && typeof c.newsPopup === 'object' ? c.newsPopup : {};
   e.newsPopup = {
@@ -3983,13 +4039,32 @@ function webNormalize(c) {
     heading: s(pp.heading), text: s(pp.text), image: s(pp.image), video: s(pp.video),
   };
   e.news = arr(c.news).slice(0, WEBSITE_LIMITS.news)
-    .map(n => ({ id: s(n && n.id) || webNewId(), title: s(n && n.title), date: s(n && n.date), body: s(n && n.body), image: s(n && n.image) }));
+    .map(n => ({ enabled: on(n), id: s(n && n.id) || webNewId(), title: s(n && n.title), date: s(n && n.date), body: s(n && n.body), image: s(n && n.image) }));
   e.components.hero.image = s(hero.image);
+  const comps = c.components && typeof c.components === 'object' ? c.components : {};
+  e.components.slider = arr(comps.slider).filter(x => x && x.image)
+    .map(x => ({ enabled: on(x), image: s(x.image) })).slice(0, WEBSITE_LIMITS.slides);
+  e.components.faqs = arr(comps.faqs).slice(0, WEBSITE_LIMITS.faqs)
+    .map(f => ({ enabled: on(f), question: s(f && f.question), answer: s(f && f.answer) }));
+  e.components.events = arr(comps.events).slice(0, WEBSITE_LIMITS.events).map(f => ({
+    enabled: on(f),
+    title: s(f && f.title), category: s(f && f.category), date: s(f && f.date), time: s(f && f.time),
+    location: s(f && f.location), description: s(f && f.description), image: s(f && f.image),
+    status: (f && f.status) === 'completed' ? 'completed' : 'upcoming', keepUpcoming: !!(f && f.keepUpcoming),
+  }));
+  e.components.achievements = arr(comps.achievements).slice(0, WEBSITE_LIMITS.achievements).map(f => ({
+    enabled: on(f),
+    title: s(f && f.title), category: s(f && f.category), year: s(f && f.year), awardedBy: s(f && f.awardedBy),
+    recipient: s(f && f.recipient), description: s(f && f.description), image: s(f && f.image),
+  }));
   e.components.hero.paragraph = s(hero.paragraph);
   e.components.hero.headings = arr(hero.headings).slice(0, WEBSITE_LIMITS.headings).map(h => ({
+    enabled: on(h),
     text: s(h && h.text),
     level: WEB_HEADING_LEVELS.indexOf(s(h && h.level).toLowerCase()) > -1 ? s(h.level).toLowerCase() : 'h1',
   }));
+  const vis = c.visibility && typeof c.visibility === 'object' ? c.visibility : {};
+  WEB_SECTION_KEYS.forEach(k => { e.visibility[k] = vis[k] !== false; });
   return e;
 }
 
@@ -4206,7 +4281,7 @@ async function saveWebsite(opts = {}) {
 
 /**
  * What is sent to the server: the content as it is, except contact numbers that are not
- * finished yet (no ID, a wrong ID, or an ID used twice). Those stay on the page, marked in
+ * finished yet (no ID, a wrong ID, or an ID used twice) and events without a title. Those stay on the page, marked in
  * red, and are saved as soon as they are fixed; everything else keeps saving meanwhile.
  */
 function webPayload() {
@@ -4215,7 +4290,9 @@ function webPayload() {
   copy.details.phones = _web.details.phones
     .map((p, i) => ({ p, i }))
     .filter(x => x.p.number.trim() && !check.bad.has(x.i))
-    .map(x => ({ id: Number(x.p.id), number: x.p.number.trim() }));
+    .map(x => ({ id: Number(x.p.id), number: x.p.number.trim(), enabled: x.p.enabled !== false }));
+  // Events need a title; untitled ones stay on the page (with a hint) but are not sent.
+  copy.components.events = copy.components.events.filter(ev => ev.title.trim());
   return copy;
 }
 
@@ -4301,19 +4378,32 @@ function renderWebsite() {
   setVal('web-about-us', d.aboutUs);
   setVal('web-why-us', d.whyUs);
   setVal('web-history', d.history);
+  setVal('web-vision', d.vision);
+  setVal('web-mission', d.mission);
   setVal('web-founded-year', d.foundedYear);
   setVal('web-address', d.address);
   setVal('web-hero-paragraph', _web.components.hero.paragraph);
   const fy = document.getElementById('web-founded-year');
   if (fy) fy.max = String(new Date().getFullYear());
   document.querySelectorAll('#tab-website textarea[data-counter]').forEach(webUpdateCounter);
+  renderWebSectionPics();
   renderWebFounders();
+  renderWebList('facilities');
+  renderWebList('leaders');
+  renderWebDownloads();
+  renderWebList('faqs');
+  renderWebList('achievements');
+  renderWebEvents();
+  renderWebList('management');
+  renderWebList('teaching');
   renderWebPhones();
   renderWebGallery();
   renderWebNews();
   renderWebPopup();
   renderWebHero();
+  renderWebSlider();
   renderWebHubCounts();
+  webSyncSectionSwitches();
 }
 
 function webUpdateCounter(ta) {
@@ -4339,6 +4429,24 @@ function renderWebHubCounts() {
     gal.textContent = parts.length ? '(' + parts.join(', ') + ')' : '';
   }
   set('web-hub-count-news', _web.news.length, Tp('set.webItem', 'item'), Tp('set.webItems', 'items'));
+  set('web-hub-count-details', _web.details.facilities.length, Tp('set.webFacility1', 'facility'), Tp('set.webFacilities1', 'facilities'));
+  const cc = document.getElementById('web-hub-count-components');
+  if (cc) {
+    const k = _web.components, parts = [];
+    if (k.slider.length) parts.push(k.slider.length + ' ' + (k.slider.length === 1 ? Tp('set.webSlide1', 'slide') : Tp('set.webSlides', 'slides')));
+    if (k.faqs.length) parts.push(k.faqs.length + ' ' + (k.faqs.length === 1 ? Tp('set.webFaq1', 'FAQ') : Tp('set.webFaqsN', 'FAQs')));
+    if (k.achievements.length) parts.push(k.achievements.length + ' ' + (k.achievements.length === 1 ? Tp('set.webAch1', 'achievement') : Tp('set.webAchN', 'achievements')));
+    if (k.events.length) parts.push(k.events.length + ' ' + (k.events.length === 1 ? Tp('set.webEvent1', 'event') : Tp('set.webEventsN', 'events')));
+    cc.textContent = parts.length ? '(' + parts.join(', ') + ')' : '';
+  }
+  const fc = document.getElementById('web-hub-count-faculty');
+  if (fc) {
+    const m = _web.faculty.management.length, t = _web.faculty.teaching.length;
+    const parts = [];
+    if (m) parts.push(m + ' ' + Tp('set.webMgmtShort', 'management'));
+    if (t) parts.push(t + ' ' + (t === 1 ? Tp('set.webTeacher1', 'teacher') : Tp('set.webTeachers', 'teachers')));
+    fc.textContent = parts.length ? '(' + parts.join(', ') + ')' : '';
+  }
   const nw = document.getElementById('web-hub-count-news');
   if (nw && _web.newsPopup.enabled) nw.textContent = (nw.textContent ? nw.textContent + ' ' : '') + '· ' + Tp('set.webPopupOnShort', 'popup on');
 }
@@ -4372,17 +4480,11 @@ function renderWebFounders() {
         type: 'button', class: 'web-icon-btn', title: Tp('set.webRemovePhoto', 'Remove picture'),
         onclick: () => { f.photo = ''; renderWebFounders(); webChanged(true); },
       }, [webIcon('fa-image'), webEl('span', { class: 'web-x' }, ['×'])]) : null,
-      webEl('button', {
-        type: 'button', class: 'web-icon-btn web-danger', title: Tp('set.webRemoveFounder', 'Remove founder'),
-        onclick: async () => {
-          const ok = await showConfirmDialog(Tp('set.webRemoveFounderQ', 'Remove this founder from the website?'),
-            { title: Tp('set.webRemoveFounder', 'Remove founder'), confirmLabel: Tp('set.webRemove', 'Remove') });
-          if (!ok) return;
-          list.splice(i, 1); renderWebFounders(); webChanged(true);
-        },
-      }, [webIcon('fa-trash-alt')]),
+      webItemTools(list, i, { rerender: renderWebFounders, variant: 'row',
+        confirm: ['set.webRemoveFounder', 'Remove founder', 'set.webRemoveFounderQ', 'Remove this founder from the website?'] }),
     ]);
-    return webEl('div', { class: 'web-founder' }, [photo, webEl('div', { class: 'web-founder-fields' }, [name, role]), actions]);
+    return webEl('div', { class: 'web-founder' + (webIsOff(f) ? ' web-item-off' : '') }, [photo,
+      webEl('div', { class: 'web-founder-fields' }, [name, role, webHiddenBadge(f)]), actions]);
   }));
   const cnt = document.getElementById('web-founders-count');
   if (cnt) cnt.textContent = list.length + ' / ' + WEBSITE_LIMITS.founders;
@@ -4401,6 +4503,797 @@ function webAddFounder() {
   const inputs = document.querySelectorAll('#web-founders .web-founder:last-child input');
   if (inputs[0]) inputs[0].focus();
   webChanged(true);
+}
+
+/* ───────── Shared controls for every list item ─────────
+   Order box (type a number to move the item there), Shown / Hidden switch, Move up / down
+   and Delete. A hidden item stays in Settings but is left out of the public website. */
+function webIsOff(it) { return !!it && it.enabled === false; }
+
+function webHiddenBadge(it) {
+  return webIsOff(it) ? webEl('span', { class: 'web-off-badge' }, [webIcon('fa-eye-slash'), ' ' + Tp('set.webHiddenBadge', 'Hidden from website')]) : null;
+}
+
+/**
+ * opts: rerender() redraws the list; after() runs after a change (counts); confirm =
+ * [titleKey, title, questionKey, question] asks before deleting (omit to delete at once);
+ * variant: 'column' (cards), 'row' (short rows) or 'tile' (pictures).
+ */
+function webItemTools(list, i, opts) {
+  const it = list[i];
+  const n = list.length;
+  const variant = opts.variant || 'column';
+  const horizontal = variant === 'tile';
+  const done = () => { opts.rerender(); if (opts.after) opts.after(); webChanged(true); };
+  const moveTo = (to) => {
+    if (to < 0 || to >= n || to === i) return false;
+    const [x] = list.splice(i, 1);
+    list.splice(to, 0, x);
+    done();
+    return true;
+  };
+  const orderIn = webEl('input', {
+    type: 'number', class: 'var-input web-order-input', min: 1, max: n, step: 1, value: i + 1, inputmode: 'numeric',
+    title: Tp('set.webOrderTitle', 'Order: type a number to move it there'),
+    'aria-label': Tp('set.webOrderAria', 'Order number, 1 to {n}').replace('{n}', n),
+    onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } },
+    onchange: (e) => {
+      const v = parseInt(e.target.value, 10);
+      if (!Number.isFinite(v) || !moveTo(Math.min(Math.max(v, 1), n) - 1)) e.target.value = i + 1;
+    },
+  });
+  const off = webIsOff(it);
+  const vis = webEl('button', {
+    type: 'button', class: 'web-vis-btn' + (off ? ' is-off' : ''), 'aria-pressed': off ? 'false' : 'true',
+    title: off ? Tp('set.webShowItem', 'Hidden from the website. Click to show it.') : Tp('set.webHideItem', 'Shown on the website. Click to hide it (it stays saved here).'),
+    onclick: () => { it.enabled = off; done(); },
+  }, [webIcon(off ? 'fa-eye-slash' : 'fa-eye'), webEl('span', { text: off ? Tp('set.webHidden', 'Hidden') : Tp('set.webShown', 'Shown') })]);
+  const up = webEl('button', { type: 'button', class: 'web-icon-btn', disabled: i === 0, onclick: () => moveTo(i - 1),
+    title: horizontal ? Tp('set.webMoveLeft', 'Move earlier') : Tp('set.webMoveUp', 'Move up') }, [webIcon(horizontal ? 'fa-arrow-left' : 'fa-arrow-up')]);
+  const down = webEl('button', { type: 'button', class: 'web-icon-btn', disabled: i === n - 1, onclick: () => moveTo(i + 1),
+    title: horizontal ? Tp('set.webMoveRight', 'Move later') : Tp('set.webMoveDown', 'Move down') }, [webIcon(horizontal ? 'fa-arrow-right' : 'fa-arrow-down')]);
+  const del = webEl('button', {
+    type: 'button', class: 'web-icon-btn web-danger', title: opts.confirm ? Tp(opts.confirm[0], opts.confirm[1]) : Tp('set.deleteBtn', 'Delete'),
+    onclick: async () => {
+      if (opts.confirm) {
+        const ok = await showConfirmDialog(Tp(opts.confirm[2], opts.confirm[3]),
+          { title: Tp(opts.confirm[0], opts.confirm[1]), confirmLabel: Tp('set.deleteBtn', 'Delete') });
+        if (!ok) return;
+      }
+      list.splice(i, 1);
+      done();
+    },
+  }, [webIcon('fa-trash-alt')]);
+  return webEl('div', { class: 'web-tools web-tools--' + variant }, [
+    webEl('label', { class: 'web-order' }, [webEl('span', { text: Tp('set.webOrder', 'Order') }), orderIn]),
+    vis, up, down, del,
+  ]);
+}
+
+/* ───────── "Show on website" switch for whole sections ───────── */
+function webSetupSectionSwitches() {
+  WEB_SECTION_SWITCHES.forEach(([key, innerId, kind]) => {
+    const inner = document.getElementById(innerId);
+    if (!inner) return;
+    const box = inner.closest(kind === 'item' ? '.var-item' : '.section-card');
+    if (!box || box.querySelector('.web-sec-switch')) return;
+    box.dataset.webSection = key;
+    const input = webEl('input', { type: 'checkbox', checked: true, 'aria-label': Tp('set.webShowSection', 'Show on website'),
+      onchange: (e) => {
+        if (!_webLoaded) { e.target.checked = !e.target.checked; return; }
+        _web.visibility[key] = e.target.checked;
+        webSyncSectionSwitches();
+        webChanged(true);
+      } });
+    const sw = webEl('label', { class: 'web-sec-switch', title: Tp('set.webShowSectionTitle', 'Turn off to hide this from the website. Nothing is deleted.') }, [
+      input, webEl('span', { class: 'web-sec-switch-track' }), webEl('span', { class: 'web-sec-switch-text' }),
+    ]);
+    if (kind === 'item') {
+      const label = box.querySelector('label');
+      const row = webEl('div', { class: 'web-sec-label-row' });
+      label.parentNode.insertBefore(row, label);
+      row.appendChild(label);
+      row.appendChild(sw);
+    } else {
+      const head = box.querySelector('.section-header-info');
+      (head || box).appendChild(sw);
+    }
+  });
+}
+
+function webSyncSectionSwitches() {
+  if (!_web) return;
+  document.querySelectorAll('#tab-website [data-web-section]').forEach(box => {
+    const on = _web.visibility[box.dataset.webSection] !== false;
+    box.classList.toggle('web-section-off', !on);
+    const input = box.querySelector('.web-sec-switch input');
+    if (input) input.checked = on;
+    const text = box.querySelector('.web-sec-switch-text');
+    if (text) text.textContent = on ? Tp('set.webShowSection', 'Show on website') : Tp('set.webSectionHidden', 'Hidden from website');
+  });
+}
+
+/* ───────── Details › up to 2 pictures for each text section ───────── */
+function renderWebSectionPics() {
+  if (!_web) return;
+  document.querySelectorAll('#tab-website .web-sec-pics').forEach(box => {
+    const key = box.dataset.section;
+    const sec = WEB_SECTIONS.find(x => x[0] === key);
+    const list = _web.details.pictures[key];
+    if (!sec || !list) return;
+    const label = Tp(sec[1], sec[2]);
+    const thumbs = list.map((name, i) => webEl('div', { class: 'web-sec-pic' }, [
+      webEl('img', { src: webImageUrl(name), alt: label + ' ' + Tp('set.webPicture', 'picture') + ' ' + (i + 1) }),
+      webEl('button', {
+        type: 'button', class: 'web-sec-pic-del', title: Tp('set.webRemovePhoto', 'Remove picture'),
+        'aria-label': Tp('set.webRemovePhoto', 'Remove picture') + ' ' + (i + 1),
+        onclick: () => { list.splice(i, 1); renderWebSectionPics(); webChanged(true); },
+      }, [webIcon('fa-times')]),
+    ]));
+    if (list.length < WEBSITE_LIMITS.sectionPics) {
+      thumbs.push(webEl('button', {
+        type: 'button', class: 'web-sec-pic-add',
+        'aria-label': Tp('set.webAddPicFor', 'Add picture for {s}').replace('{s}', label),
+        onclick: () => webPickOne(1600, (name) => {
+          if (list.length >= WEBSITE_LIMITS.sectionPics) return;
+          list.push(name); renderWebSectionPics(); webChanged(true);
+        }),
+      }, [webIcon('fa-plus'), webEl('span', { text: Tp('set.webAddPic', 'Add picture') }),
+          webEl('small', { text: list.length + ' / ' + WEBSITE_LIMITS.sectionPics })]));
+    }
+    box.replaceChildren(...thumbs);
+  });
+}
+
+/* ───────── Components › Slider ───────── */
+function renderWebSlider() {
+  const box = document.getElementById('web-slider');
+  if (!box || !_web) return;
+  const list = _web.components.slider;
+  box.replaceChildren(...list.map((sl, i) => {
+    return webEl('figure', { class: 'web-gal-item web-slide' + (webIsOff(sl) ? ' web-item-off' : '') }, [
+      webEl('div', { class: 'web-gal-img' }, [
+        webEl('img', { src: webImageUrl(sl.image), alt: Tp('set.webSlide', 'Slide') + ' ' + (i + 1), loading: 'lazy' }),
+        webEl('span', { class: 'web-slide-no', text: String(i + 1) }),
+        webHiddenBadge(sl),
+      ]),
+      webItemTools(list, i, { rerender: renderWebSlider, after: renderWebHubCounts, variant: 'tile' }),
+    ]);
+  }));
+  const cnt = document.getElementById('web-slider-count');
+  if (cnt) cnt.textContent = list.length ? '(' + list.length + ' / ' + WEBSITE_LIMITS.slides + ')' : '';
+  const empty = document.getElementById('web-slider-empty');
+  if (empty) empty.hidden = list.length > 0;
+  const full = list.length >= WEBSITE_LIMITS.slides;
+  ['web-slider-add', 'web-slider-pick'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = full; });
+}
+
+async function webUploadSlides(files) {
+  if (!_webLoaded || !files || !files.length) return;
+  const room = WEBSITE_LIMITS.slides - _web.components.slider.length;
+  let picked = Array.from(files);
+  if (picked.length > room) {
+    showToast(Tp('set.webSliderFull', 'The slider can hold {n} pictures. Only the first ones were added.').replace('{n}', WEBSITE_LIMITS.slides), 'error');
+    picked = picked.slice(0, Math.max(0, room));
+  }
+  if (!picked.length) return;
+  const bar = document.getElementById('web-slider-progress');
+  let ok = 0, failed = 0, lastErr = '';
+  for (let i = 0; i < picked.length; i++) {
+    if (bar) {
+      bar.hidden = false;
+      bar.textContent = Tp('set.webUploadingN', 'Uploading picture {i} of {n}…').replace('{i}', i + 1).replace('{n}', picked.length);
+    }
+    try {
+      _web.components.slider.push({ image: await webUploadImage(picked[i], 2400) });
+      ok++;
+      renderWebSlider();
+    } catch (err) {
+      failed++; lastErr = err.message;
+    }
+  }
+  if (bar) bar.hidden = true;
+  renderWebSlider();
+  renderWebHubCounts();
+  if (ok) webChanged(true);
+  if (failed) showToast(Tp('set.webSomeFailed', '{n} picture(s) not uploaded: ').replace('{n}', failed) + lastErr, 'error');
+  else showToast(Tp('set.webSlidesAdded', '{n} picture(s) added to the slider.').replace('{n}', ok), 'success');
+}
+
+/**
+ * "Pick from Gallery": shows the gallery's pictures (not videos). The admin ticks the ones
+ * they want and presses Add; those pictures are put in the slider. The same picture file is
+ * used for both, so nothing is uploaded again, and removing it from one keeps it in the other.
+ */
+function webOpenGalleryPicker() {
+  if (!_webLoaded) return;
+  const slider = _web.components.slider;
+  const inSlider = new Set(slider.map(x => x.image));
+  const pics = _web.gallery.filter(g => g.type !== 'video');
+  const chosen = [];
+  const room = () => WEBSITE_LIMITS.slides - slider.length;
+  let addBtn, note;
+
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const refresh = () => {
+    addBtn.disabled = chosen.length === 0;
+    addBtn.lastChild.textContent = chosen.length
+      ? Tp('set.webAddNToSlider', 'Add {n} to Slider').replace('{n}', chosen.length)
+      : Tp('set.webAddToSlider', 'Add to Slider');
+    note.textContent = Tp('set.webPickerRoom', 'You can add {n} more.').replace('{n}', room() - chosen.length);
+  };
+
+  let body;
+  if (!pics.length) {
+    body = webEl('div', { class: 'web-picker-empty' }, [
+      webIcon('fa-images'),
+      webEl('p', { text: Tp('set.webPickerNoPics', 'Your gallery has no pictures yet. Upload pictures in the Gallery first, or use “Upload Pictures” here.') }),
+      webEl('button', { type: 'button', class: 'btn-outline', onclick: () => { close(); openWebsiteSub('gallery'); } }, [
+        webIcon('fa-images'), ' ' + Tp('set.webGoGallery', 'Go to Gallery'),
+      ]),
+    ]);
+  } else {
+    body = webEl('div', { class: 'web-picker-grid' }, pics.map(g => {
+      const already = inSlider.has(g.image);
+      const tile = webEl('button', {
+        type: 'button', class: 'web-picker-tile' + (already ? ' is-in' : ''), disabled: already,
+        'aria-pressed': 'false',
+        title: already ? Tp('set.webInSlider', 'Already in the slider') : (g.caption || Tp('set.webGalleryPic', 'Gallery picture')),
+        onclick: () => {
+          const at = chosen.indexOf(g.image);
+          if (at > -1) chosen.splice(at, 1);
+          else {
+            if (chosen.length >= room()) { showToast(Tp('set.webSliderIsFull', 'The slider is full.'), 'error'); return; }
+            chosen.push(g.image);
+          }
+          tile.classList.toggle('is-picked', at < 0);
+          tile.setAttribute('aria-pressed', at < 0 ? 'true' : 'false');
+          refresh();
+        },
+      }, [
+        webEl('img', { src: webImageUrl(g.image), alt: g.caption || '', loading: 'lazy' }),
+        webEl('span', { class: 'web-picker-check' }, [webIcon('fa-check')]),
+        already ? webEl('span', { class: 'web-picker-badge', text: Tp('set.webInSliderShort', 'In slider') }) : null,
+      ]);
+      return tile;
+    }));
+  }
+
+  note = webEl('span', { class: 'web-picker-note' });
+  addBtn = webEl('button', {
+    type: 'button', class: 'btn-primary', disabled: true,
+    onclick: () => {
+      chosen.slice(0, room()).forEach(name => slider.push({ image: name }));   // in the order they were ticked
+      const n = chosen.length;
+      close();
+      renderWebSlider(); renderWebHubCounts(); webChanged(true);
+      showToast(Tp('set.webSlidesAdded', '{n} picture(s) added to the slider.').replace('{n}', n), 'success');
+    },
+  }, [webIcon('fa-check'), ' ', webEl('span', { text: Tp('set.webAddToSlider', 'Add to Slider') })]);
+
+  const overlay = webEl('div', {
+    class: 'web-pop-overlay', role: 'dialog', 'aria-modal': 'true', 'aria-label': Tp('set.webPickGallery', 'Pick from Gallery'),
+    onclick: (e) => { if (e.target === overlay) close(); },
+  }, [
+    webEl('div', { class: 'web-picker' }, [
+      webEl('div', { class: 'web-picker-head' }, [
+        webEl('div', {}, [
+          webEl('h3', { text: Tp('set.webPickGallery', 'Pick from Gallery') }),
+          webEl('p', { text: Tp('set.webPickerSub', 'Tap the pictures you want in the slider.') }),
+        ]),
+        webEl('button', { type: 'button', class: 'web-pop-close web-picker-close', 'aria-label': Tp('set.closeBtn', 'Close'), onclick: close }, ['×']),
+      ]),
+      body,
+      pics.length ? webEl('div', { class: 'web-picker-foot' }, [
+        note,
+        webEl('div', { class: 'web-row' }, [
+          webEl('button', { type: 'button', class: 'btn-outline', onclick: close }, [Tp('set.cancelBtn', 'Cancel')]),
+          addBtn,
+        ]),
+      ]) : null,
+    ]),
+  ]);
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(overlay);
+  if (pics.length) refresh();
+  const first = overlay.querySelector('.web-picker-tile:not([disabled])') || overlay.querySelector('button');
+  if (first) first.focus();
+}
+
+/* ───────── Card lists: Details › facilities, Faculty › management / teaching ─────────
+   The three lists work the same way: a card per entry with an optional picture, a few
+   text boxes, Move up / Move down and Delete. WEB_LISTS says what each one holds. */
+const WEB_LISTS = {
+  facilities: {
+    items: () => _web.details.facilities,
+    max: () => WEBSITE_LIMITS.facilities,
+    picKey: 'image', picShape: 'wide', picMax: 1600, icon: 'fa-building',
+    blank: () => ({ title: '', image: '', description: '' }),
+    fields: [
+      { key: 'title', max: () => WEBSITE_LIMITS.shortText, label: ['set.webFacilityTitle', 'Title'], ph: ['set.webFacilityTitlePh', 'e.g. Science Lab'] },
+      { key: 'description', area: true, max: () => WEBSITE_LIMITS.description, label: ['set.webDescription', 'Description'], ph: ['set.webFacilityDescPh', 'What the facility is and how students use it.'] },
+    ],
+    nameOf: (it) => it.title,
+    del: ['set.webRemoveFacility', 'Delete facility', 'set.webRemoveFacilityQ', 'Delete this facility from the website?'],
+  },
+  leaders: {
+    items: () => _web.details.leaders,
+    max: () => WEBSITE_LIMITS.leaders,
+    picKey: 'photo', picShape: 'round', picMax: 1000, icon: 'fa-user-tie', picRequired: true,
+    blank: () => ({ name: '', designation: '', message: '', photo: '' }),
+    fields: [
+      { key: 'name', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webName', 'Name'], ph: ['set.webNamePh', 'Full name'] },
+      { key: 'designation', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webDesignation', 'Designation'], ph: ['set.webDesignationPh', 'e.g. Principal'] },
+      { key: 'message', area: true, rows: 5, max: () => WEBSITE_LIMITS.message, label: ['set.webMessage', 'Message'], ph: ['set.webMessagePh', 'The message to show on the website.'] },
+    ],
+    // All four are needed for a complete message; an unfinished card is still saved, with a hint.
+    required: [['photo', 'set.webPicture1', 'picture'], ['name', 'set.webName', 'name'], ['designation', 'set.webDesignation', 'designation'], ['message', 'set.webMessage', 'message']],
+    nameOf: (it) => it.name,
+    del: ['set.webRemoveLeader', 'Delete message', 'set.webRemoveLeaderQ', 'Delete this leadership message from the website?'],
+  },
+  faqs: {
+    items: () => _web.components.faqs,
+    max: () => WEBSITE_LIMITS.faqs,
+    picKey: null,
+    blank: () => ({ question: '', answer: '' }),
+    fields: [
+      { key: 'question', max: () => WEBSITE_LIMITS.question, label: ['set.webQuestion', 'Question'], ph: ['set.webQuestionPh', 'e.g. When do admissions open?'] },
+      { key: 'answer', area: true, max: () => WEBSITE_LIMITS.message, label: ['set.webAnswer', 'Answer'], ph: ['set.webAnswerPh', 'The answer to the question.'] },
+    ],
+    required: [['question', 'set.webQuestion', 'question'], ['answer', 'set.webAnswer', 'answer']],
+    nameOf: (it) => it.question,
+    del: ['set.webRemoveFaq', 'Delete FAQ', 'set.webRemoveFaqQ', 'Delete this question and its answer?'],
+  },
+  achievements: {
+    items: () => _web.components.achievements,
+    max: () => WEBSITE_LIMITS.achievements,
+    picKey: 'image', picShape: 'wide', picMax: 1600, icon: 'fa-trophy',
+    blank: () => ({ title: '', category: '', year: '', awardedBy: '', recipient: '', description: '', image: '' }),
+    fields: [
+      { key: 'title', max: () => WEBSITE_LIMITS.shortText, label: ['set.webAchTitle', 'Title'], ph: ['set.webAchTitlePh', 'e.g. Best School Award'] },
+      { key: 'category', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webAchCategory', 'Type / Category'], ph: ['set.webAchCategoryPh', 'e.g. Academic, Sports'] },
+      { key: 'year', half: true, year: true, label: ['set.webAchYear', 'Achievement Year'], ph: ['set.webAchYearPh', 'e.g. 2025'] },
+      { key: 'awardedBy', half: true, max: () => WEBSITE_LIMITS.shortText, label: ['set.webAwardedBy', 'Awarded By'], ph: ['set.webAwardedByPh', 'e.g. Board of Education'] },
+      { key: 'recipient', half: true, max: () => WEBSITE_LIMITS.shortText, label: ['set.webRecipient', 'Recipient'], ph: ['set.webRecipientPh', 'e.g. The school, a student or a teacher'] },
+      { key: 'description', area: true, max: () => WEBSITE_LIMITS.description, label: ['set.webDescription', 'Description'], ph: ['set.webAchDescPh', 'What the achievement was for.'] },
+    ],
+    nameOf: (it) => it.title,
+    del: ['set.webRemoveAch', 'Delete achievement', 'set.webRemoveAchQ', 'Delete this achievement from the website?'],
+  },
+  management: {
+    items: () => _web.faculty.management,
+    max: () => WEBSITE_LIMITS.management,
+    picKey: 'photo', picShape: 'round', picMax: 1000, icon: 'fa-user-tie',
+    blank: () => ({ name: '', title: '', description: '', photo: '' }),
+    fields: [
+      { key: 'name', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webName', 'Name'], ph: ['set.webNamePh', 'Full name'] },
+      { key: 'title', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webTitle', 'Title'], ph: ['set.webMgmtTitlePh', 'e.g. Principal'] },
+      { key: 'description', area: true, max: () => WEBSITE_LIMITS.description, label: ['set.webDescription', 'Description'], ph: ['set.webPersonDescPh', 'A few lines about this person.'] },
+    ],
+    nameOf: (it) => it.name,
+    del: ['set.webRemovePerson', 'Delete person', 'set.webRemovePersonQ', 'Delete this person from the website?'],
+  },
+  teaching: {
+    items: () => _web.faculty.teaching,
+    max: () => WEBSITE_LIMITS.teaching,
+    picKey: 'photo', picShape: 'round', picMax: 1000, icon: 'fa-chalkboard-teacher',
+    blank: () => ({ name: '', title: '', qualification: '', description: '', photo: '' }),
+    fields: [
+      { key: 'name', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webName', 'Name'], ph: ['set.webNamePh', 'Full name'] },
+      { key: 'title', half: true, max: () => WEBSITE_LIMITS.name, label: ['set.webTitle', 'Title'], ph: ['set.webTeachTitlePh', 'e.g. Mathematics Teacher'] },
+      { key: 'qualification', max: () => WEBSITE_LIMITS.shortText, label: ['set.webQualification', 'Qualification'], ph: ['set.webQualificationPh', 'e.g. M.Sc Mathematics, B.Ed'] },
+      { key: 'description', area: true, max: () => WEBSITE_LIMITS.description, label: ['set.webDescription', 'Description'], ph: ['set.webPersonDescPh', 'A few lines about this person.'] },
+    ],
+    nameOf: (it) => it.name,
+    del: ['set.webRemovePerson', 'Delete person', 'set.webRemovePersonQ', 'Delete this person from the website?'],
+  },
+};
+
+function renderWebList(kind) {
+  const cfg = WEB_LISTS[kind];
+  const box = document.getElementById('web-' + kind);
+  if (!cfg || !box || !_web) return;
+  const list = cfg.items();
+  box.replaceChildren(...list.map((it, i) => {
+    // "Missing: ..." under cards whose list needs certain fields (leadership messages, FAQs).
+    const warn = cfg.required ? webEl('div', { class: 'web-card-warn', role: 'status' }) : null;
+    const updateWarn = () => {
+      if (!warn) return;
+      const missing = cfg.required.filter(([k]) => !String(it[k] || '').trim()).map(([, key, fb]) => Tp(key, fb).toLowerCase());
+      warn.hidden = !missing.length;
+      warn.textContent = missing.length ? Tp('set.webStillNeeded', 'Still needed: {list}').replace('{list}', missing.join(', ')) : '';
+    };
+    const pic = cfg.picKey ? it[cfg.picKey] : '';
+    const picBox = !cfg.picKey ? null : webEl('button', {
+      type: 'button', class: 'web-card-pic web-card-pic--' + cfg.picShape + (pic ? ' has-pic' : ''),
+      title: pic ? Tp('set.webChangePic', 'Change picture') : (cfg.picRequired ? Tp('set.webAddPic', 'Add picture') : Tp('set.webAddPicOptional', 'Add picture (optional)')),
+      'aria-label': pic ? Tp('set.webChangePic', 'Change picture') : (cfg.picRequired ? Tp('set.webAddPic', 'Add picture') : Tp('set.webAddPicOptional', 'Add picture (optional)')),
+      onclick: () => webPickOne(cfg.picMax, (name) => { it[cfg.picKey] = name; renderWebList(kind); webChanged(true); }),
+    }, [
+      pic ? webEl('img', { src: webImageUrl(pic), alt: cfg.nameOf(it) || '' }) : webEl('span', { class: 'web-card-pic-empty' }, [
+        webIcon(cfg.icon), webEl('small', { text: cfg.picRequired ? Tp('set.webAddPic', 'Add picture') : Tp('set.webOptionalPicShort', 'Picture (optional)') }),
+      ]),
+      webEl('span', { class: 'web-founder-photo-edit' }, [webIcon('fa-camera')]),
+    ]);
+    const picCol = !cfg.picKey ? null : webEl('div', { class: 'web-card-piccol' }, [
+      picBox,
+      pic ? webEl('button', {
+        type: 'button', class: 'web-link-btn web-danger',
+        onclick: () => { it[cfg.picKey] = ''; renderWebList(kind); webChanged(true); },
+      }, [Tp('set.webRemovePhoto', 'Remove picture')]) : null,
+    ]);
+    const fields = webEl('div', { class: 'web-card-fields' }, cfg.fields.map(f => {
+      const id = 'web-' + kind + '-' + i + '-' + f.key;
+      const label = Tp(f.label[0], f.label[1]);
+      let input;
+      if (f.year) {
+        // Only a real year (1800 to next year) is taken; anything else is flagged and not saved.
+        input = webEl('input', { id, type: 'text', inputmode: 'numeric', class: 'var-input', value: it[f.key], placeholder: Tp(f.ph[0], f.ph[1]),
+          oninput: (e) => {
+            const v = e.target.value.replace(/\D/g, '').slice(0, 4);
+            if (v !== e.target.value) e.target.value = v;
+            const y = Number(v), max = new Date().getFullYear() + 1;
+            const good = v === '' || (v.length === 4 && y >= 1800 && y <= max);
+            e.target.classList.toggle('web-invalid', !good && v.length === 4);
+            if (good) it[f.key] = v;
+          } });
+      } else if (f.area) {
+        input = webEl('textarea', { id, class: 'var-input', rows: f.rows || 3, maxlength: f.max(), value: it[f.key], placeholder: Tp(f.ph[0], f.ph[1]),
+          oninput: (e) => { it[f.key] = e.target.value; updateWarn(); } });
+      } else {
+        input = webEl('input', { id, type: 'text', class: 'var-input', maxlength: f.max(), value: it[f.key], placeholder: Tp(f.ph[0], f.ph[1]),
+          oninput: (e) => { it[f.key] = e.target.value; updateWarn(); } });
+      }
+      return webEl('div', { class: 'web-card-field' + (f.half ? ' web-card-field--half' : '') }, [
+        webEl('label', { for: id, text: label }), input,
+      ]);
+    }));
+    const actions = webEl('div', { class: 'web-card-actions' }, [
+      webItemTools(list, i, { rerender: () => renderWebList(kind), after: renderWebHubCounts, confirm: cfg.del }),
+    ]);
+    if (warn) { fields.appendChild(warn); updateWarn(); }
+    const hb = webHiddenBadge(it);
+    if (hb) fields.insertBefore(hb, fields.firstChild);
+    return webEl('div', { class: 'web-card' + (cfg.picKey ? '' : ' web-card--nopic') + (webIsOff(it) ? ' web-item-off' : ''), dataset: { index: String(i) } }, [picCol, fields, actions]);
+  }));
+  const cnt = document.getElementById('web-' + kind + '-count');
+  if (cnt) cnt.textContent = list.length ? '(' + list.length + ' / ' + cfg.max() + ')' : '';
+  const empty = document.getElementById('web-' + kind + '-empty');
+  if (empty) empty.hidden = list.length > 0;
+  const add = document.getElementById('web-add-' + (kind === 'facilities' ? 'facility' : kind));
+  if (add) add.disabled = list.length >= cfg.max();
+}
+
+/** Adds an empty card at the end and puts the cursor in its first box. */
+function webAddListItem(kind) {
+  const cfg = WEB_LISTS[kind];
+  if (!_webLoaded || !cfg) return;
+  const list = cfg.items();
+  if (list.length >= cfg.max()) return;
+  list.push(cfg.blank());
+  renderWebList(kind);
+  renderWebHubCounts();
+  const first = document.getElementById('web-' + kind + '-' + (list.length - 1) + '-' + cfg.fields[0].key);
+  if (first) { first.focus(); first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  webChanged(true);
+}
+
+/* ───────── Components › Events ─────────
+   Status rules (the server applies the same ones on every save and read):
+   - a new event is Upcoming;
+   - an Upcoming event becomes Completed the day after its date (Pakistan time);
+   - the admin can change the status at any time. Choosing Upcoming for an event whose date
+     has passed sets keepUpcoming, so it is not switched back; changing the date clears it;
+   - an event without a title is not saved: it stays here with a hint until it has one. */
+const _webAutoCompleted = new WeakSet();   // events this page switched to Completed because of their date
+
+function webTodayPk() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  } catch (e) {
+    const t = new Date();
+    return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  }
+}
+
+/** Applies the date rule to one event; returns true if its status changed. */
+function webEventAutoStatus(ev) {
+  const today = webTodayPk();
+  if (ev.status === 'upcoming' && ev.date && ev.date < today && !ev.keepUpcoming) {
+    ev.status = 'completed';
+    _webAutoCompleted.add(ev);
+    return true;
+  }
+  // A date fixed back to today / the future undoes a switch this page made because of the old date.
+  if (ev.status === 'completed' && _webAutoCompleted.has(ev) && (!ev.date || ev.date >= today)) {
+    ev.status = 'upcoming';
+    _webAutoCompleted.delete(ev);
+    return true;
+  }
+  return false;
+}
+
+function webEventDateText(ev) {
+  if (!ev.date) return '';
+  try {
+    const [y, m, d] = ev.date.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch (e) { return ev.date; }
+}
+
+function renderWebEvents() {
+  const box = document.getElementById('web-events');
+  if (!box || !_web) return;
+  const list = _web.components.events;
+  list.forEach(webEventAutoStatus);
+  box.replaceChildren(...list.map((ev, i) => {
+    const id = (k) => 'web-events-' + i + '-' + k;
+    const field = (key, label, input, half) => webEl('div', { class: 'web-card-field' + (half ? ' web-card-field--half' : '') }, [
+      webEl('label', { for: id(key), text: label }), input,
+    ]);
+    const text = (key, max, ph) => webEl('input', { id: id(key), type: 'text', class: 'var-input', maxlength: max, value: ev[key], placeholder: ph,
+      oninput: (e) => { ev[key] = e.target.value; if (key === 'title') updateTitleWarn(); } });
+
+    // status: select + a line explaining what will happen
+    const badge = webEl('span', { class: 'web-ev-badge' });
+    const note = webEl('div', { class: 'var-hint web-ev-note' });
+    const statusSel = webEl('select', { id: id('status'), class: 'var-input web-ev-status',
+      onchange: (e) => {
+        ev.status = e.target.value;
+        _webAutoCompleted.delete(ev);
+        ev.keepUpcoming = ev.status === 'upcoming' && !!ev.date && ev.date < webTodayPk();
+        updateStatus();
+      } }, [
+      webEl('option', { value: 'upcoming', text: Tp('set.webEvUpcoming', 'Upcoming') }),
+      webEl('option', { value: 'completed', text: Tp('set.webEvCompleted', 'Completed') }),
+    ]);
+    const updateStatus = () => {
+      statusSel.value = ev.status;
+      badge.textContent = ev.status === 'completed' ? Tp('set.webEvCompleted', 'Completed') : Tp('set.webEvUpcoming', 'Upcoming');
+      badge.className = 'web-ev-badge web-ev-badge--' + ev.status;
+      let msg = '';
+      if (ev.status === 'upcoming' && ev.keepUpcoming) msg = Tp('set.webEvKept', 'Kept as Upcoming even though its date has passed.');
+      else if (ev.status === 'upcoming' && ev.date) msg = Tp('set.webEvAutoNote', 'Will change to Completed by itself after {d}.').replace('{d}', webEventDateText(ev));
+      else if (ev.status === 'upcoming') msg = Tp('set.webEvNoDate', 'Add a date and it will change to Completed by itself after that day.');
+      else if (_webAutoCompleted.has(ev)) msg = Tp('set.webEvAutoDone', 'Changed to Completed because its date has passed. You can change it back.');
+      note.textContent = msg;
+    };
+
+    const dateIn = webEl('input', { id: id('date'), type: 'date', class: 'var-input', value: ev.date,
+      onchange: (e) => {
+        ev.date = e.target.value;
+        ev.keepUpcoming = false;            // a new date: the automatic rule applies again
+        webEventAutoStatus(ev);
+        updateStatus();
+      } });
+    const timeIn = webEl('input', { id: id('time'), type: 'time', class: 'var-input', value: ev.time,
+      onchange: (e) => { ev.time = e.target.value; } });
+
+    const titleWarn = webEl('div', { class: 'web-card-warn', role: 'status' });
+    const updateTitleWarn = () => {
+      titleWarn.hidden = !!ev.title.trim();
+      titleWarn.textContent = ev.title.trim() ? '' : Tp('set.webEvNeedTitle', 'Title is required. This event is not saved until it has a title.');
+    };
+
+    const pic = ev.image;
+    const picCol = webEl('div', { class: 'web-card-piccol' }, [
+      webEl('button', {
+        type: 'button', class: 'web-card-pic web-card-pic--wide' + (pic ? ' has-pic' : ''),
+        title: pic ? Tp('set.webChangePic', 'Change picture') : Tp('set.webAddPicOptional', 'Add picture (optional)'),
+        'aria-label': pic ? Tp('set.webChangePic', 'Change picture') : Tp('set.webAddPicOptional', 'Add picture (optional)'),
+        onclick: () => webPickOne(1600, (name) => { ev.image = name; renderWebEvents(); webChanged(true); }),
+      }, [
+        pic ? webEl('img', { src: webImageUrl(pic), alt: ev.title || '' }) : webEl('span', { class: 'web-card-pic-empty' }, [
+          webIcon('fa-calendar-alt'), webEl('small', { text: Tp('set.webOptionalPicShort', 'Picture (optional)') }),
+        ]),
+        webEl('span', { class: 'web-founder-photo-edit' }, [webIcon('fa-camera')]),
+      ]),
+      pic ? webEl('button', { type: 'button', class: 'web-link-btn web-danger',
+        onclick: () => { ev.image = ''; renderWebEvents(); webChanged(true); } }, [Tp('set.webRemovePhoto', 'Remove picture')]) : null,
+      badge,
+    ]);
+
+    const fields = webEl('div', { class: 'web-card-fields' }, [
+      field('title', Tp('set.webEvTitle', 'Title') + ' *', text('title', WEBSITE_LIMITS.shortText, Tp('set.webEvTitlePh', 'e.g. Annual Sports Day'))),
+      field('category', Tp('set.webAchCategory', 'Type / Category'), text('category', WEBSITE_LIMITS.name, Tp('set.webEvCategoryPh', 'e.g. Sports, Academic, Cultural')), true),
+      field('location', Tp('set.webEvLocation', 'Location'), text('location', WEBSITE_LIMITS.shortText, Tp('set.webEvLocationPh', 'e.g. School ground')), true),
+      field('date', Tp('set.webEvDate', 'Event Date'), dateIn, true),
+      field('time', Tp('set.webEvTime', 'Event Time'), timeIn, true),
+      webEl('div', { class: 'web-card-field' }, [
+        webEl('label', { for: id('status'), text: Tp('set.webEvStatus', 'Status') }),
+        webEl('div', { class: 'web-ev-status-row' }, [statusSel]),
+        note,
+      ]),
+      field('description', Tp('set.webDescription', 'Description'), webEl('textarea', { id: id('description'), class: 'var-input', rows: 3,
+        maxlength: WEBSITE_LIMITS.description, value: ev.description, placeholder: Tp('set.webEvDescPh', 'What happens at the event.'),
+        oninput: (e) => { ev.description = e.target.value; } })),
+      titleWarn,
+    ]);
+    updateStatus();
+    updateTitleWarn();
+
+    const actions = webEl('div', { class: 'web-card-actions' }, [
+      webItemTools(list, i, { rerender: renderWebEvents, after: renderWebHubCounts,
+        confirm: ['set.webRemoveEvent', 'Delete event', 'set.webRemoveEventQ', 'Delete this event from the website?'] }),
+    ]);
+    const hb = webHiddenBadge(ev);
+    if (hb) fields.insertBefore(hb, fields.firstChild);
+    return webEl('div', { class: 'web-card web-event' + (webIsOff(ev) ? ' web-item-off' : '') }, [picCol, fields, actions]);
+  }));
+  const cnt = document.getElementById('web-events-count');
+  if (cnt) {
+    const up = list.filter(e => e.status === 'upcoming').length;
+    cnt.textContent = list.length ? '(' + up + ' ' + Tp('set.webEvUpcomingLc', 'upcoming') + ', ' + (list.length - up) + ' ' + Tp('set.webEvCompletedLc', 'completed') + ')' : '';
+  }
+  const empty = document.getElementById('web-events-empty');
+  if (empty) empty.hidden = list.length > 0;
+  const add = document.getElementById('web-add-events');
+  if (add) add.disabled = list.length >= WEBSITE_LIMITS.events;
+}
+
+function webAddEvent() {
+  if (!_webLoaded) return;
+  const list = _web.components.events;
+  if (list.length >= WEBSITE_LIMITS.events) return;
+  list.push({ title: '', category: '', date: '', time: '', location: '', description: '', image: '', status: 'upcoming', keepUpcoming: false, enabled: true });
+  renderWebEvents();
+  renderWebHubCounts();
+  const first = document.getElementById('web-events-' + (list.length - 1) + '-title');
+  if (first) { first.focus(); first.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+
+/* ───────── Details › Downloads (PDFs) ───────── */
+function webPdfUrl(name) {
+  const schoolId = _getSchoolId() || '';
+  return `${WEBSITE_PUBLIC_BASE}/${encodeURIComponent(schoolId)}/files/${encodeURIComponent(name)}`;
+}
+
+function webFileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+/** Checks one picked file is a PDF of an allowed size before it is sent. */
+function webCheckPdf(file) {
+  const isPdf = file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || ''));
+  if (!isPdf) throw new Error(Tp('set.webNotPdf', '{n} is not a PDF file.').replace('{n}', (file && file.name) || ''));
+  if (file.size > WEBSITE_LIMITS.pdfMb * 1024 * 1024) {
+    throw new Error(Tp('set.webPdfTooBig', '{n} is {s}. The largest PDF allowed is {max} MB.')
+      .replace('{n}', file.name).replace('{s}', webFileSize(file.size)).replace('{max}', WEBSITE_LIMITS.pdfMb));
+  }
+}
+
+async function webUploadPdf(file) {
+  webCheckPdf(file);
+  const fd = new FormData();
+  fd.append('file', file, file.name || 'document.pdf');
+  const res = await fetch(_settingsUrl('/website/files'), { method: 'POST', body: fd });
+  if (!res.ok) {
+    if (res.status === 413) throw new Error(Tp('set.webPdfTooBigServer', 'The PDF is too large for the server.'));
+    throw new Error(await _webErrorText(res));
+  }
+  const data = await res.json();
+  if (!data || !data.file) throw new Error('No file name returned.');
+  return { file: data.file, size: Number(data.size) || file.size };
+}
+
+/** A title from the file name: "Fee_Structure-2027.pdf" -> "Fee Structure 2027". */
+function webTitleFromFile(name) {
+  return String(name || '').replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, WEBSITE_LIMITS.shortText);
+}
+
+function renderWebDownloads() {
+  const box = document.getElementById('web-downloads');
+  if (!box || !_web) return;
+  const list = _web.details.downloads;
+  box.replaceChildren(...list.map((dl, i) => {
+    const warn = webEl('div', { class: 'web-card-warn', role: 'status' });
+    const updateWarn = () => {
+      warn.hidden = !!dl.title.trim();
+      warn.textContent = dl.title.trim() ? '' : Tp('set.webPdfNeedsTitle', 'Give this PDF a title so visitors know what it is.');
+    };
+    const fileRow = webEl('div', { class: 'web-pdf-file' }, [
+      webEl('span', { class: 'web-pdf-icon' }, [webIcon('fa-file-pdf')]),
+      webEl('span', { class: 'web-pdf-meta' }, [
+        webEl('b', { text: dl.fileName || Tp('set.webPdfFile', 'PDF file') }),
+        webEl('small', { text: webFileSize(dl.size) }),
+      ]),
+      webEl('a', { class: 'btn-outline web-btn-sm', href: webPdfUrl(dl.file), target: '_blank', rel: 'noopener noreferrer' }, [
+        webIcon('fa-external-link-alt'), ' ' + Tp('set.webOpenPdf', 'Open'),
+      ]),
+      webEl('button', {
+        type: 'button', class: 'btn-outline web-btn-sm',
+        onclick: () => webPickPdf(false, async (file) => {
+          const up = await webUploadPdf(file);
+          dl.file = up.file; dl.size = up.size; dl.fileName = file.name || dl.fileName;
+          renderWebDownloads(); webChanged(true);
+          showToast(Tp('set.webPdfReplaced', 'PDF replaced.'), 'success');
+        }),
+      }, [webIcon('fa-sync-alt'), ' ' + Tp('set.webReplacePdf', 'Replace PDF')]),
+    ]);
+    const tId = 'web-downloads-' + i + '-title', dId = 'web-downloads-' + i + '-description';
+    const fields = webEl('div', { class: 'web-card-fields' }, [
+      webEl('div', { class: 'web-card-field' }, [fileRow]),
+      webEl('div', { class: 'web-card-field' }, [
+        webEl('label', { for: tId, text: Tp('set.webPdfTitle', 'Title') }),
+        webEl('input', { id: tId, type: 'text', class: 'var-input', maxlength: WEBSITE_LIMITS.shortText, value: dl.title,
+          placeholder: Tp('set.webPdfTitlePh', 'e.g. Prospectus 2027'), oninput: (e) => { dl.title = e.target.value; updateWarn(); } }),
+      ]),
+      webEl('div', { class: 'web-card-field' }, [
+        webEl('label', { for: dId, text: Tp('set.webDescriptionOptional', 'Description (optional)') }),
+        webEl('textarea', { id: dId, class: 'var-input', rows: 2, maxlength: WEBSITE_LIMITS.description, value: dl.description,
+          placeholder: Tp('set.webPdfDescPh', 'What is in this file?'), oninput: (e) => { dl.description = e.target.value; } }),
+      ]),
+      warn,
+    ]);
+    updateWarn();
+    const actions = webEl('div', { class: 'web-card-actions' }, [
+      webItemTools(list, i, { rerender: renderWebDownloads,
+        confirm: ['set.webRemovePdf', 'Delete PDF', 'set.webRemovePdfQ', 'Delete this PDF from the website?'] }),
+    ]);
+    const hb = webHiddenBadge(dl);
+    if (hb) fields.insertBefore(hb, fields.firstChild);
+    return webEl('div', { class: 'web-card web-card--nopic web-pdf' + (webIsOff(dl) ? ' web-item-off' : '') }, [fields, actions]);
+  }));
+  const cnt = document.getElementById('web-downloads-count');
+  if (cnt) cnt.textContent = list.length ? '(' + list.length + ' / ' + WEBSITE_LIMITS.downloads + ')' : '';
+  const empty = document.getElementById('web-downloads-empty');
+  if (empty) empty.hidden = list.length > 0;
+  const add = document.getElementById('web-add-downloads');
+  if (add) add.disabled = list.length >= WEBSITE_LIMITS.downloads;
+}
+
+/** Opens a PDF picker; `one` = replace a single file. */
+function webPickPdf(multiple, done) {
+  const input = webEl('input', { type: 'file', accept: 'application/pdf,.pdf', hidden: true, multiple: multiple || null });
+  document.body.appendChild(input);
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    input.remove();
+    if (!file) return;
+    showToast(Tp('set.webUploadingPdf', 'Uploading PDF…'), 'success');
+    try { await done(file); } catch (err) { showToast(Tp('set.webPdfFailed', 'PDF not uploaded: ') + err.message, 'error'); }
+  }, { once: true });
+  input.click();
+}
+
+async function webUploadPdfs(files) {
+  if (!_webLoaded || !files || !files.length) return;
+  const room = WEBSITE_LIMITS.downloads - _web.details.downloads.length;
+  let picked = Array.from(files);
+  if (picked.length > room) {
+    showToast(Tp('set.webDownloadsFull', 'Downloads can hold {n} PDFs. Only the first ones were added.').replace('{n}', WEBSITE_LIMITS.downloads), 'error');
+    picked = picked.slice(0, Math.max(0, room));
+  }
+  if (!picked.length) return;
+  const bar = document.getElementById('web-downloads-progress');
+  const btn = document.getElementById('web-add-downloads');
+  if (btn) btn.disabled = true;
+  let ok = 0;
+  const errors = [];
+  for (let i = 0; i < picked.length; i++) {
+    const f = picked[i];
+    if (bar) {
+      bar.hidden = false;
+      bar.textContent = Tp('set.webUploadingPdfN', 'Uploading PDF {i} of {n}: {name} ({size})… Large files can take a minute.')
+        .replace('{i}', i + 1).replace('{n}', picked.length).replace('{name}', f.name).replace('{size}', webFileSize(f.size));
+    }
+    try {
+      const up = await webUploadPdf(f);
+      _web.details.downloads.push({ title: webTitleFromFile(f.name), description: '', file: up.file, fileName: f.name, size: up.size });
+      ok++;
+      renderWebDownloads();
+    } catch (err) {
+      errors.push(err.message);
+    }
+  }
+  if (bar) bar.hidden = true;
+  renderWebDownloads();
+  if (ok) webChanged(true);
+  if (errors.length) showToast(Tp('set.webPdfsFailed', '{n} PDF(s) not uploaded: ').replace('{n}', errors.length) + errors[0], 'error');
+  else showToast(Tp('set.webPdfsAdded', '{n} PDF(s) added. Check each title.').replace('{n}', ok), 'success');
 }
 
 /* ───────── Details › contact numbers (each with an ID) ───────── */
@@ -4472,11 +5365,9 @@ function renderWebPhones() {
         webShowPhoneErrors();
       },
     }),
-    webEl('button', {
-      type: 'button', class: 'web-icon-btn web-danger', title: Tp('set.webRemoveNumber', 'Remove number'),
-      onclick: () => { list.splice(i, 1); renderWebPhones(); webChanged(true); },
-    }, [webIcon('fa-times')]),
+    webItemTools(list, i, { rerender: renderWebPhones, variant: 'row' }),
   ])));
+  box.querySelectorAll('.web-phone').forEach((row, i) => row.classList.toggle('web-item-off', webIsOff(list[i])));
   const head = document.getElementById('web-phone-head');
   if (head) head.hidden = list.length === 0;
   const add = document.getElementById('web-add-phone');
@@ -4530,11 +5421,6 @@ function renderWebGallery() {
   if (!box) return;
   const list = _web.gallery;
   box.replaceChildren(...list.map((g, i) => {
-    const move = (to) => {
-      if (to < 0 || to >= list.length) return;
-      const [it] = list.splice(i, 1); list.splice(to, 0, it);
-      renderWebGallery(); webChanged(true);
-    };
     const isVideo = g.type === 'video';
     let media;
     if (isVideo) {
@@ -4550,25 +5436,12 @@ function renderWebGallery() {
     } else {
       media = webEl('img', { src: webImageUrl(g.image), alt: g.caption || Tp('set.webGalleryPic', 'Gallery picture') + ' ' + (i + 1), loading: 'lazy' });
     }
-    return webEl('figure', { class: 'web-gal-item' + (isVideo ? ' web-gal-item--video' : '') }, [
-      webEl('div', { class: 'web-gal-img' }, [
-        media,
-        webEl('div', { class: 'web-gal-tools' }, [
-          webEl('button', { type: 'button', class: 'web-gal-btn', title: Tp('set.webMoveLeft', 'Move earlier'), disabled: i === 0, onclick: () => move(i - 1) }, [webIcon('fa-arrow-left')]),
-          webEl('button', { type: 'button', class: 'web-gal-btn', title: Tp('set.webMoveRight', 'Move later'), disabled: i === list.length - 1, onclick: () => move(i + 1) }, [webIcon('fa-arrow-right')]),
-          webEl('button', {
-            type: 'button', class: 'web-gal-btn web-gal-btn--del',
-            title: isVideo ? Tp('set.webRemoveVideo', 'Remove video') : Tp('set.webRemovePic', 'Remove picture'),
-            onclick: async () => {
-              const ok = await showConfirmDialog(
-                isVideo ? Tp('set.webRemoveVideoQ', 'Remove this video from the gallery?') : Tp('set.webRemovePicQ', 'Remove this picture from the gallery?'),
-                { title: isVideo ? Tp('set.webRemoveVideo', 'Remove video') : Tp('set.webRemovePic', 'Remove picture'), confirmLabel: Tp('set.webRemove', 'Remove') });
-              if (!ok) return;
-              list.splice(i, 1); renderWebGallery(); renderWebHubCounts(); webChanged(true);
-            },
-          }, [webIcon('fa-trash-alt')]),
-        ]),
-      ]),
+    return webEl('figure', { class: 'web-gal-item' + (isVideo ? ' web-gal-item--video' : '') + (webIsOff(g) ? ' web-item-off' : '') }, [
+      webEl('div', { class: 'web-gal-img' }, [media, webHiddenBadge(g)]),
+      webItemTools(list, i, { rerender: renderWebGallery, after: renderWebHubCounts, variant: 'tile',
+        confirm: isVideo
+          ? ['set.webRemoveVideo', 'Remove video', 'set.webRemoveVideoQ', 'Remove this video from the gallery?']
+          : ['set.webRemovePic', 'Remove picture', 'set.webRemovePicQ', 'Remove this picture from the gallery?'] }),
       webEl('input', {
         type: 'text', class: 'var-input web-gal-caption', maxlength: WEBSITE_LIMITS.shortText, value: g.caption,
         placeholder: Tp('set.webCaptionPh', 'Caption (optional)'), 'aria-label': Tp('set.webCaption', 'Caption'),
@@ -4705,16 +5578,11 @@ function renderWebNews() {
       }),
       picBtns,
     ]);
-    const del = webEl('button', {
-      type: 'button', class: 'web-icon-btn web-danger web-news-del', title: Tp('set.webRemoveNews', 'Delete news'),
-      onclick: async () => {
-        const ok = await showConfirmDialog(Tp('set.webRemoveNewsQ', 'Delete this news item from the website?'),
-          { title: Tp('set.webRemoveNews', 'Delete news'), confirmLabel: Tp('set.deleteBtn', 'Delete') });
-        if (!ok) return;
-        list.splice(i, 1); renderWebNews(); renderWebHubCounts(); webChanged(true);
-      },
-    }, [webIcon('fa-trash-alt')]);
-    return webEl('div', { class: 'web-news-item' }, [pic, fields, del]);
+    const tools = webItemTools(list, i, { rerender: renderWebNews, after: renderWebHubCounts,
+      confirm: ['set.webRemoveNews', 'Delete news', 'set.webRemoveNewsQ', 'Delete this news item from the website?'] });
+    const hb = webHiddenBadge(n);
+    if (hb) fields.insertBefore(hb, fields.firstChild);
+    return webEl('div', { class: 'web-news-item' + (webIsOff(n) ? ' web-item-off' : '') }, [pic, fields, tools]);
   }));
   const cnt = document.getElementById('web-news-count');
   if (cnt) cnt.textContent = list.length ? '(' + list.length + ')' : '';
@@ -4886,11 +5754,9 @@ function renderWebHero() {
         placeholder: Tp('set.webHeadingPh', 'Heading {n}').replace('{n}', i + 1), 'aria-label': Tp('set.webHeadingPh', 'Heading {n}').replace('{n}', i + 1),
         oninput: (e) => { h.text = e.target.value; renderWebHeroPreview(); },
       }),
-      webEl('button', {
-        type: 'button', class: 'web-icon-btn web-danger', title: Tp('set.webRemoveHeading', 'Remove heading'),
-        onclick: () => { hero.headings.splice(i, 1); renderWebHero(); webChanged(true); },
-      }, [webIcon('fa-times')]),
+      webItemTools(hero.headings, i, { rerender: renderWebHero, variant: 'row' }),
     ])));
+    box.querySelectorAll('.web-heading').forEach((row, i) => row.classList.toggle('web-item-off', webIsOff(hero.headings[i])));
   }
   const add = document.getElementById('web-add-heading');
   if (add) add.disabled = hero.headings.length >= WEBSITE_LIMITS.headings;
@@ -4923,7 +5789,7 @@ function renderWebHeroPreview() {
   box.classList.toggle('has-pic', !!hero.image);
   box.style.backgroundImage = hero.image ? 'url("' + webImageUrl(hero.image).replace(/"/g, '%22') + '")' : '';
   const inner = webEl('div', { class: 'web-hero-preview-inner' });
-  hero.headings.forEach(h => { if (h.text.trim()) inner.appendChild(webEl(h.level, { text: h.text })); });
+  hero.headings.forEach(h => { if (h.text.trim() && !webIsOff(h)) inner.appendChild(webEl(h.level, { text: h.text })); });
   if (hero.paragraph.trim()) inner.appendChild(webEl('p', { text: hero.paragraph }));
   if (!inner.childNodes.length) {
     inner.appendChild(webEl('div', { class: 'web-hero-preview-empty', text: Tp('set.webPreviewEmpty', 'Add a picture, headings and a paragraph to see the preview.') }));
@@ -4935,6 +5801,7 @@ function renderWebHeroPreview() {
 function initWebsite() {
   const root = document.getElementById('tab-website');
   if (!root) return;
+  webSetupSectionSwitches();
   root.classList.add('web-locked');
 
   const bind = (id, apply) => {
@@ -4944,6 +5811,8 @@ function initWebsite() {
   bind('web-about-us', v => { _web.details.aboutUs = v; });
   bind('web-why-us', v => { _web.details.whyUs = v; });
   bind('web-history', v => { _web.details.history = v; });
+  bind('web-vision', v => { _web.details.vision = v; });
+  bind('web-mission', v => { _web.details.mission = v; });
   bind('web-address', v => { _web.details.address = v; });
   bind('web-hero-paragraph', v => { _web.components.hero.paragraph = v; renderWebHeroPreview(); });
 
@@ -4997,6 +5866,20 @@ function initWebsite() {
     const files = Array.from(galInput.files || []);
     galInput.value = '';                         // the same files can be picked again later
     webUploadGallery(files);
+  });
+
+  const pdfInput = document.getElementById('web-pdf-input');
+  if (pdfInput) pdfInput.addEventListener('change', () => {
+    const files = Array.from(pdfInput.files || []);
+    pdfInput.value = '';
+    webUploadPdfs(files);
+  });
+
+  const slideInput = document.getElementById('web-slider-input');
+  if (slideInput) slideInput.addEventListener('change', () => {
+    const files = Array.from(slideInput.files || []);
+    slideInput.value = '';
+    webUploadSlides(files);
   });
 
   const heroInput = document.getElementById('web-hero-input');

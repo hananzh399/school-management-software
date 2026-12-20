@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261219p"></script>
-<link rel="stylesheet" href="settings.css?v=20261219p">
+<script src="admin-i18n.js?v=20261220o"></script>
+<link rel="stylesheet" href="settings.css?v=20261220o">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -886,13 +886,17 @@
     </div>
 
     <!-- ═══════════════════ TAB: WEBSITE MANAGEMENT ═══════════════════
-         The content of the school's public website. Opens on a menu of four sections,
+         The content of the school's public website. Opens on a menu of five sections,
          each its own page (same pattern as Fees & Finance):
-           Details    → About Us, Why Us, School History, founded year, founders, contact numbers, address
-           Gallery    → many pictures with captions
-           News       → news items (title, date, text, picture)
-           Components → Hero section: picture, up to 3 headings (H1-H6 each) and 1 paragraph
-         Deep links: #website, #website-details, #website-gallery, #website-news, #website-components
+           Details    → About Us, Why Us, School History, Vision, Mission (up to 2 pictures each),
+                        leadership messages, founded year, founders, facilities, downloads (PDFs),
+                        contact numbers (each with an ID), address
+           Faculty    → management faculty and teaching faculty (picture optional)
+           Gallery    → pictures and video links, with captions
+           News       → news popup (on/off) and news items (title, date, text, picture)
+           Components → Hero section (picture, up to 3 headings H1-H6, 1 paragraph) and Slider
+                        (many pictures: uploaded, or picked from the Gallery), FAQs, Achievements, Events
+         Deep links: #website, #website-details, #website-faculty, #website-gallery, #website-news, #website-components
          Saved on its own (settings.js → "WEBSITE MANAGEMENT", server: SchoolWebsiteController). -->
     <div class="tab-panel" id="tab-website">
 
@@ -909,7 +913,15 @@
           <span class="fin-hub-icon web-icon--details"><i class="fas fa-circle-info"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.webDetails">Details</span>
-            <span class="fin-hub-sub" data-i18n="set.webDetailsSub">About us, why us, history, founders and contact.</span>
+            <span class="fin-hub-sub"><span data-i18n="set.webDetailsSub4">About us, vision, mission, leadership messages, founders, facilities, downloads and contact.</span> <b class="web-hub-count" id="web-hub-count-details"></b></span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+        <button type="button" class="fin-hub-card" onclick="openWebsiteSub('faculty')">
+          <span class="fin-hub-icon web-icon--faculty"><i class="fas fa-chalkboard-teacher"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.webFaculty">Faculty</span>
+            <span class="fin-hub-sub"><span data-i18n="set.webFacultySub">Management and teaching staff.</span> <b class="web-hub-count" id="web-hub-count-faculty"></b></span>
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
@@ -933,7 +945,7 @@
           <span class="fin-hub-icon web-icon--components"><i class="fas fa-puzzle-piece"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.webComponents">Components</span>
-            <span class="fin-hub-sub" data-i18n="set.webComponentsSub">Hero section: picture, headings and paragraph.</span>
+            <span class="fin-hub-sub"><span data-i18n="set.webComponentsSub4">Hero section, slider, FAQs, achievements and events.</span> <b class="web-hub-count" id="web-hub-count-components"></b></span>
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
@@ -952,7 +964,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-school"></i> <span data-i18n="set.webAboutTitle">About the School</span></h2>
-              <p data-i18n="set.webAboutSub">The main text visitors read about your school.</p>
+              <p data-i18n="set.webAboutSub2">The main text visitors read about your school. Each part can have up to 2 pictures.</p>
             </div>
           </div>
           <div class="variables-panel">
@@ -960,17 +972,50 @@
               <label for="web-about-us" data-i18n="set.webAboutUs">About Us</label>
               <textarea id="web-about-us" class="var-input" rows="5" maxlength="5000" data-counter="web-about-us-count" placeholder="Who you are, what you teach and what makes your school special." data-i18n-placeholder="set.webAboutUsPh"></textarea>
               <div class="web-counter" id="web-about-us-count"></div>
+              <div class="web-sec-pics" data-section="aboutUs"></div>
             </div>
             <div class="var-item web-wide">
               <label for="web-why-us" data-i18n="set.webWhyUs">Why Us</label>
               <textarea id="web-why-us" class="var-input" rows="5" maxlength="5000" data-counter="web-why-us-count" placeholder="Reasons parents should choose your school, e.g. qualified teachers, safe campus, good results." data-i18n-placeholder="set.webWhyUsPh"></textarea>
               <div class="web-counter" id="web-why-us-count"></div>
+              <div class="web-sec-pics" data-section="whyUs"></div>
             </div>
             <div class="var-item web-wide">
               <label for="web-history" data-i18n="set.webHistory">School History</label>
               <textarea id="web-history" class="var-input" rows="5" maxlength="5000" data-counter="web-history-count" placeholder="How and when the school started, and how it has grown." data-i18n-placeholder="set.webHistoryPh"></textarea>
               <div class="web-counter" id="web-history-count"></div>
+              <div class="web-sec-pics" data-section="history"></div>
             </div>
+            <div class="var-item web-wide">
+              <label for="web-vision" data-i18n="set.webVision">School Vision</label>
+              <textarea id="web-vision" class="var-input" rows="4" maxlength="5000" data-counter="web-vision-count" placeholder="What the school hopes to become and achieve for its students." data-i18n-placeholder="set.webVisionPh"></textarea>
+              <div class="web-counter" id="web-vision-count"></div>
+              <div class="web-sec-pics" data-section="vision"></div>
+            </div>
+            <div class="var-item web-wide">
+              <label for="web-mission" data-i18n="set.webMission">School Mission</label>
+              <textarea id="web-mission" class="var-input" rows="4" maxlength="5000" data-counter="web-mission-count" placeholder="What the school does every day to reach its vision." data-i18n-placeholder="set.webMissionPh"></textarea>
+              <div class="web-counter" id="web-mission-count"></div>
+              <div class="web-sec-pics" data-section="mission"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Leadership messages: picture, name, designation, message (e.g. the Principal's message) -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-comment-dots"></i> <span data-i18n="set.webLeaders">Leadership Messages</span> <span class="web-count" id="web-leaders-count"></span></h2>
+              <p data-i18n="set.webLeadersSub">Messages from your Principal, Chairman and other leaders. Add a picture, name, designation and message for each.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-leaders" onclick="webAddListItem('leaders')">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddLeader">Add Message</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-leaders"></div>
+          <div class="web-empty web-empty--pad" id="web-leaders-empty">
+            <i class="fas fa-comment-dots"></i>
+            <span data-i18n="set.webNoLeaders">No leadership messages yet. Use “Add Message” to add one.</span>
           </div>
         </div>
 
@@ -995,6 +1040,44 @@
               <div class="web-founders" id="web-founders"></div>
               <div class="web-empty" id="web-founders-empty" data-i18n="set.webNoFounders">No founders added yet. Use “Add Founder” to add a name and picture.</div>
             </div>
+          </div>
+        </div>
+
+        <!-- Facilities the school provides: title, optional picture, description -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-building"></i> <span data-i18n="set.webFacilities">Facilities</span> <span class="web-count" id="web-facilities-count"></span></h2>
+              <p data-i18n="set.webFacilitiesSub">What your school offers, e.g. science lab, library, transport. The picture is optional.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-facility" onclick="webAddListItem('facilities')">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddFacility">Add Facility</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-facilities"></div>
+          <div class="web-empty web-empty--pad" id="web-facilities-empty">
+            <i class="fas fa-building"></i>
+            <span data-i18n="set.webNoFacilities">No facilities yet. Use “Add Facility” to add one.</span>
+          </div>
+        </div>
+
+        <!-- Downloads: PDFs (max 25 MB each) with a title and an optional description -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-file-pdf"></i> <span data-i18n="set.webDownloads">Downloads</span> <span class="web-count" id="web-downloads-count"></span></h2>
+              <p data-i18n="set.webDownloadsSub">PDF files visitors can open or download, e.g. prospectus, fee structure, admission form. Up to 25 MB each.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-downloads" onclick="document.getElementById('web-pdf-input').click()">
+              <i class="fas fa-upload"></i> <span data-i18n="set.webUploadPdfs">Upload PDFs</span>
+            </button>
+            <input type="file" id="web-pdf-input" accept="application/pdf,.pdf" multiple hidden>
+          </div>
+          <div class="web-upload-progress" id="web-downloads-progress" hidden></div>
+          <div class="web-cards" id="web-downloads"></div>
+          <div class="web-empty web-empty--pad" id="web-downloads-empty">
+            <i class="fas fa-file-pdf"></i>
+            <span data-i18n="set.webNoDownloads">No downloads yet. Use “Upload PDFs” to add files.</span>
           </div>
         </div>
 
@@ -1028,6 +1111,50 @@
           </div>
         </div>
       </div><!-- /web-sub-details -->
+
+      <!-- SUB-PAGE: FACULTY -->
+      <div class="fin-sub" id="web-sub-faculty">
+        <div class="fin-sub-bar">
+          <button type="button" class="fin-back-btn" onclick="closeWebsiteSub()">
+            <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabWebsite">Website Management</span>
+          </button>
+          <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.webFaculty">Faculty</span></span>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-user-tie"></i> <span data-i18n="set.webMgmtFaculty">Management Faculty</span> <span class="web-count" id="web-management-count"></span></h2>
+              <p data-i18n="set.webMgmtFacultySub">Principal, directors, coordinators and other management. The picture is optional.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-management" onclick="webAddListItem('management')">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddMgmt">Add Management</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-management"></div>
+          <div class="web-empty web-empty--pad" id="web-management-empty">
+            <i class="fas fa-user-tie"></i>
+            <span data-i18n="set.webNoMgmt">No management faculty yet. Use “Add Management” to add a person.</span>
+          </div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-chalkboard-teacher"></i> <span data-i18n="set.webTeachFaculty">Teaching Faculty</span> <span class="web-count" id="web-teaching-count"></span></h2>
+              <p data-i18n="set.webTeachFacultySub">Your teachers, with their qualification. The picture is optional.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-teaching" onclick="webAddListItem('teaching')">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddTeacher">Add Teacher</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-teaching"></div>
+          <div class="web-empty web-empty--pad" id="web-teaching-empty">
+            <i class="fas fa-chalkboard-teacher"></i>
+            <span data-i18n="set.webNoTeachers">No teaching faculty yet. Use “Add Teacher” to add a teacher.</span>
+          </div>
+        </div>
+      </div><!-- /web-sub-faculty -->
 
       <!-- SUB-PAGE: GALLERY -->
       <div class="fin-sub" id="web-sub-gallery">
@@ -1242,6 +1369,87 @@
             </div>
           </div>
           <div class="web-hero-preview" id="web-hero-preview"></div>
+        </div>
+
+        <!-- SLIDER: pictures shown one after another on the home page.
+             Upload new pictures, or pick pictures that are already in the Gallery. -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-film"></i> <span data-i18n="set.webSlider">Slider</span> <span class="web-count" id="web-slider-count"></span></h2>
+              <p data-i18n="set.webSliderSub">Pictures that slide one after another on your website. Upload new ones or pick from your Gallery.</p>
+            </div>
+            <div class="web-row">
+              <button type="button" class="btn-outline" id="web-slider-pick" onclick="webOpenGalleryPicker()">
+                <i class="fas fa-images"></i> <span data-i18n="set.webPickGallery">Pick from Gallery</span>
+              </button>
+              <button type="button" class="btn-primary" id="web-slider-add" onclick="document.getElementById('web-slider-input').click()">
+                <i class="fas fa-upload"></i> <span data-i18n="set.webUploadPics">Upload Pictures</span>
+              </button>
+            </div>
+            <input type="file" id="web-slider-input" accept="image/jpeg,image/png,image/webp" multiple hidden>
+          </div>
+          <div class="web-upload-progress" id="web-slider-progress" hidden></div>
+          <div class="web-slider" id="web-slider"></div>
+          <div class="web-empty web-empty--pad" id="web-slider-empty">
+            <i class="fas fa-film"></i>
+            <span data-i18n="set.webNoSlides">No slides yet. Use “Upload Pictures” or “Pick from Gallery”.</span>
+          </div>
+        </div>
+
+        <!-- FAQs: question + answer -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-circle-question"></i> <span data-i18n="set.webFaqs">FAQs</span> <span class="web-count" id="web-faqs-count"></span></h2>
+              <p data-i18n="set.webFaqsSub">Frequently asked questions and their answers.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-faqs" onclick="webAddListItem('faqs')">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddFaq">Add FAQ</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-faqs"></div>
+          <div class="web-empty web-empty--pad" id="web-faqs-empty">
+            <i class="fas fa-circle-question"></i>
+            <span data-i18n="set.webNoFaqs">No FAQs yet. Use “Add FAQ” to add a question and its answer.</span>
+          </div>
+        </div>
+
+        <!-- Achievements: picture, title, category, year, awarded by, recipient, description (all optional) -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-trophy"></i> <span data-i18n="set.webAchievements">Achievements</span> <span class="web-count" id="web-achievements-count"></span></h2>
+              <p data-i18n="set.webAchievementsSub">Awards and achievements of your school, teachers and students. Every field is optional.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-achievements" onclick="webAddListItem('achievements')">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddAchievement">Add Achievement</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-achievements"></div>
+          <div class="web-empty web-empty--pad" id="web-achievements-empty">
+            <i class="fas fa-trophy"></i>
+            <span data-i18n="set.webNoAchievements">No achievements yet. Use “Add Achievement” to add one.</span>
+          </div>
+        </div>
+
+        <!-- Events: title required; picture, category, date, time, location, description optional.
+             Status Upcoming / Completed; Upcoming turns Completed by itself the day after the event. -->
+        <div class="section-card">
+          <div class="section-header">
+            <div class="section-header-info">
+              <h2><i class="fas fa-calendar-alt"></i> <span data-i18n="set.webEvents">Events</span> <span class="web-count" id="web-events-count"></span></h2>
+              <p data-i18n="set.webEventsSub">School events. Only the title is required. Upcoming events change to Completed by themselves the day after their date.</p>
+            </div>
+            <button type="button" class="btn-primary" id="web-add-events" onclick="webAddEvent()">
+              <i class="fas fa-plus"></i> <span data-i18n="set.webAddEvent">Add Event</span>
+            </button>
+          </div>
+          <div class="web-cards" id="web-events"></div>
+          <div class="web-empty web-empty--pad" id="web-events-empty">
+            <i class="fas fa-calendar-alt"></i>
+            <span data-i18n="set.webNoEvents">No events yet. Use “Add Event” to add one.</span>
+          </div>
         </div>
       </div><!-- /web-sub-components -->
 
@@ -1677,7 +1885,7 @@
 
 <script src="shared-data.js?v=20261217b"></script>
 <script src="portal-catalog.js?v=20261218e"></script>
-<script src="settings.js?v=20261219p"></script>
+<script src="settings.js?v=20261220o"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>
