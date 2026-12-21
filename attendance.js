@@ -762,7 +762,7 @@ function renderTable() {
     rows.length === 0 ? show("#empty-state") : hide("#empty-state");
  
     rows.forEach((s, idx) => {
-        const entry = state.attendance[s.regNo] || { status: "absent", reason: "" };
+        const entry = state.attendance[s.regNo] || { status: "", reason: "" };
         const isSaved = state.savedStudentKeys.has(s.regNo);
         const isEditing = state.studentEditMode.has(s.regNo);
         const tr = document.createElement("tr");
@@ -847,8 +847,8 @@ function renderSummary() {
         .filter(s => state.selectedSection === "ALL" || s.section === state.selectedSection);
     let p=0,a=0,l=0;
     students.forEach(s => {
-        const st = (state.attendance[s.regNo] || {}).status || "absent";
-        if (st === "present") p++; else if (st === "absent") a++; else l++;
+        const st = (state.attendance[s.regNo] || {}).status || "";
+        if (st === "present") p++; else if (st === "absent") a++; else if (st === "leave") l++;
     });
     $("#summary").innerHTML = `
         <span>Total: <strong>${students.length}</strong></span>
@@ -897,6 +897,7 @@ function initSave() {
             .filter(s => state.selectedSection === "ALL" || s.section === state.selectedSection)
             .filter(s => matchesSearch(s, state.search))
             .forEach(s => {
+                if (!state.attendance[s.regNo]) return; // not marked: leave it open
                 state.savedStudentKeys.add(s.regNo);
                 state.studentEditMode.delete(s.regNo);
             });
@@ -3810,8 +3811,8 @@ async function syncCurrentSheetWithDatabase() {
         // --- STUDENT SYNC LOGIC ---
         // Students usually aren't on the biometric machine, so we sync the whole class
         const clsName = state.selectedClass.name;
-        records = STUDENTS.filter(s => s.class === clsName).map(s => {
-            const entry = state.attendance[s.regNo] || { status: "absent", reason: "" };
+        records = STUDENTS.filter(s => s.class === clsName && state.attendance[s.regNo]?.status).map(s => {
+            const entry = state.attendance[s.regNo];
             return {
                 schoolId: schoolId,
                 memberId: s.regNo,
