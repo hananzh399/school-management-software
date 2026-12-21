@@ -10,6 +10,8 @@
   const schoolId = session.schoolId;
   let school = session.school || {};
   let schoolName = school.name || "School";
+  /* The super admin can lock the diary: the tab is hidden and nothing of it is loaded or sent. */
+  let diaryLocked = Array.isArray(school.locks) && school.locks.indexOf("diary") !== -1;
   const $ = (s) => document.querySelector(s);
   const view = $("#view");
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -74,11 +76,25 @@
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       let msg = text; try { msg = JSON.parse(text).error || text; } catch (e) { /* plain text */ }
+      noteLocked(text);
       throw new Error(msg || "HTTP " + res.status);
     }
     const data = await res.json().catch(() => ({}));
     if (HYB && isGet) store.set("c:" + path, data);
     return data;
+  }
+  /** The server said the diary is locked (locked after this teacher signed in): remember it and hide the tab. */
+  function noteLocked(text) {
+    try { const j = JSON.parse(text); if (j.code !== "feature_locked" || j.featureKey !== "diary") return; } catch (e) { return; }
+    if (diaryLocked) return;
+    diaryLocked = true;
+    school = Object.assign({}, school, { locks: (school.locks || []).concat("diary") });
+    auth.updateSession({ school });
+    applyDiaryLock();
+  }
+  function applyDiaryLock() {
+    const b = document.querySelector('.tab[data-tab="diary"]'); if (b) b.style.display = diaryLocked ? "none" : "";
+    if (diaryLocked && current === "diary") go("home");
   }
   let toastTimer;
   function toast(msg, err) {
@@ -728,7 +744,7 @@
   const queueMeta = (r) => ({ id: r.id, cls: r.cls, subject: r.subject, date: r.date });
   let diaryFlushing = false;
   async function flushDiary() {
-    if (!HYB || diaryFlushing) return; diaryFlushing = true;
+    if (!HYB || diaryFlushing || diaryLocked) return; diaryFlushing = true;
     try {
       const recs = await idb.all(); dz.queue = recs.map(queueMeta);
       for (const r of recs) {
@@ -753,7 +769,7 @@
     catch (e) { markNet(false); throw new NetErr("No internet connection."); }
     markNet(true);
     if (res.status === 401) { auth.clearSession(); location.replace("index.html"); throw new Error("401"); }
-    if (!res.ok) { const t = await res.text().catch(() => ""); let m = t; try { m = JSON.parse(t).error || t; } catch (e) { /* plain */ } throw new Error(m || "HTTP " + res.status); }
+    if (!res.ok) { const t = await res.text().catch(() => ""); let m = t; try { m = JSON.parse(t).error || t; } catch (e) { /* plain */ } noteLocked(t); throw new Error(m || "HTTP " + res.status); }
     return res.json().catch(() => ({}));
   }
   async function loadDiary() {
@@ -966,6 +982,7 @@
   const VIEWS = { home, classes, attendance, diary, quizzes, inbox, profile };
   let current = "home";
   function go(tab) {
+    if (tab === "diary" && diaryLocked) { toast("The diary is not available for your school.", true); tab = "home"; }
     if (current === "quizzes" && tab !== "quizzes" && quizView === "build") harvest();
     current = tab;
     document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tab));
@@ -979,6 +996,13 @@
   }
   document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { if (t.dataset.tab === "quizzes") quizView = "list"; if (t.dataset.tab === "inbox") { chat.thread = null; chat.editing = null; chat.mark = null; } if (t.dataset.tab === "classes") classOpen = null; go(t.dataset.tab); }));
   $("#btn-profile").addEventListener("click", () => go("profile"));
+  applyDiaryLock();
+  /* Hidden since the last sign-in? Ask once whether the diary was opened again. */
+  if (diaryLocked) fetch(API + "/diary?schoolId=" + enc(schoolId) + "&staffId=" + enc(staff.staffId || ""), { headers: { Authorization: "Bearer " + session.token } }).then((r) => {
+    if (!r.ok) return;
+    diaryLocked = false; school = Object.assign({}, school, { locks: school.locks.filter((k) => k !== "diary") });
+    auth.updateSession({ school }); applyDiaryLock();
+  }).catch(() => { /* offline: keep it hidden */ });
 
   view.addEventListener("click", (e) => {
     const th = e.target.closest("[data-thread]"); if (th) { chat.thread = th.dataset.thread; return current === "inbox" ? inbox() : go("inbox"); }

@@ -11,7 +11,7 @@
 <script src="share-image.js?v=2"></script>
 <script src="xss-safe.js"></script>
 <script src="input-validation.js"></script>
-<script src="access-control.js"></script>
+<script src="access-control.js?v=20261222a"></script>
 </head>
 <body>
 
@@ -227,7 +227,7 @@
     <div class="sa-stepper">
       <button type="button" class="sa-step on" data-step="1"><span class="n">1</span><span class="t">School</span></button>
       <button type="button" class="sa-step" data-step="2"><span class="n">2</span><span class="t">Plan</span></button>
-      <button type="button" class="sa-step" data-step="3"><span class="n">3</span><span class="t">WhatsApp</span></button>
+      <button type="button" class="sa-step" data-step="3"><span class="n">3</span><span class="t">Add-ons</span></button>
       <button type="button" class="sa-step" data-step="4"><span class="n">4</span><span class="t">Review</span></button>
     </div>
 
@@ -294,9 +294,9 @@
         <div id="newSchoolPricing"></div>
       </div>
 
-      <!-- STEP 3 · whatsapp automation (flat prices) -->
+      <!-- STEP 3 · paid add-ons: WhatsApp, Portals, Website Management (flat prices) -->
       <div class="sa-wiz-pane" data-step="3" hidden>
-        <div class="sa-step-title">WhatsApp <span class="sa-opt">(optional · Online and Hybrid schools)</span></div>
+        <div class="sa-step-title">Add-ons <span class="sa-opt">(optional · switch on what this school pays for)</span></div>
         <div id="newSchoolAddons"></div>
       </div>
 
@@ -438,20 +438,6 @@
         <h4><i class="fas fa-unlock"></i> Features included in this plan — toggle ON to include</h4>
         <div class="sa-lock-list" id="planFeatureToggles"></div>
         <p class="sa-hint">Anything left OFF is locked for every school on this plan (you can still fine-tune per school later).</p>
-      </div>
-
-      <div class="sa-limits-box">
-        <h4><i class="fab fa-whatsapp"></i> WhatsApp messages — toggle ON to BAN</h4>
-        <div class="sa-lock-list">
-          <div class="sa-lock-row">
-            <span class="name"><i class="fas fa-ban"></i>Ban WhatsApp messages for every school on this plan</span>
-            <label class="sa-switch">
-              <input type="checkbox" id="newPlanWhatsappBan">
-              <span class="slider"></span>
-            </label>
-          </div>
-        </div>
-        <p class="sa-hint">Banned schools won't see the WhatsApp tab in Settings and can't send WhatsApp messages. You can change this any time.</p>
       </div>
 
       <div class="sa-plan-list-box">
@@ -672,7 +658,7 @@
   </div>
 </div>
 
-<script src="superadmin.js?v=20261221w"></script>
+<script src="superadmin.js?v=20261222b"></script>
 <script src="nav-back.js?v=3"></script>
 </body>
 </html>

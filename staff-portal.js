@@ -403,6 +403,9 @@
   /** What the admin chose, checked. Returns { action:'none'|'delete'|'save', body } or { error, focus }. */
   async function collect() {
     if (!st || !$('spa')) return { action: 'none' };
+    // Portals add-on closed by the super admin: the section is hidden, so never change the account.
+    var adm = window.SoftSchoolAdmin;
+    if (adm && adm.currentLocked && adm.currentLocked('portals')) return { action: 'none' };
     var had = !!(st.staff && st.staff.portalId);
     var id = ($('spa-portal') || {}).value || '';
     if (schoolMode() === 'offline') return { action: 'none' };

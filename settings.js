@@ -966,6 +966,9 @@ function closeSidebar() {
 //  TABS
 // ═══════════════════════════════════════════════
 function switchTab(name, btn) {
+  // Portals / Website Management are add-ons the super admin can close for a school.
+  const adm = window.SoftSchoolAdmin;
+  if ((name === 'portals' || name === 'website') && adm && adm.currentLocked && adm.currentLocked(name)) return;
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');

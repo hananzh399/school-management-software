@@ -107,10 +107,43 @@ function showAdminLoginGate() {
   { key: "reports", label: "Reports & Analysis" },
   { key: "bform_pic", label: "Student B-Form Picture" },
   { key: "staff_agreement_pic", label: "Staff Agreement Picture" },
-  { key: "whatsapp", label: "WhatsApp Messages" }
+  { key: "diary", label: "Diary" },
+  { key: "timetable", label: "Timetable" },
+  { key: "digital_attendance", label: "Digital Attendance (ID card scanner)" },
+  { key: "auto_attendance", label: "Auto Attendance (scheduled auto-save)" }
 ].forEach(nf => {
   if (!SSA.FEATURES.some(f => f.key === nf.key)) SSA.FEATURES.push(nf);
 });
+
+/* PAID ADD-ONS: WhatsApp, Portals and Website Management are switched on / off ONLY in the add-ons
+   area (Add School step 3 and the price box of Manage School), each with its own price. They are never
+   listed with the normal features of a plan or a school. */
+const ADDON_KEYS = ["whatsapp", "portals", "website"];
+for (let i = SSA.FEATURES.length - 1; i >= 0; i--) {
+  if (ADDON_KEYS.indexOf(SSA.FEATURES[i].key) !== -1) SSA.FEATURES.splice(i, 1);
+}
+const FLAT_ADDONS = [
+  { id: "Portals", key: "portals", flag: "portalsEnabled", price: "portalsPrice", label: "Portals", icon: "fa-id-badge",
+    sub: "Staff portals such as Accountant or Receptionist", offline: true, ph: "e.g. 4000" },
+  { id: "Website", key: "website", flag: "websiteEnabled", price: "websitePrice", label: "Website Management", icon: "fa-globe",
+    sub: "School website content, gallery, news and API", offline: false, ph: "e.g. 6000" }
+];
+/** What is really locked for a school (its own locks, else its plan's) - same rule as the server. */
+function effectiveLocks(s) {
+  const own = String(s.locks || "").split(",").map(x => x.trim()).filter(Boolean);
+  return own.length ? own : planLocks(getPlan(s.planId));
+}
+/** Is a paid add-on open for this saved school? Schools saved before the switches existed keep what they had. */
+function addonOn(s, key) {
+  if (!s.id) return false;                                    // Add School: everything starts off
+  const flag = s[key === "whatsapp" ? "whatsappEnabled" : key + "Enabled"];
+  return flag != null ? !!flag : effectiveLocks(s).indexOf(key) === -1;
+}
+/** Add-ons that are off, as lock keys. Sent with the feature locks too, so a server that does not know the
+    add-on switches yet still closes them. (A newer server decides from the switches.) */
+function addonLocks(deployment) {
+  return ADDON_KEYS.filter(k => deployment[k + "Enabled"] === false);
+}
 
 let currentPlanId = "";
 let managingSchoolId = null;
@@ -645,7 +678,8 @@ document.getElementById("btnPrintAllPlans").addEventListener("click", () => prin
          e.g. Rs 10 per student, 40% off  ->  Rs 6 per student  x  students in the plan
      • WhatsApp automation (Online / Hybrid only): a flat price typed by hand (not per student).
        Dual automation (second number) has its own flat price, added only when switched on.
-     • Total = plan price + WhatsApp + Dual.
+     • Portals and Website Management: one flat yearly price each, asked for when switched on.
+     • Total = plan price + WhatsApp + Dual + Portals + Website.
    `pfx` keeps ids unique per screen ("new" = Add School, "mg" = Manage School).
    PRICING[pfx] = { planId(): id, limit(): number|0, watch: [elements that change them] } */
 const PRICING = {};
@@ -704,9 +738,34 @@ function typePanelHtml(pfx, s) {
     </div>`;
 }
 
+/** One flat-price add-on card (Portals / Website Management). */
+function flatAddonHtml(pfx, a, s) {
+  const on = addonOn(s, a.key);
+  return `
+    <div class="sa-addon ${on ? "on" : ""}" id="${pfx}${a.id}Card">
+      <div class="sa-addon-head">
+        <span class="ico"><i class="fas ${a.icon}"></i></span>
+        <div class="txt"><b>${a.label}</b><small id="${pfx}${a.id}Sub">${a.sub}</small></div>
+        ${togglePill(pfx + a.id, on)}
+      </div>
+      <div class="sa-addon-body" id="${pfx}${a.id}Body" ${on ? "" : "hidden"}>
+        <div class="sa-field-group">
+          <label for="${pfx}${a.id}Price">${a.label} price (Rs / year)</label>
+          <input type="number" id="${pfx}${a.id}Price" min="0" step="1" placeholder="${a.ph}" value="${numVal(s[a.price])}">
+        </div>
+      </div>
+    </div>`;
+}
+
+/** The add-ons area: WhatsApp, Portals, Website Management. */
+function addonsHtml(pfx, s) {
+  s = s || {};
+  return waPanelHtml(pfx, s) + FLAT_ADDONS.map(a => flatAddonHtml(pfx, a, s)).join("");
+}
+
 function waPanelHtml(pfx, s) {
   s = s || {};
-  const wa = !!s.whatsappAutomation, dual = !!s.whatsappDual;
+  const wa = addonOn(s, "whatsapp"), dual = !!s.whatsappDual;
   const dualPrice = Number(s.whatsappDualPrice) || 0;
   const waOnly = Math.max(0, (Number(s.whatsappPrice) || 0) - dualPrice);
   return `
@@ -745,10 +804,10 @@ function summaryHtml(pfx) {
 function deploymentBoxHtml(pfx, s) {
   return `
     <div class="sa-limits-box sa-deploy-box">
-      <h4><i class="fas fa-tags"></i> School type, price &amp; WhatsApp</h4>
+      <h4><i class="fas fa-tags"></i> School type, price &amp; add-ons</h4>
       ${typePanelHtml(pfx, s)}
       <div class="sa-sep"></div>
-      ${waPanelHtml(pfx, s)}
+      ${addonsHtml(pfx, s)}
       ${summaryHtml(pfx)}
     </div>`;
 }
@@ -776,11 +835,16 @@ function calcPricing(pfx) {
   const dualOn = waOn && $("Dual").checked;
   const waPrice = waOn ? Math.round(num("WaPrice")) : 0;
   const dualPrice = dualOn ? Math.round(num("DualPrice")) : 0;
+  const addons = FLAT_ADDONS.map(a => {
+    const allowed = a.offline || type !== "offline";
+    const on = allowed && $(a.id).checked;
+    return { def: a, allowed, on, price: on ? Math.round(num(a.id + "Price")) : 0 };
+  });
 
   return {
     plan, students, type, rateTyped, rate, disc, perStudent, planFull, planPrice, legacyPlan,
-    waAllowed, waOn, dualOn, waPrice, dualPrice,
-    total: planPrice + waPrice + dualPrice
+    waAllowed, waOn, dualOn, waPrice, dualPrice, addons,
+    total: planPrice + waPrice + dualPrice + addons.reduce((sum, a) => sum + a.price, 0)
   };
 }
 
@@ -812,6 +876,14 @@ function refreshPricing(pfx) {
     ? `<span>WhatsApp automation</span><b>${fmtRs(c.waPrice)}</b>` +
       (c.dualOn ? `<span>Dual automation</span><b>${fmtRs(c.dualPrice)}</b>` : "")
     : "";
+  c.addons.forEach(a => {
+    const id = a.def.id;
+    $(id + "Card").classList.toggle("disabled", !a.allowed);
+    $(id + "Card").classList.toggle("on", a.on);
+    $(id).disabled = !a.allowed;
+    $(id + "Sub").textContent = a.allowed ? a.def.sub : "Not available for Offline schools — choose Online or Hybrid";
+    $(id + "Body").hidden = !a.on;
+  });
 
   // summary + total
   const row = (label, val, cls) => `<div class="sa-sum-row ${cls || ""}"><span>${label}</span><b>${val}</b></div>`;
@@ -820,6 +892,7 @@ function refreshPricing(pfx) {
   if (c.rate && c.disc > 0) html += row(`Discount ${SSX.esc(Math.round(c.disc * 100) / 100)}%`, "− " + fmtRs(c.planFull - c.planPrice), "neg");
   if (c.waOn) html += row("WhatsApp automation", fmtRs(c.waPrice));
   if (c.dualOn) html += row("Dual automation", fmtRs(c.dualPrice));
+  c.addons.forEach(a => { if (a.on) html += row(a.def.label, fmtRs(a.price)); });
   html += `<div class="sa-sum-total"><span>Total amount (per year)</span><b>${fmtRs(c.total)}</b></div>`;
   $("Summary").innerHTML = html;
 
@@ -842,12 +915,29 @@ function wireDeploymentBox(pfx, ctx) {
       refresh();
     });
   });
-  ["Whatsapp", "Dual", "Rate", "Disc", "WaPrice", "DualPrice"]
+  ["Whatsapp", "Dual", "Rate", "Disc", "WaPrice", "DualPrice"].concat(...FLAT_ADDONS.map(a => [a.id, a.id + "Price"]))
     .forEach(id => { $(id).addEventListener("input", refresh); $(id).addEventListener("change", refresh); });
 
   // things that change the pack size: the plan picker and the student limit
   if (ctx && ctx.watch) ctx.watch.forEach(el => { if (el) { el.addEventListener("input", refresh); el.addEventListener("change", refresh); } });
   refresh();
+}
+
+/** Portals / Website switched on without an amount -> the message to show, else null.
+    `saved` = the school being edited: one that already had the add-on before prices existed may stay without. */
+function addonPriceError(pfx, saved) {
+  for (const a of calcPricing(pfx).addons) {
+    if (!a.on) continue;
+    const input = document.getElementById(pfx + a.def.id + "Price");
+    if (input.value.trim() === "") {
+      if (saved && addonOn(saved, a.def.key) && !(Number(saved[a.def.price]) > 0)) continue;
+      input.focus();
+      return `Enter the ${a.def.label} price (type 0 if it is free).`;
+    }
+    const v = Number(input.value);
+    if (!Number.isFinite(v) || v < 0 || v > 100000000) { input.focus(); return a.def.label + " price must be a valid number."; }
+  }
+  return null;
 }
 
 /** Reads the pricing controls back into API fields. Returns { error } on bad input.
@@ -878,8 +968,10 @@ function readDeploymentBox(pfx, keepLegacy) {
     whatsappDual: c.dualOn,
     whatsappRate: 0, whatsappDualRate: 0,            // WhatsApp is a flat price now, not per student
     whatsappPrice: c.waPrice + c.dualPrice,          // WhatsApp total includes the dual number
-    whatsappDualPrice: c.dualPrice
+    whatsappDualPrice: c.dualPrice,
+    whatsappEnabled: c.waOn                          // off = WhatsApp is closed for this school
   };
+  c.addons.forEach(a => { out[a.def.flag] = a.on; out[a.def.price] = a.price; });
   if (!c.rateTyped && keepLegacy) return out;        // older school, no new price typed: keep its old price
   return Object.assign(out, {
     planRate: c.rate,
@@ -895,13 +987,14 @@ function readDeploymentBox(pfx, keepLegacy) {
     Older schools (no planRate): the old discounted plan price + offline app + WhatsApp. */
 function schoolPriceBreakdown(s) {
   const wa = s.whatsappAutomation ? Number(s.whatsappPrice) || 0 : 0;
+  const addons = FLAT_ADDONS.reduce((sum, a) => sum + (addonOn(s, a.key) ? Number(s[a.price]) || 0 : 0), 0);
   if (s.planRate != null) {
     const students = Number(s.studentLimit) || 0;
     const rate = Number(s.planRate) || 0;
     const disc = Math.min(100, Number(s.planDiscountPct) || 0);
     const base = Math.round(rate * students);
     const plan = s.planPrice != null ? Number(s.planPrice) || 0 : Math.round(rate * (1 - disc / 100) * students);
-    return { base, plan, app: 0, wa, total: plan + wa, rate, disc };
+    return { base, plan, app: 0, wa, addons, total: plan + wa + addons, rate, disc };
   }
   const base = Number(getPlan(s.planId).price) || 0;
   const cut = (type, value) => {
@@ -921,7 +1014,7 @@ function schoolPriceBreakdown(s) {
     plan = Math.max(0, Math.round(base - total));
   }
   const app = s.offlineApp ? Number(s.offlinePrice) || 0 : 0;
-  return { base, plan, app, wa, total: plan + app + wa };
+  return { base, plan, app, wa, addons, total: plan + app + wa + addons };
 }
 function schoolPriceValue(s) { return schoolPriceBreakdown(s).total; }
 
@@ -960,6 +1053,10 @@ function validateWizStep(n) {
     if (contact && contact.replace(/\D/g, "").length < 7) { saToast("Enter a valid contact number.", "error"); return false; }
   }
   if (n === 2 && !currentPlanId) { saToast("Please choose a plan.", "error"); return false; }
+  if (n === 3) {
+    const err = addonPriceError("new");
+    if (err) { saToast(err, "error"); return false; }
+  }
   return true;
 }
 
@@ -989,7 +1086,7 @@ async function openAddSchoolModal() {
 
   // pricing parts live in different wizard steps but share one calculator
   document.getElementById("newSchoolPricing").innerHTML = typePanelHtml("new", {});
-  document.getElementById("newSchoolAddons").innerHTML = waPanelHtml("new", {});
+  document.getElementById("newSchoolAddons").innerHTML = addonsHtml("new", {});
   document.getElementById("newSchoolSummary").innerHTML = summaryHtml("new");
   syncNewStudentPlaceholder();
   const limitInput = document.getElementById("newSchoolStudentLimit");
@@ -1099,8 +1196,8 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
   // School ID + the auto-generated ONE-TIME security code (valid 15 minutes).
 
   const plan = getPlan(currentPlanId);
-  const locks = planLocks(plan).slice();
-  newSchoolExtraLocks.forEach(k => { if (locks.indexOf(k) === -1) locks.push(k); });
+  const locks = planLocks(plan).filter(k => ADDON_KEYS.indexOf(k) === -1);   // add-ons have their own switches
+  newSchoolExtraLocks.concat(addonLocks(deployment)).forEach(k => { if (locks.indexOf(k) === -1) locks.push(k); });
 
   btn.disabled = true;
   try {
@@ -1288,6 +1385,7 @@ function planPriceCell(s) {
   if (pb.rate != null && pb.rate > 0) lines.push(`${fmtRate(pb.rate * (1 - pb.disc / 100))}/student${pb.disc ? " · " + pb.disc + "% off" : ""}`);
   if (pb.app) lines.push("+ App " + fmtRs(pb.app));
   if (pb.wa) lines.push("+ WhatsApp " + fmtRs(pb.wa));
+  FLAT_ADDONS.forEach(a => { if (addonOn(s, a.key) && Number(s[a.price]) > 0) lines.push("+ " + a.label + " " + fmtRs(s[a.price])); });
   return `
     <span class="sa-badge ${planBadgeClass(s.planId)}">${SSX.esc(plan.label)}</span>
     <div class="sa-cell-main ${pb.total ? "" : "free"}">${pb.total ? fmtRs(pb.total) : "Free"}<small>${pb.total ? " / year" : ""}</small></div>
@@ -1527,7 +1625,10 @@ function featureIcon(key) {
     reports: "fa-chart-line",
     bform_pic: "fa-id-card",
     staff_agreement_pic: "fa-file-signature",
-    whatsapp: "fa-comments"
+    diary: "fa-book-open",
+    timetable: "fa-table",
+    digital_attendance: "fa-qrcode",
+    auto_attendance: "fa-clock"
   };
   return map[key] || "fa-puzzle-piece";
 }
@@ -1535,7 +1636,7 @@ function featureIcon(key) {
 function openManageSchool(id) {
   const school = getCachedSchoolById(id);
   if (!school) return;
-  const schoolLocks = school.locks ? school.locks.split(",").filter(Boolean) : [];
+  const schoolLocks = effectiveLocks(school);
   managingSchoolId = id;
   managingLogoData = null;
   document.getElementById("manageSchoolTitle").innerHTML = `<i class="fas fa-school"></i> ${SSValidate.escapeHtml(school.name)}`;
@@ -1892,6 +1993,8 @@ document.getElementById("saveManageSchool").addEventListener("click", async func
   const editing = getCachedSchoolById(managingSchoolId) || {};
   const deployment = readDeploymentBox("mg", editing.planRate == null);
   if (deployment.error) { saToast(deployment.error, "error"); return; }
+  const addonError = addonPriceError("mg", editing);
+  if (addonError) { saToast(addonError, "error"); return; }
   const city = document.getElementById("mgCity").value.trim().replace(/[<>]/g, "").slice(0, 80);
   const contact = document.getElementById("mgContact").value.trim().replace(/[^0-9+()\-\s]/g, "").slice(0, 40);
 
@@ -1901,7 +2004,8 @@ document.getElementById("saveManageSchool").addEventListener("click", async func
 
   const locks = Array.from(document.querySelectorAll(".mgLockToggle"))
     .filter(cb => cb.checked)
-    .map(cb => cb.getAttribute("data-feature"));
+    .map(cb => cb.getAttribute("data-feature"))
+    .concat(addonLocks(deployment));
 
   const patch = { name, prefix, city, contact, planId, studentLimit, staffLimit, locks, ...deployment };
   if (managingLogoData !== null) patch.logo = managingLogoData;
