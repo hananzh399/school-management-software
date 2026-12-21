@@ -4692,7 +4692,8 @@ function webApiFillForm() {
   pw.value = '';
   pw2.value = '';
   pw.type = pw2.type = 'password';
-  pw.setAttribute('autocomplete', a ? 'current-password' : 'new-password');
+  // no saved browser password may be filled in here
+  [pw, pw2].forEach(webApiNoAutofill);
   pw.classList.remove('web-invalid');
   pw2.classList.remove('web-invalid');
   if (!pw.dataset.wired) {
@@ -4820,11 +4821,44 @@ function webApiToggleEye(id, btn) {
 }
 
 /** A password box with an eye button, for the key page. */
-function webApiPwInput(id, label, autocomplete) {
+/**
+ * Stops the browser / password managers from filling a SAVED password (e.g. the login one) into an
+ * API password box. The box is read-only until the user clicks it (browsers don't fill read-only
+ * boxes), is marked for password managers to skip, and anything that appears without the user
+ * typing or pasting it is removed.
+ */
+function webApiNoAutofill(input) {
+  if (!input) return input;
+  // (re)start: read-only until clicked, nothing typed yet
+  input.readOnly = true;
+  input.dataset.typed = '';
+  const sweep = () => { if (!input.dataset.typed && input.value) input.value = ''; };
+  [80, 400, 1200].forEach(ms => setTimeout(sweep, ms));
+  if (input.dataset.noAutofill) return input;
+  input.dataset.noAutofill = '1';
+  input.setAttribute('autocomplete', 'new-password');
+  input.setAttribute('data-lpignore', 'true');      // LastPass
+  input.setAttribute('data-1p-ignore', 'true');     // 1Password
+  input.setAttribute('data-bwignore', 'true');      // Bitwarden
+  input.setAttribute('data-form-type', 'other');    // Dashlane
+  const unlock = () => { input.readOnly = false; };
+  input.addEventListener('pointerdown', unlock);
+  input.addEventListener('focus', unlock);
+  const mark = () => { input.dataset.typed = '1'; };
+  input.addEventListener('keydown', mark);
+  input.addEventListener('paste', mark);
+  input.addEventListener('drop', mark);
+  input.addEventListener('beforeinput', mark);         // real typing / phone keyboards / voice (autofill sends none)
+  input.addEventListener('compositionstart', mark);
+  input.addEventListener('input', sweep);
+  return input;
+}
+
+function webApiPwInput(id, label) {
   return webEl('div', { class: 'var-item' }, [
     webEl('label', { for: id, text: label }),
     webEl('div', { class: 'web-api-pwbox' }, [
-      webEl('input', { type: 'password', id, class: 'var-input', maxlength: '128', autocomplete }),
+      webApiNoAutofill(webEl('input', { type: 'password', id, class: 'var-input', maxlength: '128' })),
       webEl('button', { type: 'button', class: 'web-api-eye', 'aria-label': 'Show password', onclick: (e) => webApiToggleEye(id, e.currentTarget) }, [webIcon('fa-eye')]),
     ]),
   ]);
@@ -4982,7 +5016,7 @@ function webApiPanelNode(kind) {
       Tp('set.webApiForgotX2', 'Ask SoftSchool for a one-time reset code (made in the Super Admin portal; it works once, for 15 minutes). A new secret key is made too, so your current public key stops working and your website needs the new one.'),
       () => [webEl('div', { class: 'var-item' }, [
           webEl('label', { for: 'web-api-reset-code', text: Tp('set.webApiResetCode', 'One-time reset code') }),
-          webEl('input', { type: 'text', id: 'web-api-reset-code', class: 'var-input web-api-codeinput', maxlength: '20', autocomplete: 'one-time-code', placeholder: 'XXXXX-XXXXX', spellcheck: 'false' }),
+          webEl('input', { type: 'text', id: 'web-api-reset-code', class: 'var-input web-api-codeinput', maxlength: '20', autocomplete: 'off', placeholder: 'XXXXX-XXXXX', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true' }),
         ]),
         webApiPwInput('web-api-new-pw', Tp('set.webApiNewPw', 'New API Password'), 'new-password'),
         webApiPwInput('web-api-new-pw2', Tp('set.webApiPassword2', 'Confirm API Password'), 'new-password'), rulesLive()],
