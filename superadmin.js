@@ -137,8 +137,12 @@ function effectiveLocks(s) {
 function addonOn(s, key) {
   if (!s.id) return false;                                    // Add School: everything starts off
   const flag = s[key === "whatsapp" ? "whatsappEnabled" : key + "Enabled"];
-  if (flag != null) return !!flag;
-  return key === "whatsapp" ? effectiveLocks(s).indexOf("whatsapp") === -1 : true;
+  return flag != null ? !!flag : effectiveLocks(s).indexOf(key) === -1;
+}
+/** Add-ons that are off, as lock keys. Sent with the feature locks too, so a server that does not know the
+    add-on switches yet still closes them. (A newer server decides from the switches.) */
+function addonLocks(deployment) {
+  return ADDON_KEYS.filter(k => deployment[k + "Enabled"] === false);
 }
 
 let currentPlanId = "";
@@ -1193,7 +1197,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
 
   const plan = getPlan(currentPlanId);
   const locks = planLocks(plan).filter(k => ADDON_KEYS.indexOf(k) === -1);   // add-ons have their own switches
-  newSchoolExtraLocks.forEach(k => { if (locks.indexOf(k) === -1) locks.push(k); });
+  newSchoolExtraLocks.concat(addonLocks(deployment)).forEach(k => { if (locks.indexOf(k) === -1) locks.push(k); });
 
   btn.disabled = true;
   try {
@@ -2000,7 +2004,8 @@ document.getElementById("saveManageSchool").addEventListener("click", async func
 
   const locks = Array.from(document.querySelectorAll(".mgLockToggle"))
     .filter(cb => cb.checked)
-    .map(cb => cb.getAttribute("data-feature"));
+    .map(cb => cb.getAttribute("data-feature"))
+    .concat(addonLocks(deployment));
 
   const patch = { name, prefix, city, contact, planId, studentLimit, staffLimit, locks, ...deployment };
   if (managingLogoData !== null) patch.logo = managingLogoData;
