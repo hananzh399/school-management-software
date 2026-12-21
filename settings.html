@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261220o"></script>
-<link rel="stylesheet" href="settings.css?v=20261220o">
+<script src="admin-i18n.js?v=20261221d"></script>
+<link rel="stylesheet" href="settings.css?v=20261221e">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -907,6 +907,17 @@
         </button>
       </div>
 
+      <!-- "Get API": the school's own website can read this content. Submitting the short form (with a
+           strong API password) gives the PUBLIC KEY and the downloadable API documentation straight away
+           (no approval). The server also makes a secret key that is never shown. The API answers only
+           after the website URL is added. After that the button reads "API Keys & Docs". -->
+      <div class="web-api-bar" id="web-api-bar">
+        <button type="button" class="web-api-btn" id="web-api-btn" onclick="webOpenApi()">
+          <i class="fas fa-plug"></i> <span id="web-api-btn-text" data-i18n="set.webGetApi">Get API</span>
+          <span class="web-api-dot" id="web-api-dot" hidden></span>
+        </button>
+      </div>
+
       <!-- HUB -->
       <div class="fin-hub" id="web-hub">
         <button type="button" class="fin-hub-card" onclick="openWebsiteSub('details')">
@@ -1453,6 +1464,123 @@
         </div>
       </div><!-- /web-sub-components -->
 
+      <!-- GET API window: 1 what you get → 2 request form → 3 review status -->
+      <div class="web-pop-overlay web-api-overlay" id="web-api-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="web-api-title">
+        <div class="web-api-modal">
+          <div class="web-api-head">
+            <div>
+              <h3 id="web-api-title"><i class="fas fa-plug"></i> <span data-i18n="set.webApiTitle">Website API</span></h3>
+              <div class="web-api-steps" aria-hidden="true">
+                <span class="web-api-stepdot" data-step="info">1</span><span class="web-api-stepline"></span>
+                <span class="web-api-stepdot" data-step="form">2</span><span class="web-api-stepline"></span>
+                <span class="web-api-stepdot" data-step="status">3</span>
+              </div>
+            </div>
+            <button type="button" class="web-pop-close web-picker-close" onclick="webCloseApi()" aria-label="Close">×</button>
+          </div>
+
+          <!-- step 1: benefits + what the API gives -->
+          <section class="web-api-step" id="web-api-step-info">
+            <h4 data-i18n="set.webApiWhyTitle">Why connect your website?</h4>
+            <ul class="web-api-benefits">
+              <li><i class="fas fa-rotate"></i><span><b data-i18n="set.webApiB1">Always up to date</b> <span data-i18n="set.webApiB1t">Change something here and your website shows it straight away, with no developer needed.</span></span></li>
+              <li><i class="fas fa-pen-to-square"></i><span><b data-i18n="set.webApiB2">One place to manage</b> <span data-i18n="set.webApiB2t">News, events, pictures, faculty and more are all managed from this app.</span></span></li>
+              <li><i class="fas fa-eye-slash"></i><span><b data-i18n="set.webApiB3">You stay in control</b> <span data-i18n="set.webApiB3t">Anything you hide here is not sent to the website. Nothing is deleted.</span></span></li>
+              <li><i class="fas fa-chart-simple"></i><span><b data-i18n="set.webApiB4">Live school numbers</b> <span data-i18n="set.webApiB4t">Show your total students and staff on your website, counted automatically.</span></span></li>
+            </ul>
+            <h4 data-i18n="set.webApiDataTitle">What your website can get through the API</h4>
+            <div class="web-api-data">
+              <span><i class="fas fa-circle-info"></i> About Us, Why Us, History, Vision &amp; Mission</span>
+              <span><i class="fas fa-comment-dots"></i> Leadership Messages</span>
+              <span><i class="fas fa-landmark"></i> Founded Year &amp; Founders</span>
+              <span><i class="fas fa-building"></i> Facilities</span>
+              <span><i class="fas fa-file-pdf"></i> Downloads (PDFs)</span>
+              <span><i class="fas fa-address-book"></i> Contact Numbers &amp; Address</span>
+              <span><i class="fas fa-user-tie"></i> Management Faculty</span>
+              <span><i class="fas fa-chalkboard-teacher"></i> Teaching Faculty</span>
+              <span><i class="fas fa-images"></i> Gallery (pictures &amp; videos)</span>
+              <span><i class="fas fa-newspaper"></i> News &amp; News Popup</span>
+              <span><i class="fas fa-panorama"></i> Hero Section &amp; Slider</span>
+              <span><i class="fas fa-circle-question"></i> FAQs</span>
+              <span><i class="fas fa-trophy"></i> Achievements</span>
+              <span><i class="fas fa-calendar-alt"></i> Events</span>
+              <span class="web-api-data-hl"><i class="fas fa-user-graduate"></i> Total number of students</span>
+              <span class="web-api-data-hl"><i class="fas fa-users"></i> Total number of staff</span>
+              <span class="web-api-data-hl"><i class="fas fa-layer-group"></i> All classes with standard &amp; annual fees</span>
+              <span class="web-api-data-hl"><i class="fas fa-envelope"></i> School email address</span>
+              <span class="web-api-data-hl"><i class="fas fa-square-poll-vertical"></i> Student results (by name + reg number)</span>
+            </div>
+            <p class="web-api-scope"><i class="fas fa-shield-halved"></i> <span data-i18n="set.webApiScope2">The public key opens only the information above. Student records, fees paid, staff details, attendance and everything else in the app stay private.</span></p>
+            <div class="web-api-foot">
+              <span class="web-api-foot-note" data-i18n="set.webApiInstantNote">You get your API key and documentation straight away.</span>
+              <button type="button" class="btn-primary" onclick="webApiShowStep('form')">
+                <span data-i18n="set.webNext">Next</span> <i class="fas fa-arrow-right"></i>
+              </button>
+            </div>
+          </section>
+
+          <!-- step 2: request form -->
+          <form class="web-api-step" id="web-api-step-form" novalidate onsubmit="event.preventDefault(); webSubmitApi();">
+            <h4 id="web-api-form-title" data-i18n="set.webApiFormTitle2">Get your API key</h4>
+            <div class="web-api-fields">
+              <div class="var-item">
+                <label for="web-api-school-name" data-i18n="set.webApiSchoolName">School Name</label>
+                <input type="text" id="web-api-school-name" class="var-input web-readonly" readonly tabindex="-1">
+              </div>
+              <div class="var-item">
+                <label for="web-api-school-id" data-i18n="set.webApiSchoolId">School ID</label>
+                <input type="text" id="web-api-school-id" class="var-input web-readonly" readonly tabindex="-1">
+              </div>
+              <div class="var-item web-wide">
+                <label for="web-api-url"><span data-i18n="set.webApiUrl">Website URL</span> <span class="web-optional" data-i18n="set.webOptional">(optional)</span></label>
+                <input type="url" id="web-api-url" class="var-input" maxlength="300" placeholder="https://www.yourschool.edu.pk" autocomplete="url">
+                <div class="var-hint" id="web-api-url-hint"><span data-i18n="set.webApiAddLater">You can add it later.</span> <b data-i18n="set.webApiUrlNeeded">The API gives no data until the website URL is added.</b></div>
+              </div>
+              <div class="var-item web-wide">
+                <label data-i18n="set.webApiPlatform">Website Platform</label>
+                <div class="web-api-platforms" role="radiogroup" aria-label="Website platform" id="web-api-platforms">
+                  <button type="button" class="web-api-plat" role="radio" data-platform="custom"><i class="fas fa-code"></i><b>Custom</b><small>HTML, CSS, JS</small></button>
+                  <button type="button" class="web-api-plat" role="radio" data-platform="wordpress"><i class="fab fa-wordpress"></i><b>WordPress</b><small>WordPress site</small></button>
+                  <button type="button" class="web-api-plat" role="radio" data-platform="other"><i class="fas fa-shapes"></i><b>Other</b><small>Wix, Webflow, …</small></button>
+                </div>
+                <input type="text" id="web-api-platform-other" class="var-input" maxlength="100" placeholder="Which platform? (optional)" hidden>
+              </div>
+              <!-- API password: only when the key is first made (it is saved only as a hash) -->
+              <div class="var-item" id="web-api-pw-wrap">
+                <label for="web-api-pw" data-i18n="set.webApiPassword">API Password</label>
+                <div class="web-api-pwbox">
+                  <input type="password" id="web-api-pw" class="var-input" maxlength="128" autocomplete="new-password">
+                  <button type="button" class="web-api-eye" onclick="webApiToggleEye('web-api-pw', this)" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <div class="var-item" id="web-api-pw2-wrap">
+                <label for="web-api-pw2" data-i18n="set.webApiPassword2">Confirm API Password</label>
+                <div class="web-api-pwbox">
+                  <input type="password" id="web-api-pw2" class="var-input" maxlength="128" autocomplete="new-password">
+                  <button type="button" class="web-api-eye" onclick="webApiToggleEye('web-api-pw2', this)" aria-label="Show password"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <div class="var-item web-wide" id="web-api-pw-rules-wrap">
+                <ul class="web-api-rules" id="web-api-pw-rules" aria-live="polite"></ul>
+                <div class="var-hint" data-i18n="set.webApiPwHint">You need this password to see your public key again, change it, or make a new one. Keep it safe — it is saved only in a protected (hashed) form and cannot be shown to anyone.</div>
+              </div>
+            </div>
+            <div class="web-field-error" id="web-api-error" role="alert" hidden></div>
+            <div class="web-api-foot">
+              <button type="button" class="btn-outline" id="web-api-back" onclick="webApiBack()">
+                <i class="fas fa-arrow-left"></i> <span data-i18n="set.webBack">Back</span>
+              </button>
+              <button type="submit" class="btn-primary" id="web-api-submit">
+                <i class="fas fa-key"></i> <span id="web-api-submit-text" data-i18n="set.webSubmit">Submit</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- step 3: API key, documentation download and addresses (filled by settings.js) -->
+          <section class="web-api-step" id="web-api-step-status"></section>
+        </div>
+      </div>
+
     </div><!-- /tab-website -->
 
     <!-- ═══════════════════ TAB: TEACHER LOGIN ═══════════════════ -->
@@ -1885,7 +2013,7 @@
 
 <script src="shared-data.js?v=20261217b"></script>
 <script src="portal-catalog.js?v=20261218e"></script>
-<script src="settings.js?v=20261220o"></script>
+<script src="settings.js?v=20261221e"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

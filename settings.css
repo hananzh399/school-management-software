@@ -2772,3 +2772,155 @@ a.btn-outline.web-btn-sm { text-decoration: none; display: inline-flex; align-it
   .web-phone .web-tools { margin-left: 26px; }
   .web-heading { flex-wrap: wrap; }
 }
+
+/* ── Website Management: Get API button + window ── */
+.web-api-bar { display: flex; justify-content: flex-end; max-width: 760px; margin-bottom: 12px; }
+.web-api-btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--green);
+  background: var(--green-light); border: 1px solid var(--green-mid); transition: transform .15s, box-shadow .15s;
+}
+.web-api-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12); }
+.web-api-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-light); }
+.web-api-dot--pending  { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+.web-api-dot--approved { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25); }
+.web-api-dot--rejected { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25); }
+
+.web-api-modal {
+  width: 100%; max-width: 720px; max-height: 90vh; overflow: auto;
+  background: var(--card-bg, #fff); color: var(--text-main); border: 1px solid var(--border);
+  border-radius: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+[data-theme="dark"] .web-api-modal { background: #111827; }
+.web-api-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 22px 12px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: inherit; z-index: 1; }
+.web-api-head h3 { margin: 0 0 10px; font-size: 18px; display: flex; gap: 8px; align-items: center; }
+.web-api-steps { display: flex; align-items: center; gap: 6px; }
+.web-api-stepdot {
+  width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11.5px; font-weight: 700; background: var(--input-bg); color: var(--text-muted); border: 1px solid var(--border);
+}
+.web-api-stepdot.is-current { background: var(--green); color: #fff; border-color: var(--green); }
+.web-api-stepdot.is-done { background: var(--green-light); color: var(--green); border-color: var(--green-mid); }
+.web-api-stepline { width: 26px; height: 2px; background: var(--border); }
+.web-api-step { padding: 18px 22px 20px; display: flex; flex-direction: column; gap: 14px; }
+.web-api-step[hidden] { display: none !important; }
+.web-api-step h4 { margin: 4px 0 0; font-size: 14.5px; }
+.web-api-benefits { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.web-api-benefits li {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--input-bg); font-size: 12.5px; line-height: 1.45; color: var(--text-muted);
+}
+.web-api-benefits li > i { color: var(--green); font-size: 15px; margin-top: 2px; }
+.web-api-benefits b { display: block; color: var(--text-main); font-size: 13px; margin-bottom: 2px; }
+.web-api-data { display: flex; flex-wrap: wrap; gap: 8px; }
+.web-api-data span {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: var(--input-bg); border: 1px solid var(--border); color: var(--text-main);
+}
+.web-api-data span i { color: var(--text-muted); }
+.web-api-data .web-api-data-hl { background: var(--green-light); border-color: var(--green-mid); color: var(--green); }
+.web-api-data .web-api-data-hl i { color: var(--green); }
+.web-api-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 6px; }
+.web-api-foot-note { font-size: 12px; color: var(--text-muted); }
+.web-api-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.web-api-fields .web-wide { grid-column: 1 / -1; }
+.web-readonly { background: var(--input-bg) !important; color: var(--text-muted) !important; cursor: not-allowed; border-style: dashed !important; }
+.web-optional { font-weight: 500; color: var(--text-muted); font-size: 12px; }
+.web-api-platforms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 8px; }
+.web-api-plat {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 8px; cursor: pointer;
+  border-radius: var(--radius-sm); border: 2px solid var(--border); background: var(--input-bg); color: var(--text-main); font: inherit;
+}
+.web-api-plat i { font-size: 22px; color: var(--text-muted); }
+.web-api-plat b { font-size: 13px; }
+.web-api-plat small { font-size: 11px; color: var(--text-muted); }
+.web-api-plat.active { border-color: var(--green); background: var(--green-light); }
+.web-api-plat.active i { color: var(--green); }
+.web-api-status { display: flex; gap: 14px; align-items: flex-start; padding: 16px; border-radius: 12px; border: 1px solid var(--border); }
+.web-api-status > i { font-size: 28px; margin-top: 2px; }
+.web-api-status b { font-size: 15px; display: block; margin-bottom: 4px; }
+.web-api-status p { margin: 0; font-size: 13px; color: var(--text-muted); line-height: 1.5; }
+.web-api-status--pending  { background: rgba(245, 158, 11, 0.1);  border-color: rgba(245, 158, 11, 0.35); }
+.web-api-status--pending > i  { color: #f59e0b; }
+.web-api-status--approved { background: rgba(34, 197, 94, 0.1);  border-color: rgba(34, 197, 94, 0.35); }
+.web-api-status--approved > i { color: #22c55e; }
+.web-api-status--rejected { background: rgba(239, 68, 68, 0.08); border-color: rgba(239, 68, 68, 0.3); }
+.web-api-status--rejected > i { color: #ef4444; }
+.web-api-note { font-size: 13px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--input-bg); border-left: 3px solid var(--blue); }
+.web-api-details { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 13px; }
+.web-api-details dt { color: var(--text-muted); font-weight: 600; }
+.web-api-details dd { margin: 0; overflow-wrap: anywhere; }
+.web-api-endpoints { display: flex; flex-direction: column; gap: 8px; }
+.web-api-ep { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--input-bg); }
+.web-api-ep-label { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.web-api-ep code { font-size: 12px; overflow-wrap: anywhere; color: var(--text-main); }
+@media (max-width: 640px) {
+  .web-api-bar { justify-content: stretch; }
+  .web-api-btn { width: 100%; justify-content: center; }
+  .web-api-benefits, .web-api-fields { grid-template-columns: 1fr; }
+  .web-api-platforms { grid-template-columns: 1fr; }
+  .web-api-plat { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 10px 12px; }
+  .web-api-plat small { margin-left: auto; }
+  .web-api-details { grid-template-columns: 1fr; gap: 2px; }
+  .web-api-details dd { margin-bottom: 8px; }
+}
+
+/* Get API: paused / cancelled */
+.web-api-dot--paused    { background: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25); }
+.web-api-dot--cancelled { background: #6b7280; box-shadow: 0 0 0 3px rgba(107, 114, 128, 0.25); }
+.web-api-status--paused    { background: rgba(59, 130, 246, 0.08); border-color: rgba(59, 130, 246, 0.3); }
+.web-api-status--paused > i    { color: #3b82f6; }
+.web-api-status--cancelled { background: rgba(107, 114, 128, 0.1); border-color: rgba(107, 114, 128, 0.3); }
+.web-api-status--cancelled > i { color: #6b7280; }
+
+/* Get API — instant key, documentation download (v10) */
+.web-api-scope { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(34, 197, 94, 0.3); font-size: 13px; color: var(--text-main); }
+.web-api-scope i { color: #16a34a; margin-top: 2px; }
+.web-api-keybox { margin-top: 14px; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--input-bg); }
+.web-api-keyhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.web-api-keyhead small { color: var(--text-muted); font-size: 12px; }
+.web-api-keyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.web-api-key { flex: 1 1 240px; min-width: 0; font-family: Consolas, Menlo, monospace; font-size: 13px; padding: 8px 10px; border-radius: 8px; background: rgba(127, 127, 127, 0.08); color: var(--text-main); border: 1px dashed var(--border); overflow-wrap: anywhere; user-select: all; }
+.web-api-docrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.web-api-docrow .var-hint { flex: 1 1 220px; margin: 0; }
+.web-api-epsbox { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; }
+.web-api-epsbox > summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+.web-api-epsbox[open] > summary { margin-bottom: 10px; }
+.web-api-epsbox .web-api-endpoints { max-height: 320px; overflow-y: auto; }
+.web-api-ep-label b { color: var(--text-main); }
+
+/* Get API — API password, public key, secret key note (v11) */
+.web-api-pwbox { position: relative; display: flex; }
+.web-api-pwbox .var-input { flex: 1; padding-right: 42px; }
+.web-api-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; border-radius: 8px; }
+.web-api-eye:hover { color: var(--text-main); background: rgba(127, 127, 127, 0.1); }
+.web-api-rules { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 14px; font-size: 12.5px; color: var(--text-muted); }
+.web-api-rules li i { width: 14px; color: var(--text-muted); opacity: 0.6; }
+.web-api-rules li.is-ok { color: var(--text-main); }
+.web-api-rules li.is-ok i { color: #16a34a; opacity: 1; }
+.web-api-keybox .web-api-keyrow + .web-api-keyrow, .web-api-keybox .web-api-keyrow + .web-api-panel { margin-top: 8px; }
+.web-api-keylabel { flex: 0 0 92px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.web-api-panel { margin-top: 10px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: rgba(127, 127, 127, 0.05); }
+.web-api-panel > b { font-size: 14px; }
+.web-api-panel > .var-hint { margin: 4px 0 10px; }
+.web-api-panel-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.web-api-panel-fields .web-api-rules { grid-column: 1 / -1; }
+.web-api-panel .web-field-error { margin-top: 8px; }
+.web-api-panel-btns { justify-content: space-between; margin-top: 10px; }
+.web-api-secretrow { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; font-size: 12.5px; color: var(--text-muted); }
+.web-api-secretrow i { color: #16a34a; margin-top: 2px; }
+.web-api-foot--wrap { flex-wrap: wrap; gap: 10px; }
+.web-api-status .web-btn-sm { margin-top: 8px; }
+.web-api-docbtn[disabled] { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 560px) { .web-api-keylabel { flex-basis: 100%; } }
+
+/* Get API — masked keys, manage actions (v12) */
+.web-api-key.is-masked { letter-spacing: 0.12em; color: var(--text-muted); user-select: none; }
+.web-api-eyebtn { min-width: 74px; }
+.web-api-manage { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.web-api-manage > b { display: block; font-size: 13px; margin-bottom: 8px; color: var(--text-muted); }
+.web-api-manage-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.web-api-panel--danger { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.06); }
+.btn-primary.web-btn-danger { background: var(--red, #ef4444); border-color: var(--red, #ef4444); }
+.web-api-codeinput { font-family: Consolas, Menlo, monospace; letter-spacing: 0.08em; text-transform: uppercase; }
+.web-api-panel-btns .web-row { gap: 8px; }

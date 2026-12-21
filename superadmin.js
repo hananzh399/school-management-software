@@ -240,6 +240,15 @@ function apiGetSchools() {
 function apiPreviewNextSchoolId() {
   return apiRequest("/schools/next-id");
 }
+/* Website API (Settings > Website Management > Get API): does the school use it, is a reset code active. */
+function apiWebsiteApiInfo(id) {
+  return apiRequest("/schools/" + encodeURIComponent(id) + "/website-api", { method: "GET" });
+}
+/* NEW one-time code so the school can set a new website-API password (works once, 15 minutes). */
+function apiWebsiteApiResetCode(id) {
+  return apiRequest("/schools/" + encodeURIComponent(id) + "/website-api/reset-code", { method: "POST" });
+}
+
 function apiGenerateSecurityCode(id) {
   return apiRequest("/schools/" + encodeURIComponent(id) + "/security-code", { method: "POST" });
 }
@@ -1643,6 +1652,18 @@ function openManageSchool(id) {
       <button type="button" class="sa-btn-secondary sa-cred-copy-all" id="mgCopyCredAll" hidden><i class="fas fa-copy"></i> Copy School ID &amp; code together</button>
     </div>
 
+    <div class="sa-limits-box" style="margin-top:18px;" id="mgWebApiBox">
+      <h4><i class="fas fa-plug"></i> Website API — password reset code</h4>
+      <p class="sa-hint" style="margin-top:0;margin-bottom:10px;">If the school forgets its <b>website API password</b> (Settings › Website Management › API Keys &amp; Docs), give it a <b>one-time reset code</b>. It works once and expires after 15 minutes. Setting the new password also gives the school a new public key.</p>
+      <div class="sa-code-status none" id="mgWebApiStatus"><i class="fas fa-spinner fa-spin"></i> Loading…</div>
+      <div class="sa-cred-code-box" id="mgWebApiCodeBox" hidden>
+        <span class="sa-cred-code" id="mgWebApiCode">—</span>
+        <button type="button" class="sa-cred-copy-btn" id="mgCopyWebApiCode" title="Copy reset code"><i class="fas fa-copy"></i></button>
+      </div>
+      <div class="sa-code-timer" id="mgWebApiTimer" hidden><i class="fas fa-hourglass-half"></i> <span>15:00</span> left</div>
+      <button type="button" class="sa-btn-add sa-cred-copy-all" id="mgWebApiGen" hidden><i class="fas fa-key"></i> Generate API reset code</button>
+    </div>
+
     <div class="sa-limits-box" style="margin-top:18px;">
       <h4><i class="fas fa-lock"></i> Feature access — toggle ON to lock a feature for this school</h4>
       <div class="sa-lock-list">
@@ -1778,7 +1799,61 @@ function openManageSchool(id) {
     }
   });
 
+  wireWebsiteApiBox(school);
   document.getElementById("manageSchoolOverlay").classList.add("open");
+}
+
+/* Manage school › "Website API — password reset code". The code is shown once; only its hash is stored. */
+function wireWebsiteApiBox(school) {
+  const st = document.getElementById("mgWebApiStatus");
+  const gen = document.getElementById("mgWebApiGen");
+  if (!st || !gen) return;
+  let info = null;
+  const paint = () => {
+    if (!info) return;
+    if (!info.hasAccess) {
+      st.className = "sa-code-status none";
+      st.innerHTML = '<i class="fas fa-circle-minus"></i> This school has not set up its website API yet';
+      gen.hidden = true;
+      return;
+    }
+    const active = info.resetCodeExpiresAt && info.resetCodeExpiresAt > Date.now();
+    const state = { on: "API on", "no-url": "API off — no website URL yet", disabled: "API turned off by the school" }[info.status] || "";
+    st.className = "sa-code-status " + (active ? "active" : "none");
+    st.innerHTML = (active
+      ? '<i class="fas fa-circle-check"></i> A reset code is active — it is hidden for security'
+      : '<i class="fas fa-circle-minus"></i> No active reset code') + ' · ' + SSX.esc(state)
+      + (info.websiteUrl ? ' · ' + SSX.esc(info.websiteUrl) : '');
+    gen.hidden = false;
+  };
+  apiWebsiteApiInfo(school.id).then(r => { info = r; paint(); }).catch(err => {
+    st.className = "sa-code-status none";
+    st.textContent = "Couldn't load website API details: " + err.message;
+  });
+  document.getElementById("mgCopyWebApiCode").addEventListener("click", () => {
+    copyText(document.getElementById("mgWebApiCode").textContent, "API reset code copied.");
+  });
+  gen.addEventListener("click", async function () {
+    const active = info && info.resetCodeExpiresAt && info.resetCodeExpiresAt > Date.now();
+    if (active && !confirm("A reset code is already active. Generating a new one cancels it immediately. Continue?")) return;
+    gen.disabled = true;
+    try {
+      const res = await apiWebsiteApiResetCode(school.id);
+      info.resetCodeExpiresAt = res.expiresAt;
+      document.getElementById("mgWebApiCode").textContent = res.code;
+      document.getElementById("mgWebApiCodeBox").hidden = false;
+      const timer = document.getElementById("mgWebApiTimer");
+      timer.hidden = false; timer.className = "sa-code-timer";
+      timer.innerHTML = '<i class="fas fa-hourglass-half"></i> <span>15:00</span> left';
+      startCodeCountdown(timer, res.expiresAt);
+      paint();
+      saToast("API reset code generated — valid for 15 minutes, works once.", "success");
+    } catch (err) {
+      saToast("Couldn't generate an API reset code: " + err.message, "error");
+    } finally {
+      gen.disabled = false;
+    }
+  });
 }
 
 function closeManageSchool() {

@@ -4176,6 +4176,8 @@ function openWebsiteSub(page) {
   if (WEBSITE_PAGES.indexOf(page) < 0) return closeWebsiteSub();
   const hub = document.getElementById('web-hub');
   if (hub) hub.style.display = 'none';
+  const apiBar = document.getElementById('web-api-bar');
+  if (apiBar) apiBar.hidden = true;
   WEBSITE_PAGES.forEach(p => {
     const el = document.getElementById('web-sub-' + p);
     if (el) el.classList.toggle('active', p === page);
@@ -4188,6 +4190,8 @@ function openWebsiteSub(page) {
 function closeWebsiteSub() {
   const hub = document.getElementById('web-hub');
   if (hub) hub.style.display = '';
+  const apiBar = document.getElementById('web-api-bar');
+  if (apiBar) apiBar.hidden = false;
   WEBSITE_PAGES.forEach(p => {
     const el = document.getElementById('web-sub-' + p);
     if (el) el.classList.remove('active');
@@ -4215,6 +4219,7 @@ function _webMode() {
 }
 
 function ensureWebsiteLoaded() {
+  if (!_webApiLoaded) webLoadApi();
   if (_webLoaded || _webLoading) return _webLoading || Promise.resolve();
   return loadWebsite();
 }
@@ -4503,6 +4508,864 @@ function webAddFounder() {
   const inputs = document.querySelectorAll('#web-founders .web-founder:last-child input');
   if (inputs[0]) inputs[0].focus();
   webChanged(true);
+}
+
+/* ───────── GET API (Website Management menu) ─────────
+   1. "Get API" explains what the school's website can read: every Website Management section,
+      total students and staff, all classes with standard and annual fees, and the school email.
+   2. A short form: school name + ID (locked), website URL (optional now), platform and a STRONG
+      API password (saved on the server only as a hash) → "Submit".
+   3. Straight away (no approval) the school gets its PUBLIC KEY, the API addresses and a
+      downloadable, plain-language API documentation file. The server also makes a SECRET KEY
+      that is never shown; the public key only matches while the password and secret key match.
+      The API gives no data until the website URL is added.
+   Later the key page asks for the API password before it shows the public key. From there:
+   change password, generate a new public key (new secret key), or "Forgot password?" (new
+   password + new secret key). Each of these replaces the public key; the old one stops at once.
+   The public key opens ONLY the read-only addresses listed below; nothing else in the app.
+   Server: WebsiteApiController + SchoolWebsiteController (public routes). */
+let _webApi = null;            // { schoolId, schoolName, access: null | { websiteUrl, platform, active, ... } } — never a key
+let _webApiKey = '';           // the public key, only in memory after the password was entered; cleared on hide / close
+let _webApiPw = '';            // the API password as the school typed it (shown next to the key); never comes from the server
+let _webApiPanel = '';         // '' | 'change' | 'newkey' | 'reset' — small forms on the key page
+let _webApiLoaded = false;
+let _webApiLoading = null;
+let _webApiPlatform = '';
+let _webApiEditing = false;    // the form is open to change existing details
+let _webApiShowKey = false;
+let _webApiBusy = false;
+
+// Every address the key opens: [path after /{schoolId}, title, what it gives, example answer]
+const WEB_API_ENDPOINTS = [
+  ['', 'All website content', 'Everything from Website Management in one answer.',
+    '{ "content": { "details": {…}, "faculty": {…}, "gallery": […], "news": […], "newsPopup": {…}, "components": {…} }, "updatedAt": 1766300000000 }'],
+  ['/sections/about-us', 'About Us', 'The About Us text and its pictures (up to 2).', '{ "section": "about-us", "data": { "title": "About Us", "text": "…", "pictures": ["<file>"] } }'],
+  ['/sections/why-us', 'Why Us', 'The Why Us text and its pictures.', '{ "section": "why-us", "data": { "title": "Why Us", "text": "…", "pictures": [] } }'],
+  ['/sections/history', 'School History', 'The history text and its pictures.', '{ "section": "history", "data": { "title": "School History", "text": "…", "pictures": [] } }'],
+  ['/sections/vision', 'School Vision', 'The vision text and its pictures.', '{ "section": "vision", "data": { "title": "School Vision", "text": "…", "pictures": [] } }'],
+  ['/sections/mission', 'School Mission', 'The mission text and its pictures.', '{ "section": "mission", "data": { "title": "School Mission", "text": "…", "pictures": [] } }'],
+  ['/sections/leadership-messages', 'Leadership Messages', 'Messages from the principal and other leaders.', '{ "section": "leadership-messages", "data": [ { "name": "…", "designation": "Principal", "message": "…", "photo": "<file>" } ] }'],
+  ['/sections/founders', 'Founders', 'Founded year and the founders.', '{ "section": "founders", "data": { "foundedYear": "1995", "founders": [ { "name": "…", "role": "…", "photo": "<file>" } ] } }'],
+  ['/sections/facilities', 'Facilities', 'Facilities the school provides.', '{ "section": "facilities", "data": [ { "title": "Science Lab", "image": "<file>", "description": "…" } ] }'],
+  ['/sections/downloads', 'Downloads', 'PDF files with their title and description.', '{ "section": "downloads", "data": [ { "title": "Prospectus", "description": "…", "file": "<file>.pdf", "fileName": "Prospectus.pdf", "size": 123456 } ] }'],
+  ['/sections/contact', 'Contact', 'Contact numbers (with their ID) and the address.', '{ "section": "contact", "data": { "phones": [ { "id": 1, "number": "0300-1234567" } ], "address": "…" } }'],
+  ['/sections/management-faculty', 'Management Faculty', 'Principal, directors and other management.', '{ "section": "management-faculty", "data": [ { "name": "…", "title": "Principal", "description": "…", "photo": "<file>" } ] }'],
+  ['/sections/teaching-faculty', 'Teaching Faculty', 'Teachers with their qualification.', '{ "section": "teaching-faculty", "data": [ { "name": "…", "title": "…", "qualification": "M.Sc", "description": "…", "photo": "<file>" } ] }'],
+  ['/sections/gallery', 'Gallery', 'Pictures and video links, in your order.', '{ "section": "gallery", "data": [ { "type": "image", "image": "<file>", "caption": "…" }, { "type": "video", "video": "https://youtu.be/…", "caption": "…" } ] }'],
+  ['/sections/photos', 'Photos', 'Gallery pictures with a ready-to-use full link for each.', '{ "section": "photos", "data": [ { "image": "<file>", "url": "https://thesoftschool.com/api/public/website/<schoolId>/images/<file>", "caption": "Sports day" } ] }'],
+  ['/sections/videos', 'Videos', 'Gallery videos with a ready embed link (YouTube / Vimeo) and thumbnail.', '{ "section": "videos", "data": [ { "video": "https://www.youtube.com/watch?v=…", "embedUrl": "https://www.youtube.com/embed/…", "thumbnail": "https://img.youtube.com/vi/…/hqdefault.jpg", "caption": "…" } ] }'],
+  ['/sections/news', 'News', 'News items, newest first.', '{ "section": "news", "data": [ { "id": "n_…", "title": "…", "date": "2026-12-20", "body": "…", "image": "<file>" } ] }'],
+  ['/sections/news-popup', 'News Popup', 'The popup; show it only when "enabled" is true.', '{ "section": "news-popup", "data": { "enabled": true, "type": "text", "heading": "…", "text": "…", "image": "", "video": "" } }'],
+  ['/sections/hero', 'Hero Section', 'Hero picture, headings (with their H1-H6 size) and paragraph.', '{ "section": "hero", "data": { "image": "<file>", "headings": [ { "text": "Welcome", "level": "h1" } ], "paragraph": "…" } }'],
+  ['/sections/slider', 'Slider', 'Slider pictures in order.', '{ "section": "slider", "data": [ { "image": "<file>" } ] }'],
+  ['/sections/faqs', 'FAQs', 'Questions and answers.', '{ "section": "faqs", "data": [ { "question": "…", "answer": "…" } ] }'],
+  ['/sections/achievements', 'Achievements', 'Awards and achievements (every field may be empty).', '{ "section": "achievements", "data": [ { "title": "…", "category": "…", "year": "2025", "awardedBy": "…", "recipient": "…", "description": "…", "image": "<file>" } ] }'],
+  ['/sections/events', 'Events', 'Events with their status (upcoming / completed).', '{ "section": "events", "data": [ { "title": "…", "date": "2027-01-15", "time": "09:30", "location": "…", "status": "upcoming", "image": "<file>" } ] }'],
+  ['/stats', 'Total students and staff', 'Counted automatically from the app.', '{ "totalStudents": 412, "totalStaff": 37 }'],
+  ['/classes', 'Classes and fees', 'All classes with sections, standard (monthly) fee and annual fee.', '{ "classes": [ { "className": "Class 1", "sections": ["A", "B"], "standardFee": 2500, "annualFee": 6000 } ] }'],
+  ['/email', 'School email', 'The school email address from Info & Setting.', '{ "email": "info@yourschool.edu.pk" }'],
+  ['/result?regNo=REG_NO&name=FULL_NAME', 'Student result', 'One student\'s results by registration number AND full name (both must match). Only results you have sent to parents.',
+    '{ "student": { "name": "Ali Raza", "regNo": "ABC_77001", "className": "Class 5", "section": "A" }, "results": [ { "session": "2025-2026", "term": "first-term", "termName": "First Term", "subjects": [ { "name": "Maths", "total": 100, "obtained": 88, "absent": false } ], "totalMarks": 100, "obtainedMarks": 88, "percentage": 88 } ] }'],
+];
+
+function webApiUrl(extra) { return _settingsUrl('/website/api-access' + (extra || '')); }
+function webApiBase(schoolId) { return WEBSITE_PUBLIC_BASE + '/' + encodeURIComponent(schoolId || _getSchoolId() || ''); }
+
+async function webLoadApi() {
+  if (_webApiLoading) return _webApiLoading;
+  if (_webMode() === 'offline') return;
+  _webApiLoading = (async () => {
+    try {
+      const res = await fetch(webApiUrl(), { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(await _webErrorText(res));
+      _webApi = await res.json();
+      _webApiLoaded = true;
+    } catch (err) {
+      console.error('[Website API] not loaded:', err);
+    } finally {
+      _webApiLoading = null;
+      webPaintApiButton();
+    }
+  })();
+  return _webApiLoading;
+}
+
+/** "Get API" before the key exists; "API Keys & Docs" after. */
+function webPaintApiButton() {
+  const text = document.getElementById('web-api-btn-text');
+  const dot = document.getElementById('web-api-dot');
+  const btn = document.getElementById('web-api-btn');
+  const a = _webApi && _webApi.access;
+  const on = !!(a && a.active);
+  if (text) text.textContent = a ? Tp('set.webApiKeysDocs', 'API Keys & Docs') : Tp('set.webGetApi', 'Get API');
+  // green = working; amber = keys made but no website URL yet (the API gives no data)
+  const st = a ? (a.status || (a.disabled ? 'disabled' : on ? 'on' : 'no-url')) : '';
+  if (dot) { dot.hidden = !a; dot.className = 'web-api-dot' + (a ? (st === 'on' ? ' web-api-dot--approved' : st === 'disabled' ? ' web-api-dot--rejected' : ' web-api-dot--pending') : ''); }
+  if (btn) {
+    btn.classList.toggle('has-request', !!a);
+    btn.title = a ? (on ? Tp('set.webApiBtnTitleOn', 'Your API key, documentation and addresses')
+                        : Tp('set.webApiBtnTitleOff', 'API is off until you add your website URL')) : Tp('set.webApiBtnTitle', 'Connect your own website to this content');
+  }
+}
+
+function webApiShowStep(step) {
+  ['info', 'form', 'status'].forEach(k => {
+    const el = document.getElementById('web-api-step-' + k);
+    if (el) el.hidden = k !== step;
+  });
+  const order = ['info', 'form', 'status'];
+  document.querySelectorAll('#web-api-overlay .web-api-stepdot').forEach(d => {
+    d.classList.toggle('is-done', order.indexOf(d.dataset.step) < order.indexOf(step));
+    d.classList.toggle('is-current', d.dataset.step === step);
+  });
+  if (step === 'form') webApiFillForm();
+  if (step === 'status') webApiRenderStatus();
+  const first = document.querySelector('#web-api-step-' + step + ' input:not([readonly]), #web-api-step-' + step + ' button');
+  if (first) setTimeout(() => first.focus(), 30);
+}
+
+async function webOpenApi() {
+  const ov = document.getElementById('web-api-overlay');
+  if (!ov) return;
+  if (_webMode() === 'offline') {
+    showToast(Tp('set.webOffline', 'Website Management needs the internet, so it is not available for schools that work offline only.'), 'error');
+    return;
+  }
+  ov.hidden = false;
+  document.addEventListener('keydown', webApiKey);
+  _webApiEditing = false;
+  _webApiShowKey = false;
+  _webApiPanel = '';
+  await webLoadApi();
+  if (!_webApiLoaded) { webApiShowStep('status'); return; }
+  webApiShowStep(_webApi.access ? 'status' : 'info');
+}
+
+function webCloseApi() {
+  const ov = document.getElementById('web-api-overlay');
+  if (ov) ov.hidden = true;
+  document.removeEventListener('keydown', webApiKey);
+  // the public key and password are shown again only after the API password is entered
+  webApiForget();
+  _webApiPanel = '';
+  ['web-api-pw', 'web-api-pw2'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const btn = document.getElementById('web-api-btn');
+  if (btn) btn.focus();
+}
+
+function webApiKey(e) { if (e.key === 'Escape') webCloseApi(); }
+
+function webApiBack() { webApiShowStep(_webApiEditing ? 'status' : 'info'); }
+
+function webApiPickPlatform(p) {
+  _webApiPlatform = p;
+  document.querySelectorAll('#web-api-platforms .web-api-plat').forEach(b => {
+    const on = b.dataset.platform === p;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  const other = document.getElementById('web-api-platform-other');
+  if (other) other.hidden = p !== 'other';
+  document.getElementById('web-api-error').hidden = true;
+}
+
+function webApiSchoolName() {
+  return (_webApi && _webApi.schoolName) || ((typeof _serverSettings !== 'undefined' && _serverSettings && _serverSettings.schoolName) || '').trim();
+}
+
+function webApiFillForm() {
+  const a = _webApi && _webApi.access;
+  document.getElementById('web-api-school-name').value = webApiSchoolName() || '—';
+  document.getElementById('web-api-school-id').value = (_webApi && _webApi.schoolId) || _getSchoolId() || '';
+  document.getElementById('web-api-url').value = a ? a.websiteUrl : '';
+  document.getElementById('web-api-platform-other').value = a ? a.platformOther : '';
+  webApiPickPlatform(a ? a.platform : '');
+  document.getElementById('web-api-error').hidden = true;
+  document.getElementById('web-api-url').classList.remove('web-invalid');
+  // first time: new password + confirm + checklist; editing: only the current API password (needed to save)
+  document.getElementById('web-api-pw-wrap').hidden = false;
+  ['web-api-pw2-wrap', 'web-api-pw-rules-wrap'].forEach(id => { document.getElementById(id).hidden = !!a; });
+  const pwLabel = document.querySelector('label[for="web-api-pw"]');
+  if (pwLabel) pwLabel.textContent = a ? Tp('set.webApiPwToSave', 'Your API password (needed to save changes)') : Tp('set.webApiPassword', 'API Password');
+  const pw = document.getElementById('web-api-pw');
+  const pw2 = document.getElementById('web-api-pw2');
+  pw.value = '';
+  pw2.value = '';
+  pw.type = pw2.type = 'password';
+  pw.setAttribute('autocomplete', a ? 'current-password' : 'new-password');
+  pw.classList.remove('web-invalid');
+  pw2.classList.remove('web-invalid');
+  if (!pw.dataset.wired) {
+    pw.dataset.wired = '1';
+    const upd = () => {
+      webApiPaintRules('web-api-pw-rules', pw.value, pw2.value);
+      pw.classList.remove('web-invalid');
+      pw2.classList.remove('web-invalid');
+    };
+    pw.addEventListener('input', upd);
+    pw2.addEventListener('input', upd);
+  }
+  webApiPaintRules('web-api-pw-rules', '', '');
+  document.getElementById('web-api-form-title').textContent = a ? Tp('set.webApiEditTitle', 'Update your details') : Tp('set.webApiFormTitle2', 'Get your API key');
+  document.getElementById('web-api-submit-text').textContent = a ? Tp('set.webApiSaveChanges', 'Save changes') : Tp('set.webSubmit', 'Submit');
+}
+
+async function webSubmitApi() {
+  const err = document.getElementById('web-api-error');
+  const urlEl = document.getElementById('web-api-url');
+  const fail = (msg, el) => { err.textContent = msg; err.hidden = false; if (el) { el.classList.add('web-invalid'); el.focus(); } };
+  const url = urlEl.value.trim();
+  if (url && !webVideoLinkOk(url)) return fail(Tp('set.webApiBadUrl', 'Enter the full website address, e.g. https://www.yourschool.edu.pk — or leave it empty and add it later.'), urlEl);
+  if (!_webApiPlatform) return fail(Tp('set.webApiNeedPlatform', 'Choose your website platform.'));
+  const firstTime = !(_webApi && _webApi.access);
+  const pwEl = document.getElementById('web-api-pw');
+  const pw2El = document.getElementById('web-api-pw2');
+  if (firstTime) {
+    const weak = webApiWeakPassword(pwEl.value, pw2El.value);
+    if (weak) return fail(weak, weak === webApiMismatchText() ? pw2El : pwEl);
+  } else if (!pwEl.value) {
+    return fail(Tp('set.webApiPwToSaveErr', 'Enter your API password to save the changes.'), pwEl);
+  }
+  const btn = document.getElementById('web-api-submit');
+  btn.disabled = true;
+  try {
+    const res = await fetch(webApiUrl(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({
+        websiteUrl: url, platform: _webApiPlatform,
+        platformOther: _webApiPlatform === 'other' ? document.getElementById('web-api-platform-other').value.trim() : '',
+      }, { password: pwEl.value })),
+    });
+    if (!res.ok) throw new Error(await _webErrorText(res));
+    const a = await res.json();
+    const first = firstTime;
+    _webApi = _webApi || { schoolId: _getSchoolId(), schoolName: document.getElementById('web-api-school-name').value };
+    // the new key is not kept: it is shown (masked until then) after the eye button + API password
+    if (a.publicKey) delete a.publicKey;
+    webApiForget();
+    _webApi.access = a;
+    pwEl.value = '';
+    pw2El.value = '';
+    _webApiLoaded = true;
+    _webApiEditing = false;
+    webPaintApiButton();
+    webApiShowStep('status');
+    if (first) showToast(Tp('set.webApiReady2', 'Your public key is ready.'), 'success');
+  } catch (e2) {
+    fail(Tp('set.webApiSendFailed', 'Not saved: ') + e2.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function webApiPlatformName(a) {
+  if (a.platform === 'custom') return 'Custom (HTML, CSS, JS)';
+  if (a.platform === 'wordpress') return 'WordPress';
+  return a.platformOther ? Tp('set.webApiOther', 'Other') + ': ' + a.platformOther : Tp('set.webApiOther', 'Other');
+}
+
+function webApiDate(ms) {
+  if (!ms) return '';
+  try { return new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+  catch (e) { return ''; }
+}
+
+async function webCopy(text) {
+  try { await navigator.clipboard.writeText(text); showToast(Tp('set.webCopied', 'Copied.'), 'success'); }
+  catch (e) { showToast(Tp('set.webCopyFailed', 'Could not copy. Select the text and copy it.'), 'error'); }
+}
+
+/* ── API password rules (the server checks the same ones) ── */
+const WEB_API_PW_RULES = [
+  ['len', 'At least 10 characters', pw => pw.length >= 10 && pw.length <= 128],
+  ['upper', 'A capital letter (A-Z)', pw => /[A-Z]/.test(pw)],
+  ['lower', 'A small letter (a-z)', pw => /[a-z]/.test(pw)],
+  ['digit', 'A number (0-9)', pw => /[0-9]/.test(pw)],
+  ['symbol', 'A symbol, e.g. ! @ # $ %', pw => /[^A-Za-z0-9\s]/.test(pw)],
+  ['space', 'No spaces', pw => pw.length > 0 && !/\s/.test(pw)],
+  ['school', 'Does not contain the school ID', pw => {
+    const id = String((_webApi && _webApi.schoolId) || _getSchoolId() || '').toLowerCase();
+    return pw.length > 0 && (!id || pw.toLowerCase().indexOf(id) < 0);
+  }],
+];
+
+function webApiMismatchText() { return Tp('set.webApiPwMismatch', 'The two passwords are not the same.'); }
+
+/** '' when strong and both boxes match, otherwise what to fix. */
+function webApiWeakPassword(pw, pw2) {
+  const miss = WEB_API_PW_RULES.find(r => !r[2](pw || ''));
+  if (miss) return Tp('set.webApiPwWeak', 'Make the API password stronger: ') + Tp('set.webApiRule_' + miss[0], miss[1]).toLowerCase() + '.';
+  if (pw !== pw2) return webApiMismatchText();
+  return '';
+}
+
+/** Live checklist under a new-password box. */
+function webApiPaintRules(listId, pw, pw2) {
+  const ul = document.getElementById(listId);
+  if (!ul) return;
+  const items = WEB_API_PW_RULES.map(([k, label, test]) => [Tp('set.webApiRule_' + k, label), test(pw || '')]);
+  items.push([Tp('set.webApiRule_match', 'Both passwords match'), !!pw && pw === pw2]);
+  ul.replaceChildren(...items.map(([label, ok]) => webEl('li', { class: ok ? 'is-ok' : '' },
+    [webIcon(ok ? 'fa-circle-check' : 'fa-circle'), ' ' + label])));
+}
+
+function webApiToggleEye(id, btn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const show = el.type === 'password';
+  el.type = show ? 'text' : 'password';
+  const i = btn && btn.querySelector('i');
+  if (i) i.className = 'fas ' + (show ? 'fa-eye-slash' : 'fa-eye');
+}
+
+/** A password box with an eye button, for the key page. */
+function webApiPwInput(id, label, autocomplete) {
+  return webEl('div', { class: 'var-item' }, [
+    webEl('label', { for: id, text: label }),
+    webEl('div', { class: 'web-api-pwbox' }, [
+      webEl('input', { type: 'password', id, class: 'var-input', maxlength: '128', autocomplete }),
+      webEl('button', { type: 'button', class: 'web-api-eye', 'aria-label': 'Show password', onclick: (e) => webApiToggleEye(id, e.currentTarget) }, [webIcon('fa-eye')]),
+    ]),
+  ]);
+}
+
+/** POST to one of the key routes; returns the JSON or throws with the server's message. */
+async function webApiPost(extra, body) {
+  const res = await fetch(webApiUrl(extra), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(await _webErrorText(res));
+  return res.json();
+}
+
+function webApiTakeKey(a) {
+  if (a.publicKey) { _webApiKey = a.publicKey; delete a.publicKey; }
+  _webApi.access = a;
+  webPaintApiButton();
+}
+
+/* ── Key page: everything below needs the API password ──
+   Panels: unlock (eye button), change, newkey, disable, enable, delete, reset (one-time code). */
+const WEB_API_MASK = '$%$%**^^%%$%$%**^^%%';
+
+/** Forget the shown key and password (eye-slash, closing the window, after delete). */
+function webApiForget() {
+  _webApiKey = '';
+  _webApiPw = '';
+  _webApiShowKey = false;
+}
+
+/** Runs one of the password forms on the key page. */
+async function webApiRun(kind) {
+  if (_webApiBusy) return;
+  const err = document.getElementById('web-api-panel-error');
+  const v = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const fail = (msg, id) => {
+    if (err) { err.textContent = msg; err.hidden = false; }
+    const el = id && document.getElementById(id);
+    if (el) { el.classList.add('web-invalid'); el.focus(); }
+  };
+  if (err) err.hidden = true;
+  const pwKinds = { unlock: 1, newkey: 1, disable: 1, enable: 1, delete: 1 };
+  if (pwKinds[kind] && !v('web-api-panel-pw')) return fail(Tp('set.webApiPwEnter', 'Enter your API password.'), 'web-api-panel-pw');
+  let route, body, done;
+  if (kind === 'unlock') {
+    route = '/reveal'; body = { password: v('web-api-panel-pw') };
+  } else if (kind === 'change') {
+    if (!v('web-api-cur-pw')) return fail(Tp('set.webApiPwEnterCur', 'Enter your current API password.'), 'web-api-cur-pw');
+    const weak = webApiWeakPassword(v('web-api-new-pw'), v('web-api-new-pw2'));
+    if (weak) return fail(weak, weak === webApiMismatchText() ? 'web-api-new-pw2' : 'web-api-new-pw');
+    route = '/password'; body = { currentPassword: v('web-api-cur-pw'), newPassword: v('web-api-new-pw') };
+    done = Tp('set.webApiPwChanged', 'API password changed. Your public key is new — update it on your website.');
+  } else if (kind === 'newkey') {
+    route = '/key'; body = { password: v('web-api-panel-pw') };
+    done = Tp('set.webApiNewKeyDone2', 'New public key made. Update it on your website and download the documentation again.');
+  } else if (kind === 'disable' || kind === 'enable') {
+    route = '/status'; body = { password: v('web-api-panel-pw'), disabled: kind === 'disable' };
+    done = kind === 'disable'
+      ? Tp('set.webApiDisabledDone', 'API turned off. Your website gets no data until you turn it on again.')
+      : Tp('set.webApiEnabledDone', 'API turned on again. Your keys have not changed.');
+  } else if (kind === 'delete') {
+    const ok = await showConfirmDialog(
+      Tp('set.webApiDeleteQ', 'Delete your website API access? Your public key, secret key and API password are removed and your website stops getting data. You can get a new API later.'),
+      { title: Tp('set.webApiDelete', 'Delete API access'), confirmLabel: Tp('set.webApiDeleteBtn', 'Delete') });
+    if (!ok) return;
+    route = '/delete'; body = { password: v('web-api-panel-pw') };
+  } else if (kind === 'reset') {
+    if (!v('web-api-reset-code').trim()) return fail(Tp('set.webApiCodeEnter', 'Enter the one-time reset code.'), 'web-api-reset-code');
+    const weak = webApiWeakPassword(v('web-api-new-pw'), v('web-api-new-pw2'));
+    if (weak) return fail(weak, weak === webApiMismatchText() ? 'web-api-new-pw2' : 'web-api-new-pw');
+    route = '/reset'; body = { code: v('web-api-reset-code').trim(), newPassword: v('web-api-new-pw') };
+    done = Tp('set.webApiResetDone', 'New API password set. Your public key is new — update it on your website.');
+  } else return;
+
+  _webApiBusy = true;
+  const btns = document.querySelectorAll('#web-api-step-status .web-api-panel button');
+  btns.forEach(bn => { bn.disabled = true; });
+  try {
+    const out = await webApiPost(route, body);
+    if (kind === 'delete') {
+      _webApi.access = null;
+      webApiForget();
+      _webApiPanel = '';
+      webPaintApiButton();
+      showToast(Tp('set.webApiDeleted', 'Website API access deleted.'), 'success');
+      webApiShowStep('info');
+      return;
+    }
+    // The password was just entered, so the (new) key is shown. The password shown is the one typed:
+    // the server never sends it back (it keeps only a hash).
+    if (out.publicKey) {
+      _webApiPw = (kind === 'unlock' || kind === 'newkey') ? body.password : body.newPassword;
+      _webApiShowKey = true;
+    }
+    webApiTakeKey(out);
+    _webApiPanel = '';
+    webApiRenderStatus();
+    if (done) showToast(done, 'success');
+  } catch (e) {
+    btns.forEach(bn => { bn.disabled = false; });
+    const box = { unlock: 'web-api-panel-pw', newkey: 'web-api-panel-pw', disable: 'web-api-panel-pw', enable: 'web-api-panel-pw',
+      delete: 'web-api-panel-pw', change: 'web-api-cur-pw', reset: 'web-api-reset-code' }[kind];
+    fail(e.message, box);
+  } finally {
+    _webApiBusy = false;
+  }
+}
+
+function webApiOpenPanel(kind) {
+  _webApiPanel = kind;
+  webApiRenderStatus();
+  const first = document.querySelector('#web-api-step-status .web-api-panel input');
+  if (first) setTimeout(() => first.focus(), 30);
+}
+
+/** The small password form on the key page. */
+function webApiPanelNode(kind) {
+  const errBox = webEl('div', { class: 'web-field-error', id: 'web-api-panel-error', role: 'alert', hidden: true });
+  const cancel = webEl('button', { type: 'button', class: 'btn-outline', onclick: () => { _webApiPanel = ''; webApiRenderStatus(); } }, [Tp('set.cancelBtn', 'Cancel')]);
+  const rulesLive = () => {
+    const ul = webEl('ul', { class: 'web-api-rules', id: 'web-api-panel-rules', 'aria-live': 'polite' });
+    setTimeout(() => {
+      const a = document.getElementById('web-api-new-pw'), b = document.getElementById('web-api-new-pw2');
+      if (!a || !b) return;
+      const upd = () => webApiPaintRules('web-api-panel-rules', a.value, b.value);
+      a.addEventListener('input', upd);
+      b.addEventListener('input', upd);
+      upd();
+    });
+    return ul;
+  };
+  const pwOnly = () => [webApiPwInput('web-api-panel-pw', Tp('set.webApiPassword', 'API Password'), 'current-password')];
+  const P = {
+    unlock: [Tp('set.webApiLocked2', 'Enter your API password to see your public key and password'),
+      Tp('set.webApiLockedX2', 'Your public key, API password and the documentation download are protected by the API password you set.'),
+      pwOnly, Tp('set.webApiUnlock2', 'Show'), 'fa-eye'],
+    change: [Tp('set.webApiChangePw', 'Change API password'),
+      Tp('set.webApiChangePwX', 'Your public key changes with the password. The old public key stops working at once.'),
+      () => [webApiPwInput('web-api-cur-pw', Tp('set.webApiCurPw', 'Current API Password'), 'current-password'),
+        webApiPwInput('web-api-new-pw', Tp('set.webApiNewPw', 'New API Password'), 'new-password'),
+        webApiPwInput('web-api-new-pw2', Tp('set.webApiPassword2', 'Confirm API Password'), 'new-password'), rulesLive()],
+      Tp('set.webApiChangePw', 'Change API password'), 'fa-lock'],
+    newkey: [Tp('set.webApiNewKey2', 'Generate new public key'),
+      Tp('set.webApiNewKeyX', 'A new secret key is made on the server, which gives a new public key. The current public key stops working at once, so your website needs the new one.'),
+      pwOnly, Tp('set.webApiNewKey2', 'Generate new public key'), 'fa-rotate'],
+    disable: [Tp('set.webApiDisable', 'Disable API'),
+      Tp('set.webApiDisableX', 'Block all API access. Your website gets no data until you turn it on again. Your keys are kept.'),
+      pwOnly, Tp('set.webApiDisable', 'Disable API'), 'fa-ban'],
+    enable: [Tp('set.webApiEnable', 'Turn API on'),
+      Tp('set.webApiEnableX', 'Allow your website to get data again with the same keys.'),
+      pwOnly, Tp('set.webApiEnable', 'Turn API on'), 'fa-power-off'],
+    delete: [Tp('set.webApiDelete', 'Delete API access'),
+      Tp('set.webApiDeleteX', 'Removes your public key, secret key, API password and details. Your website stops getting data. You can get a new API later.'),
+      pwOnly, Tp('set.webApiDelete', 'Delete API access'), 'fa-trash'],
+    reset: [Tp('set.webApiForgot', 'Forgot password?'),
+      Tp('set.webApiForgotX2', 'Ask SoftSchool for a one-time reset code (made in the Super Admin portal; it works once, for 15 minutes). A new secret key is made too, so your current public key stops working and your website needs the new one.'),
+      () => [webEl('div', { class: 'var-item' }, [
+          webEl('label', { for: 'web-api-reset-code', text: Tp('set.webApiResetCode', 'One-time reset code') }),
+          webEl('input', { type: 'text', id: 'web-api-reset-code', class: 'var-input web-api-codeinput', maxlength: '20', autocomplete: 'one-time-code', placeholder: 'XXXXX-XXXXX', spellcheck: 'false' }),
+        ]),
+        webApiPwInput('web-api-new-pw', Tp('set.webApiNewPw', 'New API Password'), 'new-password'),
+        webApiPwInput('web-api-new-pw2', Tp('set.webApiPassword2', 'Confirm API Password'), 'new-password'), rulesLive()],
+      Tp('set.webApiResetBtn', 'Set new password'), 'fa-check'],
+  };
+  const [title, text, fields, btn, icon] = P[kind];
+  const danger = kind === 'delete' || kind === 'disable';
+  return webEl('div', { class: 'web-api-panel' + (danger ? ' web-api-panel--danger' : ''), 'data-panel': kind,
+    onkeydown: (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); webApiRun(kind); } },
+    oninput: (e) => { if (e.target.classList) e.target.classList.remove('web-invalid'); } }, [
+    webEl('b', {}, [webIcon(icon), ' ' + title]),
+    webEl('p', { class: 'var-hint', text }),
+    webEl('div', { class: 'web-api-panel-fields' }, fields()),
+    errBox,
+    webEl('div', { class: 'web-row web-api-panel-btns' }, [
+      kind === 'unlock'
+        ? webEl('button', { type: 'button', class: 'web-link-btn', onclick: () => webApiOpenPanel('reset') }, [Tp('set.webApiForgot', 'Forgot password?')])
+        : webEl('span'),
+      webEl('div', { class: 'web-row' }, [
+        cancel,
+        webEl('button', { type: 'button', class: danger ? 'btn-primary web-btn-danger' : 'btn-primary', onclick: () => webApiRun(kind) }, [webIcon(icon), ' ' + btn]),
+      ]),
+    ]),
+  ]);
+}
+
+/** One masked row: label, value (or $%$%**^^%%), eye button, copy (only while shown). */
+function webApiSecretRow(label, value, id) {
+  const shown = _webApiShowKey && !!value;
+  return webEl('div', { class: 'web-api-keyrow' }, [
+    webEl('span', { class: 'web-api-keylabel', text: label }),
+    webEl('code', { class: 'web-api-key' + (shown ? '' : ' is-masked'), id, text: shown ? value : WEB_API_MASK }),
+    webEl('button', { type: 'button', class: 'btn-outline web-btn-sm web-api-eyebtn', 'aria-label': shown ? 'Hide' : 'Show',
+      onclick: () => {
+        if (shown) { webApiForget(); _webApiPanel = ''; webApiRenderStatus(); }
+        else webApiOpenPanel('unlock');
+      } }, [webIcon(shown ? 'fa-eye-slash' : 'fa-eye'), ' ' + (shown ? Tp('set.webHide', 'Hide') : Tp('set.webShow', 'Show'))]),
+    shown ? webEl('button', { type: 'button', class: 'btn-outline web-btn-sm', onclick: () => webCopy(value) }, [webIcon('fa-copy'), ' ' + Tp('set.webCopy', 'Copy')]) : null,
+  ]);
+}
+
+/** Step 3: status, the keys (masked until the password is entered), documentation and every address. */
+function webApiRenderStatus() {
+  const box = document.getElementById('web-api-step-status');
+  if (!box) return;
+  if (!_webApiLoaded) {
+    box.replaceChildren(webEl('div', { class: 'web-field-error' }, [Tp('set.webApiLoadFailed', 'Could not load your API details. Check the internet connection and try again.')]),
+      webEl('div', { class: 'web-api-foot' }, [webEl('span'), webEl('button', { type: 'button', class: 'btn-primary', onclick: () => webOpenApi() }, [Tp('set.webRetry', 'Try again')])]));
+    return;
+  }
+  const a = _webApi.access;
+  if (!a) { webApiShowStep('info'); return; }
+  const base = webApiBase(a.schoolId);
+  const unlocked = _webApiShowKey && !!_webApiKey;
+  const status = a.status || (a.disabled ? 'disabled' : a.active ? 'on' : 'no-url');
+
+  let banner;
+  if (status === 'disabled') {
+    banner = webEl('div', { class: 'web-api-status web-api-status--rejected' }, [
+      webIcon('fa-ban'),
+      webEl('div', {}, [
+        webEl('b', { text: Tp('set.webApiDisabledT', 'Your website API is turned off') }),
+        webEl('p', { text: Tp('set.webApiDisabledX', 'All API access is blocked, so your website gets no data. Your keys are kept.') }),
+        webEl('button', { type: 'button', class: 'btn-primary web-btn-sm', onclick: () => webApiOpenPanel('enable') }, [webIcon('fa-power-off'), ' ' + Tp('set.webApiEnable', 'Turn API on')]),
+      ]),
+    ]);
+  } else if (status === 'no-url') {
+    banner = webEl('div', { class: 'web-api-status web-api-status--pending' }, [
+      webIcon('fa-triangle-exclamation'),
+      webEl('div', {}, [
+        webEl('b', { text: Tp('set.webApiOffT', 'The API is off until you add your website URL') }),
+        webEl('p', { text: Tp('set.webApiOffX', 'Your keys are ready, but the API gives no data until the website URL is added.') }),
+        webEl('button', { type: 'button', class: 'btn-primary web-btn-sm', onclick: () => { _webApiEditing = true; webApiShowStep('form'); setTimeout(() => document.getElementById('web-api-url').focus(), 40); } },
+          [webIcon('fa-link'), ' ' + Tp('set.webApiAddUrl', 'Add website URL')]),
+      ]),
+    ]);
+  } else {
+    banner = webEl('div', { class: 'web-api-status web-api-status--approved' }, [
+      webIcon('fa-circle-check'),
+      webEl('div', {}, [
+        webEl('b', { text: Tp('set.webApiOnT', 'Your website API is on') }),
+        webEl('p', { text: Tp('set.webApiReadyX2', 'Put your School ID and public key in your website code, or give them with the documentation to whoever builds your website. Anything you hide in Website Management is not sent.') }),
+      ]),
+    ]);
+  }
+
+  const keyBox = webEl('div', { class: 'web-api-keybox' }, [
+    webEl('div', { class: 'web-api-keyhead' }, [
+      webEl('b', {}, [webIcon('fa-key'), ' ' + Tp('set.webApiYourKeys', 'Your API keys')]),
+      webEl('small', { text: Tp('set.webApiKeyMade', 'Made') + ' ' + webApiDate(a.keyCreatedAt) }),
+    ]),
+    webEl('div', { class: 'web-api-keyrow' }, [
+      webEl('span', { class: 'web-api-keylabel', text: Tp('set.webApiSchoolId', 'School ID') }),
+      webEl('code', { class: 'web-api-key', text: a.schoolId }),
+      webEl('button', { type: 'button', class: 'btn-outline web-btn-sm', onclick: () => webCopy(a.schoolId) }, [webIcon('fa-copy'), ' ' + Tp('set.webCopy', 'Copy')]),
+    ]),
+    webApiSecretRow(Tp('set.webApiPublicKey', 'Public key'), _webApiKey, 'web-api-key-value'),
+    webApiSecretRow(Tp('set.webApiPassword', 'API Password'), _webApiPw, 'web-api-pw-value'),
+    _webApiPanel ? webApiPanelNode(_webApiPanel) : null,
+    webEl('div', { class: 'web-api-secretrow' }, [
+      webIcon('fa-user-shield'),
+      webEl('span', { text: Tp('set.webApiSecretNote', 'Secret key: made by SoftSchool and kept safely on the server. It is never shown. Each API call is checked against your password and this secret key.') }),
+    ]),
+    webEl('p', { class: 'var-hint', text: Tp('set.webApiKeyHint2', 'Your website sends the School ID (in the address) and the public key (X-Public-Key header, or ?public_key=…). Never put your API password in website code.') }),
+  ]);
+
+  const docBtn = webEl('button', { type: 'button', class: 'btn-primary web-api-docbtn', disabled: !unlocked, onclick: webDownloadApiDocs }, [
+    webIcon('fa-file-arrow-down'), ' ' + Tp('set.webApiDownloadDocs', 'Download API documentation'),
+  ]);
+
+  const eps = webEl('details', { class: 'web-api-epsbox' }, [
+    webEl('summary', { text: Tp('set.webApiAllAddresses', 'All API addresses ({n})').replace('{n}', WEB_API_ENDPOINTS.length) }),
+    webEl('div', { class: 'web-api-endpoints' }, WEB_API_ENDPOINTS.map(([path, title, what]) => webEl('div', { class: 'web-api-ep' }, [
+      webEl('span', { class: 'web-api-ep-label' }, [webEl('b', { text: title }), ' — ' + what]),
+      webEl('code', { text: 'GET ' + base + path }),
+      webEl('button', { type: 'button', class: 'btn-outline web-btn-sm', onclick: () => webCopy(base + path.replace(/\?.*$/, '')) }, [webIcon('fa-copy'), ' ' + Tp('set.webCopy', 'Copy')]),
+    ]))),
+  ]);
+
+  const statusText = { on: Tp('set.webApiStOn', 'On'), 'no-url': Tp('set.webApiStNoUrl', 'Off — website URL not added'), disabled: Tp('set.webApiStDisabled', 'Turned off (blocked)') }[status];
+  const rows = [
+    [Tp('set.webApiSchoolName', 'School Name'), webApiSchoolName()],
+    [Tp('set.webApiSchoolId', 'School ID'), a.schoolId],
+    [Tp('set.webApiUrl', 'Website URL'), a.websiteUrl || Tp('set.webApiNoUrl2', 'Not added yet — API is off')],
+    [Tp('set.webApiPlatform', 'Website Platform'), webApiPlatformName(a)],
+    [Tp('set.webApiStatus', 'API status'), statusText],
+  ];
+
+  box.replaceChildren(
+    banner,
+    keyBox,
+    webEl('div', { class: 'web-api-docrow' }, [docBtn, webEl('span', { class: 'var-hint', text: unlocked
+      ? Tp('set.webApiDocHint3', 'One file with your School ID, public key, every address (website content, photos, videos, student results…), example answers and ready-to-use code.')
+      : Tp('set.webApiDocLocked2', 'Press Show and enter your API password to download the documentation.') })]),
+    eps,
+    webEl('dl', { class: 'web-api-details' }, rows.flatMap(([k, v]) => [webEl('dt', { text: k }), webEl('dd', { text: v || '—' })])),
+    webEl('div', { class: 'web-api-manage' }, [
+      webEl('b', { text: Tp('set.webApiManage', 'Manage (needs your API password)') }),
+      webEl('div', { class: 'web-api-manage-btns' }, [
+        webEl('button', { type: 'button', class: 'btn-outline', onclick: () => { _webApiEditing = true; webApiShowStep('form'); } },
+          [webIcon('fa-pen'), ' ' + (a.websiteUrl ? Tp('set.webApiEditDetails2', 'Edit website URL & platform') : Tp('set.webApiAddUrl', 'Add website URL'))]),
+        webEl('button', { type: 'button', class: 'btn-outline', onclick: () => webApiOpenPanel('change') }, [webIcon('fa-lock'), ' ' + Tp('set.webApiChangePw', 'Change API password')]),
+        webEl('button', { type: 'button', class: 'btn-outline', onclick: () => webApiOpenPanel('newkey') }, [webIcon('fa-rotate'), ' ' + Tp('set.webApiNewKey2', 'Generate new public key')]),
+        status === 'disabled'
+          ? webEl('button', { type: 'button', class: 'btn-outline', onclick: () => webApiOpenPanel('enable') }, [webIcon('fa-power-off'), ' ' + Tp('set.webApiEnable', 'Turn API on')])
+          : webEl('button', { type: 'button', class: 'btn-outline web-danger', onclick: () => webApiOpenPanel('disable') }, [webIcon('fa-ban'), ' ' + Tp('set.webApiDisable', 'Disable API')]),
+        webEl('button', { type: 'button', class: 'btn-outline web-danger', onclick: () => webApiOpenPanel('delete') }, [webIcon('fa-trash'), ' ' + Tp('set.webApiDelete', 'Delete API access')]),
+      ]),
+    ]),
+    webEl('div', { class: 'web-api-foot' }, [
+      webEl('span'),
+      webEl('button', { type: 'button', class: 'btn-primary', onclick: webCloseApi }, [Tp('set.closeBtn', 'Close')]),
+    ]),
+  );
+  if (_webApiPanel) {
+    const pnl = box.querySelector('.web-api-panel');
+    if (pnl && pnl.scrollIntoView) pnl.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+/* ───────── API documentation (downloaded as one HTML file that opens in any browser) ───────── */
+function webDocEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function webBuildApiDocs() {
+  const a = _webApi.access;
+  const KEY = _webApiKey;
+  const name = webApiSchoolName() || a.schoolId;
+  const base = webApiBase(a.schoolId);
+  const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const e = webDocEsc;
+  const rowsHtml = WEB_API_ENDPOINTS.map(([path, title, what], i) =>
+    `<tr><td>${i + 1}</td><td><b>${e(title)}</b><br><span class="muted">${e(what)}</span></td><td><code>${e(base + path)}</code></td></tr>`).join('');
+  const detailHtml = WEB_API_ENDPOINTS.map(([path, title, what, example]) => `
+    <div class="ep">
+      <h3>${e(title)}</h3>
+      <p>${e(what)}</p>
+      <p><span class="get">GET</span> <code>${e(base + path)}</code></p>
+      <p class="muted">Example answer:</p>
+      <pre>${e(example)}</pre>
+    </div>`).join('');
+  const jsExample = `<!-- Put this in your web page -->
+<div id="about"></div>
+<script>
+  const SCHOOL_ID = "${a.schoolId}";
+  const PUBLIC_KEY = "${KEY}";
+  const BASE = "https://thesoftschool.com/api/public/website/" + SCHOOL_ID;
+
+  fetch(BASE + "/sections/about-us", { headers: { "X-Public-Key": PUBLIC_KEY } })
+    .then(res => res.json())
+    .then(answer => {
+      document.getElementById("about").textContent = answer.data.text;
+    });
+</script>`;
+  const resultExample = `<form id="rs">
+  <input id="reg" placeholder="Registration number" required>
+  <input id="nm" placeholder="Student full name" required>
+  <button>Show result</button>
+</form>
+<div id="out"></div>
+<script>
+  document.getElementById("rs").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const q = "?regNo=" + encodeURIComponent(document.getElementById("reg").value)
+            + "&name=" + encodeURIComponent(document.getElementById("nm").value);
+    const res = await fetch("https://thesoftschool.com/api/public/website/${a.schoolId}/result" + q,
+                            { headers: { "X-Public-Key": "${KEY}" } });
+    const out = document.getElementById("out");
+    if (!res.ok) { out.textContent = "No result found. Check the registration number and name."; return; }
+    const data = await res.json();
+    out.textContent = "";
+    data.results.forEach(r => {
+      const p = document.createElement("p");
+      p.textContent = data.student.name + " — " + r.termName + " " + r.session + ": "
+                    + r.obtainedMarks + " / " + r.totalMarks + " (" + r.percentage + "%)";
+      out.appendChild(p);
+    });
+  };
+</script>`;
+  const mediaExample = `const head = { headers: { "X-Public-Key": "${KEY}" } };
+const BASE = "https://thesoftschool.com/api/public/website/${a.schoolId}";
+
+// Photos: "url" is a ready picture link
+const photos = (await (await fetch(BASE + "/sections/photos", head)).json()).data;
+photos.forEach(p => {
+  const img = document.createElement("img");
+  img.src = p.url; img.alt = p.caption;
+  document.getElementById("photos").appendChild(img);
+});
+
+// Videos: "embedUrl" plays inside the page (YouTube / Vimeo); otherwise link to "video"
+const videos = (await (await fetch(BASE + "/sections/videos", head)).json()).data;
+videos.forEach(v => {
+  const f = document.createElement("iframe");
+  f.src = v.embedUrl; f.width = 560; f.height = 315; f.allowFullscreen = true;
+  document.getElementById("videos").appendChild(f);
+});`;
+  const picExample = `// Pictures: put the file name after /images/
+const pictureUrl = BASE + "/images/" + item.image;      // <img src="...">
+
+// PDF downloads: put the file name after /files/
+const pdfUrl = BASE + "/files/" + item.file;            // <a href="...">`;
+  const wpExample = `<?php
+// WordPress: add with a code-snippets plugin, then use the shortcode [school_about] on any page.
+// School ID: ${a.schoolId} (it is part of the address below).
+add_shortcode('school_about', function () {
+    $res = wp_remote_get('${base}/sections/about-us', array(
+        'headers' => array('X-Public-Key' => '${KEY}'),   // keep the key on the server side
+        'timeout' => 15,
+    ));
+    if (is_wp_error($res)) return '';
+    $answer = json_decode(wp_remote_retrieve_body($res), true);
+    return '<p>' . esc_html($answer['data']['text'] ?? '') . '</p>';
+});`;
+  const curlExample = `curl -H "X-Public-Key: ${KEY}" ${base}/stats`;
+  const nodeExample = `// Backend (Node.js 18+): the public key stays on your server, out of the visitors' browser.
+const SCHOOL_ID = "${a.schoolId}";
+const PUBLIC_KEY = process.env.SOFTSCHOOL_PUBLIC_KEY;   // put the key in an environment variable
+
+const res = await fetch("https://thesoftschool.com/api/public/website/" + SCHOOL_ID + "/classes", {
+  headers: { "X-Public-Key": PUBLIC_KEY },
+});
+const data = await res.json();   // { classes: [ ... ] }`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${e(name)} — Website API documentation</title>
+<style>
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f2937; line-height: 1.6; margin: 0; background: #f8fafc; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 24px 60px; background: #fff; }
+  h1 { font-size: 28px; margin: 0 0 4px; } h2 { font-size: 21px; margin: 36px 0 10px; padding-top: 10px; border-top: 2px solid #e5e7eb; }
+  h3 { font-size: 16px; margin: 0 0 4px; } p { margin: 6px 0; }
+  .muted { color: #6b7280; font-size: 14px; }
+  .box { background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+  .key { background: #ecfdf5; border-color: #a7f3d0; } .warn { background: #fffbeb; border-color: #fde68a; }
+  code { font-family: Consolas, Menlo, monospace; font-size: 13px; background: #f1f5f9; padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+  pre { font-family: Consolas, Menlo, monospace; font-size: 12.5px; background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; } th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  th { background: #f8fafc; } ol li, ul li { margin: 4px 0; }
+  .get { display: inline-block; background: #2563eb; color: #fff; font-weight: 700; font-size: 11px; padding: 2px 7px; border-radius: 5px; }
+  .ep { border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; margin: 12px 0; page-break-inside: avoid; }
+  @media print { body { background: #fff; } main { padding: 0; } pre { white-space: pre-wrap; } }
+</style>
+</head>
+<body><main>
+  <h1>${e(name)} — Website API</h1>
+  <p class="muted">School ID: <b>${e(a.schoolId)}</b> · Made on ${e(today)} by SoftSchool (Settings › Website Management)</p>
+
+  <div class="box key">
+    <h3>Your keys</h3>
+    <p>School ID: <code>${e(a.schoolId)}</code></p>
+    <p>Public key: <code>${e(KEY)}</code></p>
+    <p class="muted">One public key for every address in this document. It is checked on the server against your API password and a secret key that SoftSchool keeps and never shows.
+    If you change the API password or make a new public key in Settings, this one stops working — then download this document again.</p>
+  </div>
+  ${a.status === 'disabled' ? `<div class="box warn"><p><b>The API is turned off:</b> press "Turn API on" in Settings › Website Management › API Keys &amp; Docs. Until then every address answers <b>403</b>.</p></div>`
+    : a.active ? '' : `<div class="box warn"><p><b>The API is off:</b> add your website URL in Settings › Website Management › API Keys &amp; Docs. Until then every address answers <b>403</b> and gives no data.</p></div>`}
+
+  <h2>1. What is this?</h2>
+  <p>Your school website can show the information you manage in SoftSchool — news, events, gallery, faculty and more — automatically. When you change something in SoftSchool, your website shows the change too, without editing the website.</p>
+  <p>The public key opens <b>only</b> the information in this document. Student records, fees paid, staff details, attendance and everything else in SoftSchool stay private.</p>
+
+  <h2>2. Quick start (3 steps)</h2>
+  <ol>
+    <li>Choose what to show, for example <b>News</b>: <code>${e(base)}/sections/news</code></li>
+    <li>Ask for it with your public key in the <code>X-Public-Key</code> header (or add <code>?public_key=YOUR_PUBLIC_KEY</code> to the address). The School ID is already in the address.</li>
+    <li>You get the answer as JSON. Put the parts you need on your page.</li>
+  </ol>
+  <pre>${e(curlExample)}</pre>
+
+  <h2>3. All addresses</h2>
+  <p>Every address only reads information (GET). Anything you <b>hide</b> in Website Management (an item or a whole section) is left out automatically, and lists come in the order you set.</p>
+  <table><thead><tr><th>#</th><th>What you get</th><th>Address</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+
+  <h2>4. Pictures and PDF files</h2>
+  <p>Answers give picture and PDF <b>file names</b>. Turn them into links like this (no key needed for these):</p>
+  <pre>${e(picExample.replace(/BASE/g, '"' + base + '"'))}</pre>
+  <p class="muted">Picture: <code>${e(base)}/images/&lt;file&gt;</code> · PDF: <code>${e(base)}/files/&lt;file&gt;</code></p>
+
+  <h2>5. Where to put the School ID and public key</h2>
+  <ul>
+    <li><b>In your website's JavaScript (frontend):</b> easiest. Visitors' browsers can see the key, but it only opens the read-only information in this document.</li>
+    <li><b>In your website's server code (backend — PHP, WordPress, Node.js…):</b> recommended. The key stays hidden on your server.</li>
+    <li><b>Never</b> put your API password in website code. The password is only for Settings in SoftSchool.</li>
+  </ul>
+  <pre>${e(nodeExample)}</pre>
+
+  <h2>5b. Example: plain website (HTML / JavaScript)</h2>
+  <pre>${e(jsExample)}</pre>
+
+  <h2>5c. Example: student result search</h2>
+  <p>Parents type the registration number and full name. Both must match (capital / small letters and extra spaces do not matter). Only results you have <b>sent to parents</b> in SoftSchool are shown.</p>
+  <pre>${e(resultExample)}</pre>
+
+  <h2>5d. Example: photos and videos</h2>
+  <pre>${e(mediaExample)}</pre>
+
+  <h2>6. Example: WordPress</h2>
+  <pre>${e(wpExample)}</pre>
+
+  <h2>7. Every address in detail</h2>
+  ${detailHtml}
+
+  <h2>8. Good to know</h2>
+  <ul>
+    <li><b>News popup:</b> show it only when <code>"enabled": true</code>.</li>
+    <li><b>Events:</b> <code>"status"</code> is <code>upcoming</code> or <code>completed</code>; it changes to completed by itself the day after the event.</li>
+    <li><b>Classes:</b> <code>standardFee</code> is the monthly fee, <code>annualFee</code> is the annual fee.</li>
+    <li><b>Results:</b> only results you sent to parents (Parent Portal › Results). A held-back result is not shown.</li>
+    <li><b>Photos / videos:</b> <code>/sections/photos</code> and <code>/sections/videos</code> are the gallery split into pictures and videos, ready to show. <code>/sections/gallery</code> keeps both in your order.</li>
+    <li><b>Hero headings:</b> <code>"level"</code> (h1 – h6) is the heading size chosen in SoftSchool.</li>
+    <li>Empty text is <code>""</code> and empty lists are <code>[]</code>, so check before showing a section.</li>
+  </ul>
+
+  <h2>9. If something goes wrong</h2>
+  <table><thead><tr><th>Answer</th><th>Meaning</th><th>What to do</th></tr></thead><tbody>
+    <tr><td><b>401</b></td><td>Missing or wrong public key</td><td>Check the key, or copy the current public key from Settings › Website Management › API Keys &amp; Docs (needs the API password).</td></tr>
+    <tr><td><b>403</b></td><td>The website URL is not added yet, or the school turned the API off</td><td>Add the website URL, or press "Turn API on", in Settings › Website Management › API Keys &amp; Docs.</td></tr>
+    <tr><td><b>404</b> (result)</td><td>No student with that registration number and name</td><td>Ask the parent to check both. After 10 wrong names for one registration number, that number is locked for an hour (<b>429</b>).</td></tr>
+    <tr><td><b>404</b></td><td>Wrong school ID or section name</td><td>Copy the address from this document.</td></tr>
+    <tr><td><b>429</b></td><td>Too many requests in a short time</td><td>Wait a minute; keep answers for a few minutes instead of asking on every page view.</td></tr>
+  </tbody></table>
+
+  <div class="box warn"><p><b>Keep it tidy:</b> give this file only to the person who builds your website. If the public key gets into the wrong hands, choose "Generate new public key" in Settings — the old one stops working at once.</p></div>
+  <p class="muted">Tip: to keep a PDF copy, open this file in your browser and choose Print › Save as PDF.</p>
+</main></body></html>`;
+}
+
+function webDownloadApiDocs() {
+  if (!_webApi || !_webApi.access || !_webApiKey) return;
+  const html = webBuildApiDocs();
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = webEl('a', { href: url, download: 'SoftSchool-Website-API-' + String(_webApi.access.schoolId).replace(/[^A-Za-z0-9_-]/g, '') + '.html', hidden: true });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  showToast(Tp('set.webApiDocsDownloaded', 'API documentation downloaded.'), 'success');
 }
 
 /* ───────── Shared controls for every list item ─────────
@@ -5835,6 +6698,11 @@ function initWebsite() {
 
   root.querySelectorAll('textarea[data-counter]').forEach(ta => ta.addEventListener('input', () => webUpdateCounter(ta)));
 
+  // Get API window
+  document.querySelectorAll('#web-api-platforms .web-api-plat').forEach(b => b.addEventListener('click', () => webApiPickPlatform(b.dataset.platform)));
+  const apiUrl = document.getElementById('web-api-url');
+  if (apiUrl) apiUrl.addEventListener('input', () => { apiUrl.classList.remove('web-invalid'); document.getElementById('web-api-error').hidden = true; });
+
   // News popup
   const popEn = document.getElementById('web-popup-enabled');
   if (popEn) popEn.addEventListener('change', () => { if (_webLoaded) { _web.newsPopup.enabled = popEn.checked; webPopupStatus(); } });
@@ -5903,7 +6771,8 @@ function initWebsite() {
     ignore: (t) => !_webLoaded || t.type === 'file'
       || (t.id === 'web-founded-year' && t.classList.contains('web-invalid'))
       || (t.id === 'web-popup-video' && t.classList.contains('web-invalid'))
-      || !!t.closest('#web-video-form'),
+      || !!t.closest('#web-video-form')
+      || !!t.closest('#web-api-overlay'),
   });
 }
 document.addEventListener('DOMContentLoaded', initWebsite);
