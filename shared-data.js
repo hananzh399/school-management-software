@@ -9,7 +9,7 @@
     const nativeFetch = window.fetch.bind(window);
     const protectedPrefixes = [
         "/api/students", "/api/staff", "/api/finance", "/api/attendance",
-        "/api/biometric", "/api/settings", "/api/messages", "/api/announcements", "/api/exams", "/api/whatsapp", "/api/backup"
+        "/api/biometric", "/api/settings", "/api/sessions", "/api/messages", "/api/announcements", "/api/exams", "/api/whatsapp", "/api/backup"
     ];
 
     window.fetch = function schoolAuthenticatedFetch(input, init) {
