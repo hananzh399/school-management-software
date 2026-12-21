@@ -77,6 +77,27 @@
     return !!h && (h === el || el.contains(h));
   }
 
+  // the pop-up / fixed layer an element lives in (null = the page itself)
+  function fixedRoot(el) {
+    for (var n = el; n && n !== document.documentElement; n = n.parentElement) {
+      if (getComputedStyle(n).position === 'fixed') return n;
+    }
+    return null;
+  }
+
+  // On phones the back button is part of the sub-page and scrolls away with it. The sub-page is still open
+  // then, so the phone's Back must still go up one level: true when this button is only scrolled out of
+  // sight and nothing (pop-up, side menu) is open above its screen.
+  function scrolledAway(el) {
+    if (!el.getClientRects().length) return false;
+    for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+      var s = getComputedStyle(n);
+      if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0' || n.hasAttribute('hidden')) return false;
+    }
+    var h = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+    return !!h && fixedRoot(h) === fixedRoot(el);
+  }
+
   function layerOf(el) {
     var z = 0;
     for (var n = el; n && n !== document.documentElement; n = n.parentElement) {
@@ -95,8 +116,9 @@
       if (el.matches(NEVER) || el.disabled) continue;
       var until = skipUntil.get(el);
       if (until && until > now) continue;
-      if (!visible(el) || !onTop(el)) continue;
-      var z = layerOf(el), isBack = el.matches(BACK);
+      var isBack = el.matches(BACK);
+      if (!(visible(el) && onTop(el)) && !(isBack && scrolledAway(el))) continue;
+      var z = layerOf(el);
       var better = !best || z > bestZ ||
         (z === bestZ && ((isBack && !bestIsBack) ||
           (isBack === bestIsBack && (best.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))));

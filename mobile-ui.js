@@ -5,8 +5,8 @@
  *  1. THREE-DOT MENUS: the extra buttons of a toolbar / page header are moved into a "⋮" menu.
  *     The buttons are only MOVED (never cloned or rewritten), so every existing click handler keeps
  *     working. When the screen gets wider than a phone they are put back exactly where they were.
- *  2. BACK BUTTON: the CSS pins the back button to the upper-left; this script makes sure only the
- *     top-most visible one is shown, gives it an accessible name, and leaves room in the page header.
+ *  2. BACK BUTTON: the CSS puts it at the end of the sub-page's title row; this script makes sure each
+ *     screen shows only one and gives it an accessible name.
  *
  * To put another button into a three-dot menu, add its selector to MENU_ITEMS below.
  * To keep a button visible instead, just don't list it.
@@ -196,55 +196,42 @@
   window.addEventListener('scroll', closeMenu, { passive: true, capture: true });
   window.addEventListener('resize', closeMenu);
 
-  // ───────────── back button: only the one that is REALLY on top is shown ─────────────
-  // Every back button is pinned to the same spot (upper-left), so they sit on top of each other.
-  // The old rule "the last one in the page wins" picked the wrong one whenever a pop-up / sub-page was
-  // earlier in the HTML than a page that was still open behind it: the right button was hidden, the wrong
-  // one (that goes back on the page behind) was shown and tapped.
-  // Now we ask the browser which button is actually on top at that spot (what a finger would hit).
+  // ───────────── back button: one per screen ─────────────
+  // The button sits in the title row of its own sub-page (see mobile-ui.css). When a page AND its inner step
+  // are both open (e.g. Archive Center > Graduated Students) only the inner one, the last in the page, shows.
+  // A pop-up is a screen of its own, so it never hides the button of the page behind it, or the reverse.
   var bodyMO = null;
 
   function isShown(el) {
     if (!el.getClientRects().length) return false;
     for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
-      var cs = window.getComputedStyle(n);
-      if (cs.display === 'none' || cs.opacity === '0') return false;
-      if (n === el && cs.visibility === 'hidden') return false;
-      if (n.hasAttribute('hidden')) return false;
+      if (n.hasAttribute('hidden') || window.getComputedStyle(n).display === 'none') return false;
     }
-    var r = el.getBoundingClientRect();
-    return r.width > 3 && r.height > 3 && r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
+    return true;
   }
 
-  function isOnTop(el) {
-    var r = el.getBoundingClientRect();
-    var x = Math.min(Math.max(r.left + r.width / 2, 1), window.innerWidth - 1);
-    var y = Math.min(Math.max(r.top + r.height / 2, 1), window.innerHeight - 1);
-    var h = document.elementFromPoint(x, y);
-    return !!h && (h === el || el.contains(h));
+  // the pop-up / full-screen layer the button lives in (null = the page itself)
+  function layerRoot(el) {
+    for (var n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      if (window.getComputedStyle(n).position === 'fixed') return n;
+    }
+    return null;
   }
 
   function updateBack() {
-    var body = document.body;
-    if (!body) return;
+    if (!document.body) return;
     var all = qsa(BACK);
-    if (!mq.matches) {
-      body.classList.remove('mu-has-back');
-      all.forEach(function (b) { b.classList.remove('mu-back-hidden'); });
-      if (bodyMO) bodyMO.takeRecords();
-      return;
-    }
-    // show them all first so the browser can tell us which one is really on top
     all.forEach(function (b) { b.classList.remove('mu-back-hidden'); });
-    var top = null;
-    for (var i = all.length - 1; i >= 0 && !top; i--) {
-      if (isShown(all[i]) && isOnTop(all[i])) top = all[i];
+    if (mq.matches) {
+      var seen = [];
+      for (var i = all.length - 1; i >= 0; i--) {
+        var b = all[i];
+        if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', (b.textContent || '').replace(/\s+/g, ' ').trim() || 'Back');
+        if (!isShown(b)) continue;
+        var root = layerRoot(b);
+        if (seen.indexOf(root) >= 0) b.classList.add('mu-back-hidden'); else seen.push(root);
+      }
     }
-    all.forEach(function (b) {
-      b.classList.toggle('mu-back-hidden', b !== top);
-      if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', (b.textContent || 'Back').replace(/\s+/g, ' ').trim() || 'Back');
-    });
-    body.classList.toggle('mu-has-back', !!top);
     // our own class changes must not wake the observer again (that would loop forever)
     if (bodyMO) bodyMO.takeRecords();
   }

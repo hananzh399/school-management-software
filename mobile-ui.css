@@ -7,7 +7,7 @@
  *
  * What it does on phones:
  *   1. Smaller, quieter buttons (no more giant full-width buttons).
- *   2. Back button = small round button, fixed at the upper-left (see mobile-ui.js).
+ *   2. Back button = small round button at the end of the sub-page title row (never in the page header).
  *   3. Extra buttons live in a three-dot menu (the "⋮" button added by mobile-ui.js).
  *   4. Tables / cards a little smaller so they fit a phone screen.
  */
@@ -26,22 +26,25 @@
   }
   [data-theme="light"] { --mu-pop: #ffffff; }
 
-  /* ───────────── 1. BACK BUTTON: fixed, upper-left, round, icon only ───────────── */
-  .back-btn,
-  .msc-back-btn,
-  .cert-back-btn,
-  .ex-back,
-  .am-back {
-    position: fixed !important;
-    top: var(--mu-top) !important;
-    left: 10px !important;
-    right: auto !important;
-    z-index: 98 !important;      /* above page content, BELOW the sidebar (99/100) and every pop-up (200+), so pop-ups cover it instead of it floating over them */
+  /* ───────────── 1. BACK BUTTON: round, icon only, in the sub-page's own title row ─────────────
+     It sits at the END of the title row (just before the ⋮ menu when there is one), never in the page header.
+     Main pages have no back button on phones. The class is repeated so these rules also win over the
+     more specific back-button rules some pages (Finance) have. */
+  .back-btn.back-btn.back-btn,
+  .msc-back-btn.msc-back-btn.msc-back-btn,
+  .cert-back-btn.cert-back-btn.cert-back-btn,
+  .ex-back.ex-back.ex-back,
+  .am-back.am-back.am-back {
+    position: static !important;
+    order: 5 !important;
+    flex: 0 0 36px !important;
+    align-self: center !important;
     width: 36px !important;
     height: 36px !important;
     min-width: 0 !important;
     min-height: 0 !important;
     margin: 0 !important;
+    margin-inline-start: auto !important;
     padding: 0 !important;
     gap: 0 !important;
     display: inline-flex !important;
@@ -51,56 +54,46 @@
     border: 1px solid var(--mu-border) !important;
     background: var(--mu-card) !important;
     color: var(--mu-text) !important;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, .28) !important;
+    box-shadow: none !important;
     font-size: 0 !important;            /* hides the "Back" / "Back to Classes" words, keeps the arrow */
     line-height: 1;
     transform: none !important;
     -webkit-tap-highlight-color: transparent;
   }
-  .back-btn i,
-  .msc-back-btn i,
-  .cert-back-btn i,
-  .ex-back i,
-  .am-back i { font-size: 14px !important; margin: 0 !important; }
-  .back-btn:active,
-  .msc-back-btn:active,
-  .cert-back-btn:active,
-  .ex-back:active,
-  .am-back:active { transform: scale(.92) !important; }
+  .back-btn.back-btn.back-btn i,
+  .msc-back-btn.msc-back-btn.msc-back-btn i,
+  .cert-back-btn.cert-back-btn.cert-back-btn i,
+  .ex-back.ex-back.ex-back i,
+  .am-back.am-back.am-back i { font-size: 14px !important; margin: 0 !important; }
+  .back-btn.back-btn.back-btn:active,
+  .msc-back-btn.msc-back-btn.msc-back-btn:active,
+  .cert-back-btn.cert-back-btn.cert-back-btn:active,
+  .ex-back.ex-back.ex-back:active,
+  .am-back.am-back.am-back:active { transform: scale(.92) !important; }
 
-  /* Some pages (Finance) have their own, more specific back-button rules.
-     Repeating the class three times makes ours win on every page. */
-  .back-btn.back-btn.back-btn,
-  .msc-back-btn.msc-back-btn.msc-back-btn,
-  .cert-back-btn.cert-back-btn.cert-back-btn,
-  .ex-back.ex-back.ex-back,
-  .am-back.am-back.am-back {
-    position: fixed !important;
-    top: var(--mu-top) !important;
-    left: 10px !important;
-    right: auto !important;
-    bottom: auto !important;
-    width: 36px !important;
-    height: 36px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    transform: none !important;
-    font-size: 0 !important;
-    align-self: auto !important;
-    order: 0 !important;
+  /* the ⋮ of the same row comes after the back button */
+  .stage-header > .mu-more-wrap,
+  .view-header > .mu-more-wrap,
+  .msc-stage-header > .mu-more-wrap { order: 6; margin-inline-start: 0; }
+
+  /* Certificates / Archive / Export pages: the button sits at the end of the title line */
+  .cert-page-header { position: relative; padding-inline-end: 46px !important; }
+  .cert-back-btn.cert-back-btn.cert-back-btn {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+    left: auto !important;
   }
+  [dir="rtl"] .cert-back-btn.cert-back-btn.cert-back-btn { right: auto !important; left: 0 !important; }
 
-  /* A "fixed" button is pinned to the SCREEN only if no parent has a transform.
-     attendance.css animates each .stage with a slide-up (transform), which would carry the back
-     button away with it, so on phones the stages fade in with opacity only. */
-  .stage, .cert-page-view, .fade-in, .page-title-section { animation: mu-fade .3s ease both !important; }
+  /* Examination: the title takes the free space, the button follows it */
+  .ex-title-main > div { flex: 1 1 auto; min-width: 0; }
 
-  /* only the top-most visible back button is shown (set by mobile-ui.js) */
-  .mu-back-hidden { visibility: hidden !important; pointer-events: none !important; }
+  /* the main Attendance screen is a main page: no back button there */
+  .back-btn.back-btn.back-btn[data-back="page"] { display: none !important; }
 
-  /* leave room at the left of the page header for the fixed back button */
-  body.mu-has-back .main-header,
-  body.mu-has-back .archive-center .main-header { padding-left: 46px !important; }
+  /* a page and its inner step can both have a back button: only the inner one shows (mobile-ui.js) */
+  .mu-back-hidden.mu-back-hidden.mu-back-hidden.mu-back-hidden { display: none !important; }
 
   /* ───────────── 2. THREE-DOT MENU ───────────── */
   .mu-more-wrap {
@@ -344,11 +337,31 @@
    ══════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
 
-  /* any transform-based page animation would carry the fixed back button away */
   .sub-page, .ex-root, .ex-root > *, .finance-cards-container { animation-name: mu-fade !important; animation-duration: .3s !important; transform: none; }
 
   /* ── Fees & Finance ── */
-  .page-title-section.sub-title-section { position: relative; padding-right: 42px; margin-bottom: 12px !important; }
+  .page-title-section.sub-title-section { position: relative; padding-inline: 42px; margin-bottom: 12px !important; }
+  /* the back button sits at the end of the title line; with a ⋮ there it moves just before it */
+  .sub-title-section .back-btn.back-btn.back-btn {
+    position: absolute !important;
+    top: 0 !important;
+    right: 0 !important;
+    left: auto !important;
+    z-index: 2;
+  }
+  .sub-title-section:has(> .mu-more-wrap:not(.mu-empty)) { padding-inline: 84px !important; }
+  .sub-title-section:has(> .mu-more-wrap:not(.mu-empty)) .back-btn.back-btn.back-btn { right: 42px !important; }
+  [dir="rtl"] .sub-title-section .back-btn.back-btn.back-btn { right: auto !important; left: 0 !important; }
+  [dir="rtl"] .sub-title-section:has(> .mu-more-wrap:not(.mu-empty)) .back-btn.back-btn.back-btn { left: 42px !important; }
+  [dir="rtl"] .page-title-section .mu-more-wrap { right: auto; left: 0; }
+  /* pages that start with the fee totals instead of a title: the button gets its own line above them */
+  .sub-title-section:has(> .fee-stats-row, > .fee-stats-row-compact) { padding-inline: 0 !important; }
+  .sub-title-section:has(> .fee-stats-row, > .fee-stats-row-compact) .back-btn.back-btn.back-btn {
+    position: static !important;
+    order: -1 !important;
+    align-self: flex-end !important;
+    margin: 0 0 10px auto !important;
+  }
   .page-title-section.sub-title-section .page-title { font-size: 18px !important; }
   .page-title-section.sub-title-section .page-description { font-size: 12.5px !important; }
   .page-title-section .mu-more-wrap { position: absolute; top: 0; right: 0; margin: 0; }
@@ -411,7 +424,6 @@
   .am-main-tabs button { height: 34px; font-size: 12.5px; }
   .an-new { width: 36px !important; height: 36px !important; }
   .am-btnrow button { height: 34px !important; padding: 0 14px !important; font-size: 12.5px !important; }
-  .am-head { padding-left: 52px !important; }       /* room for the fixed back button */
 }
 
 
@@ -419,9 +431,4 @@
 @media (max-width: 360px) {
   .school-branding .school-name { font-size: 11px !important; }
   .mu-menu { min-width: 170px; }
-}
-
-/* short landscape phones: the fixed back button must not cover the header */
-@media (max-width: 768px) and (max-height: 480px) and (orientation: landscape) {
-  .back-btn, .msc-back-btn, .cert-back-btn { width: 32px !important; height: 32px !important; top: 6px !important; }
 }
