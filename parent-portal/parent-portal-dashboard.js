@@ -174,12 +174,29 @@
     });
   }
 
+  // ---------- Features the school does not have ----------
+  // The super admin can lock Diary and Timetable; the school record lists what is locked.
+  function initLocks() {
+    const API = window.PortalAPI;
+    const paint = (school) => {
+      if (!school || !Array.isArray(school.locks)) return;
+      ['diary', 'timetable'].forEach((key) => {
+        document.querySelectorAll('.feature-card[data-feature="' + key + '"]').forEach((card) => {
+          card.style.display = school.locks.indexOf(key) !== -1 ? 'none' : '';
+        });
+      });
+    };
+    try { paint(JSON.parse(sessionStorage.getItem('portalSchoolBrand') || 'null')); } catch (e) { /* no cache yet */ }
+    if (API && API.school) API.school().then(paint).catch(() => { /* offline: keep what is shown */ });
+  }
+
   // ---------- Boot ----------
   function boot() {
     populateStudentCard();
     initDrawer();
     initFeatureCards();
     initProfileLinks();
+    initLocks();
     console.log('Dashboard ready for:', studentData.name);
   }
 

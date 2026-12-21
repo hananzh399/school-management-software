@@ -465,6 +465,10 @@
     S.cls = n; S.data.last = n; S.editLink = false; save(true); renderAll();
   }
   function showView(v) {
+    var adm = window.SoftSchoolAdmin, locked = function (k) { return !!(adm && adm.currentLocked && adm.currentLocked(k)); };
+    var noDiary = locked('diary'), noTable = locked('timetable');
+    if (noDiary) v = 'timetable'; else if (noTable) v = 'diary';
+    $('dy-switch').hidden = noDiary || noTable;                     // only one of the two is open: nothing to switch to
     var tt = v === 'timetable';
     $('view-diary').hidden = tt; $('view-timetable').hidden = !tt;
     $('dy-title').innerHTML = tt ? '<i class="fas fa-table"></i> Timetable' : '<i class="fas fa-book-open"></i> Diary';
@@ -526,6 +530,7 @@
     $('tt-class').addEventListener('change', function (e) { pickClass(e.target.value); });
     $('dy-date').addEventListener('change', function (e) { if (e.target.value) { S.date = e.target.value; renderPaper(); renderSide(); } });
     $('dy-switch').addEventListener('click', function () { location.hash = $('view-timetable').hidden ? 'timetable' : 'diary'; });
+    window.addEventListener('softschool:session-updated', function () { showView(location.hash === '#timetable' ? 'timetable' : 'diary'); });
     window.addEventListener('hashchange', function () { showView(location.hash === '#timetable' ? 'timetable' : 'diary'); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
     window.addEventListener('online', function () { if (!pulled) syncAll(); });

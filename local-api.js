@@ -715,7 +715,7 @@
   }
   async function settingsPortals(c) {
     var g = settingsGuard(c); if (g) return g;
-    var locked = lockError(c.sc, 'settings'); if (locked) return locked;
+    var locked = lockError(c.sc, 'settings') || lockError(c.sc, 'portals'); if (locked) return locked;
     var inc = c.body && typeof c.body === 'object' ? c.body : {};
     var raw = inc.config == null ? '' : String(inc.config);
     if (!raw.trim()) return fail(400, 'bad_config', 'config is required.');
