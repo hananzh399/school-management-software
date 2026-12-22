@@ -3718,11 +3718,6 @@ function initScanner() {
     }
 
     async function startScanner() {
-        // Digital attendance (ID card scanner) locked by the super admin.
-        if (window.SoftSchoolAdmin && window.SoftSchoolAdmin.currentLocked && window.SoftSchoolAdmin.currentLocked('digital_attendance')) {
-            stopScanner("Digital attendance is not available for your school.");
-            return;
-        }
         stopScanner("Starting camera…");
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             placeholder.querySelector("p").textContent = "This browser can't access the camera (a secure https:// or localhost page is required).";
@@ -4271,8 +4266,6 @@ function normalizeBiometricPath(raw) {
     // in Settings). Each slot only ever clicks its own Save button — it no
     // longer fires both at once regardless of which slot's time arrived.
     function triggerSave(key, label) {
-        // Auto attendance locked by the super admin: nothing is saved by itself.
-        if (window.SoftSchoolAdmin && window.SoftSchoolAdmin.currentLocked && window.SoftSchoolAdmin.currentLocked('auto_attendance')) return false;
         // Whatever status is currently showing for each row (biometric-marked,
         // manually tapped, or the default Absent) gets committed/"Done" now,
         // through the exact same click handler a manual save would use.
