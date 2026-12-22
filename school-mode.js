@@ -222,8 +222,29 @@
     }
     try {                                              // any server answer "blocked" / "offline_only" ends the session at once
       var nativeFetch = window.fetch;
-      if (nativeFetch) window.fetch = function () {
+      var sessionEndHandled = false;
+      // The login session lasts 6 hours. When the server says it has ended, go straight to the login page
+      // instead of leaving the person inside the app with "couldn't connect" errors.
+      // ("Remember me" on the login page signs them in again with a fresh session.)
+      function sessionExpired() {
+        if (sessionEndHandled) return;
+        sessionEndHandled = true;
+        try { var A = window.SoftSchoolAdmin; if (A && A.clearSession) A.clearSession(); } catch (e) { /* ignore */ }
+        try { localStorage.removeItem(SESSION_KEY); sessionStorage.removeItem('softschool_api_token'); } catch (e) { /* ignore */ }
+        window.location.href = 'index.html?session_expired=1';
+      }
+      function isSchoolApiCall(input) {
+        try {
+          var u = typeof input === 'string' ? input : (input && input.url) || '';
+          var path = new URL(u, window.location.href).pathname;
+          if (path.indexOf('/api/') !== 0) return false;
+          if (path === '/api/school/status') return true;
+          return !/^\/api\/(school|parent|parent-admin|admin|superadmin|app)(\/|$)/.test(path);
+        } catch (e) { return false; }
+      }
+      if (nativeFetch) window.fetch = function (input) {
         var p = nativeFetch.apply(this, arguments);
+        try { p.then(function (res) { if (res && res.status === 401 && isSchoolApiCall(input)) res.clone().json().then(function (j) { if (j && /session|log in again/i.test(String(j.error || j.message || ''))) sessionExpired(); }).catch(function () {}); }).catch(function () {}); } catch (e) { /* ignore */ }
         try { p.then(function (res) { if (res && res.status === 403) res.clone().json().then(function (j) { if (j && (j.error === 'blocked' || (j.error === 'offline_only' && !isApp()))) kickOut(j.error); }).catch(function () {}); }).catch(function () {}); } catch (e) { /* ignore */ }
         return p;
       };
