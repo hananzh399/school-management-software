@@ -60,12 +60,7 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
     { key: "biometric",  label: "Biometric Attendance", page: null }, // sub-feature inside attendance.html
     { key: "finance",    label: "Fees & Finance",     page: "manage-finance.html" },
     { key: "settings",   label: "Admin Settings",     page: "settings.html" },
-    { key: "diary",      label: "Diary",              page: null }, // diary.html also holds the timetable: see applyFeatureLocks()
-    { key: "timetable",  label: "Timetable",          page: null },
-    { key: "digital_attendance", label: "Digital Attendance (ID card scanner)", page: null },
-    { key: "auto_attendance",    label: "Auto Attendance (scheduled auto-save)", page: null }
-    // "whatsapp", "portals" and "website" are paid add-ons, not features of this list. They reach
-    // school.locks from the add-on switches of the super admin, so isFeatureLocked() works for them too.
+    { key: "whatsapp",   label: "WhatsApp Messages",  page: null } // sub-feature inside settings.html (Settings > WhatsApp tab)
   ];
 
   /* Map a filename to the feature key that guards it */
@@ -141,7 +136,10 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
       if (typeof onInvalid === "function") onInvalid(reason || "blocked");
     }
 
-    fetch(SCHOOL_API_BASE_URL + "/status?username=" + encodeURIComponent(username))
+    /* /status now needs the login token (it used to be public and leaked the school's internal id). */
+    var statusHeaders = {};
+    try { var tok = sessionStorage.getItem("softschool_api_token"); if (tok) statusHeaders.Authorization = "Bearer " + tok; } catch (e) {}
+    fetch(SCHOOL_API_BASE_URL + "/status?username=" + encodeURIComponent(username), { headers: statusHeaders })
       .then(function (res) {
         /* Only a 404 definitively means "this school account no longer exists". */
         if (res.status === 404) return { __invalid: true };
@@ -242,42 +240,6 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
     return isFeatureLocked(school, "whatsapp");
   }
 
-  function currentLocked(key) { return isFeatureLocked(getCurrentSchool(), key); }
-
-  /* Sub-features that live inside another page: hidden when locked, shown again when opened.
-     Runs on load and again whenever a fresh school record arrives. */
-  const LOCK_HIDES = {
-    digital_attendance: "#open-scanner-btn",
-    auto_attendance: "#autosave-strip, #tab-attendance-timing .timing-grid",
-    portals: "#tab-btn-portals, #tab-portals, #spa",
-    website: "#tab-btn-website, #tab-website"
-  };
-  function applyFeatureLocks() {
-    const css = Object.keys(LOCK_HIDES).filter(currentLocked)
-      .map(k => LOCK_HIDES[k] + "{display:none!important}").join("\n");
-    let st = document.getElementById("softschool-feature-locks");
-    if (!st) { st = document.createElement("style"); st.id = "softschool-feature-locks"; document.head.appendChild(st); }
-    if (st.textContent !== css) st.textContent = css;
-
-    /* One menu link opens the page that holds both Diary and Timetable. */
-    const noDiary = currentLocked("diary"), noTable = currentLocked("timetable");
-    document.querySelectorAll('.sidebar-nav a[href^="diary.html"]').forEach(a => {
-      a.style.display = noDiary && noTable ? "none" : "";
-      a.setAttribute("href", noDiary && !noTable ? "diary.html#timetable" : "diary.html");
-      const label = a.querySelector("span"), icon = a.querySelector("i");
-      if (label) label.textContent = noDiary && !noTable ? "Timetable" : "Diary";
-      if (icon) icon.className = "fas " + (noDiary && !noTable ? "fa-table" : "fa-book-open");
-    });
-    if (path === "diary.html" && noDiary && noTable) { window.location.replace("main.html?locked=diary"); return; }
-
-    /* Looking at a settings tab that just became locked: go to the first one that is still there. */
-    const open = document.querySelector("#tab-btn-portals.active, #tab-btn-website.active");
-    if (open && getComputedStyle(open).display === "none") {
-      const first = Array.from(document.querySelectorAll(".tab-btn")).find(b => getComputedStyle(b).display !== "none");
-      if (first) first.click();
-    }
-  }
-
   function authenticateSchool(username, password) {
     const schools = getSchools();
     const uname = (username || "").trim().toLowerCase();
@@ -341,7 +303,7 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
     FEATURES: FEATURES,
     getSchools, saveSchools, getSession, setSession, clearSession, revalidateSession,
     addSchool, updateSchool, deleteSchool, getSchoolById,
-    isFeatureLocked, currentLocked, isWhatsAppBanned, authenticateSchool, getCurrentSchool, studentCount,
+    isFeatureLocked, isWhatsAppBanned, authenticateSchool, getCurrentSchool, studentCount,
     getSchoolPrefix, nextStaffId
   };
 
@@ -410,10 +372,6 @@ const SCHOOL_API_BASE_URL = "https://thesoftschool.com/api/school";
     revalidateSession(function (reason) {
       window.location.href = reason === "blocked" ? "index.html?blocked=1" : "index.html";
     });
-
-    applyFeatureLocks();
-    window.addEventListener("softschool:session-updated", applyFeatureLocks);
-    document.addEventListener("DOMContentLoaded", applyFeatureLocks);
 
     document.addEventListener("DOMContentLoaded", function () {
       /* Update school name/logo wherever it appears on the page */

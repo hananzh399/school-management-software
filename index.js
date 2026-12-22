@@ -74,6 +74,11 @@ window.__goAfterSplash = function (url) {
       setTimeout(() => showToast("Your school's plan has expired. Please contact support to renew.", "error"), 400);
     });
   }
+  if (params.get("session_expired")) {
+    window.addEventListener("DOMContentLoaded", () => {
+      setTimeout(() => showToast("Your session ended. Please log in again.", "error"), 400);
+    });
+  }
   if (params.get("blocked")) {
     window.addEventListener("DOMContentLoaded", () => {
       setTimeout(() => showToast("Your school's access has been suspended. Please contact support.", "error"), 400);
