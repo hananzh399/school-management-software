@@ -2751,7 +2751,8 @@ window.addEventListener("hashchange", routeSuperAdminView);
 
 /* ══════════════ EVENT IMAGE ══════════════
    One picture shown to everyone after the splash screen (EventImageController). Kept at good quality:
-   files up to 3 MB are sent exactly as chosen; bigger ones are only scaled down to 2400 px with JPEG quality 0.95. */
+   files up to 3 MB are sent exactly as chosen; bigger ones are only scaled down to 2400 px with JPEG quality 0.95.
+   If the server refuses the full-size picture, a smaller copy (about 700 KB) is sent automatically. */
 (function () {
   const panel = document.getElementById("eventImageOverlay");
   const input = document.getElementById("eventImageInput");
@@ -2811,20 +2812,44 @@ window.addEventListener("hashchange", routeSuperAdminView);
     chosen = f; fileLbl.textContent = f.name;
     showPreview(f);
   });
-  document.getElementById("eventImageSave").addEventListener("click", async function () {
-    if (!chosen) { saToast("Choose an image first.", "error"); return; }
-    this.disabled = true; showError("");
+  const saveBtn = document.getElementById("eventImageSave");
+  const SAVE_HTML = saveBtn.innerHTML;
+  const SMALL_KB = 700;                 // with base64 this stays under the usual 1 MB web server limit
+  async function send(data) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 90000);        // never wait forever
     try {
-      const data = await prepare(chosen);
-      await apiRequest("/app-event", { method: "PUT", body: JSON.stringify({ image: data }) });
+      const r = await apiRequest("/app-event", { method: "PUT", body: JSON.stringify({ image: data }), signal: ctl.signal });
+      if (!r || !r.active) throw new Error("The server did not keep the image.");
+    } catch (err) {
+      if (err.name === "AbortError") throw new Error("The server took too long to answer.");
+      throw err;
+    } finally { clearTimeout(timer); }
+  }
+  saveBtn.addEventListener("click", async () => {
+    if (!chosen) { showError("Choose an image first."); return; }
+    const file = chosen;
+    let reduced = false;
+    saveBtn.disabled = true; input.disabled = true; showError("");
+    saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading…';
+    try {
+      const data = await prepare(file);
+      try { await send(data); }
+      catch (err) {
+        if (/session expired/i.test(err.message) || data.length * 0.75 <= SMALL_KB * 1024) throw err;
+        saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Trying a smaller copy…';
+        reduced = true;
+        await send(await compressLogoFile(file, SMALL_KB, 2000));
+      }
       clearChosen();
-      saToast("Event image is now live for everyone.", "success");
+      saToast(reduced ? "Event image is now live (the server only accepted a smaller copy)." : "Event image is now live for everyone.", "success");
       load();
     } catch (err) {
-      const why = /\(413\)/.test(err.message) ? "the web server refused the file because it is too large. Choose a smaller image." : err.message;
+      const why = /\(413\)/.test(err.message) ? "the web server refused the file because it is too large."
+        : /failed to fetch|networkerror|load failed/i.test(err.message) ? "could not reach the server, or it refused the upload."
+        : err.message;
       showError("Couldn't upload: " + why);
-    }
-    finally { this.disabled = false; }
+    } finally { saveBtn.disabled = false; input.disabled = false; saveBtn.innerHTML = SAVE_HTML; }
   });
   document.getElementById("eventImageDelete").addEventListener("click", async function () {
     if (!confirm("Delete the event image? It will stop showing on the website and in the Android app.")) return;
@@ -2872,6 +2897,100 @@ async function initSuperAdminApp() {
   }
   wire("btnPlanManagement", "planHubOverlay");
   wire("btnAppVersionHub", "appHubOverlay");
+  wire("btnPaymentManagement", "paymentHubOverlay");
+
+  /* Payment Management → Mode Fees → Hybrid / Offline / Online */
+  const payHub = document.getElementById("paymentHubOverlay");
+  const feesOv = document.getElementById("modeFeesOverlay");
+  const openFees = document.getElementById("btnOpenModeFees");
+  if (feesOv && openFees) {
+    openFees.addEventListener("click", () => feesOv.classList.add("open"));
+    const closeFees = () => feesOv.classList.remove("open");
+    feesOv.addEventListener("click", (e) => {
+      if (e.target === feesOv || e.target.closest("[data-modefees-close]")) { closeFees(); return; }
+      const modeBtn = e.target.closest("[data-fee-mode]");
+      if (modeBtn) { closeFees(); openModeFeePrice(modeBtn.getAttribute("data-fee-mode")); }
+    });
+    const backBtn = document.getElementById("modeFeesBack");
+    if (backBtn) backBtn.addEventListener("click", () => { closeFees(); if (payHub) payHub.classList.add("open"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeFees(); });
+  }
+
+  /* ── Price per student for the chosen mode (view + update) ──
+     Server: GET/PUT /mode-fees  ->  { online, hybrid, offline }  (Rs per student).
+     If the server has no such endpoint yet, the values are kept in this browser instead. */
+  const priceOv = document.getElementById("modeFeePriceOverlay");
+  if (!priceOv) return;
+  const LABELS = { online: "Online", hybrid: "Hybrid", offline: "Offline" };
+  const CACHE_KEY = "sa_mode_fees";
+  const nameEl = document.getElementById("modeFeePriceName");
+  const curEl = document.getElementById("modeFeeCurrent");
+  const inputEl = document.getElementById("modeFeeInput");
+  const hintEl = document.getElementById("modeFeeHint");
+  const saveBtn = document.getElementById("modeFeePriceSave");
+  let fees = { online: 0, hybrid: 0, offline: 0 };
+  let current = "online";
+  let remote = true;
+
+  const readCache = () => { try { return JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch (e) { return {}; } };
+  const writeCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(fees)); } catch (e) {} };
+  const paint = () => {
+    const v = Number(fees[current]) || 0;
+    curEl.textContent = v > 0 ? fmtRate(v) + " / student" : "Not set yet";
+    inputEl.value = v > 0 ? v : "";
+  };
+  const closePrice = () => { priceOv.hidden = true; };
+  const backToModes = () => { closePrice(); document.getElementById("modeFeesOverlay").classList.add("open"); };
+
+  async function openModeFeePrice(mode) {
+    current = mode;
+    nameEl.textContent = LABELS[mode] || mode;
+    hintEl.textContent = "";
+    curEl.textContent = "Loading…";
+    inputEl.value = "";
+    priceOv.hidden = false;
+    try {
+      const data = await apiRequest("/mode-fees");
+      fees = Object.assign({ online: 0, hybrid: 0, offline: 0 }, data || {});
+      remote = true;
+      writeCache();
+    } catch (err) {
+      if (err && /session expired/i.test(err.message)) return;
+      fees = Object.assign({ online: 0, hybrid: 0, offline: 0 }, readCache());
+      remote = false;
+      hintEl.textContent = "Server price list not reachable — showing and saving on this browser only.";
+    }
+    paint();
+    inputEl.focus();
+  }
+
+  saveBtn.addEventListener("click", async function () {
+    const raw = inputEl.value.trim();
+    const val = Number(raw);
+    if (raw === "" || !Number.isFinite(val) || val < 0) { saToast("Enter a valid price per student", "error"); return; }
+    this.disabled = true;
+    const next = Object.assign({}, fees, { [current]: val });
+    try {
+      if (remote) {
+        const saved = await apiRequest("/mode-fees", { method: "PUT", body: JSON.stringify(next) });
+        fees = Object.assign(next, saved || {});
+      } else {
+        fees = next;
+      }
+      writeCache();
+      paint();
+      saToast(LABELS[current] + " price updated to " + fmtRate(val) + " / student", "success");
+    } catch (err) { saToast("Couldn't save: " + err.message, "error"); }
+    finally { this.disabled = false; }
+  });
+  inputEl.addEventListener("keydown", (e) => { if (e.key === "Enter") saveBtn.click(); });
+  document.getElementById("modeFeePriceClose").addEventListener("click", closePrice);
+  document.getElementById("modeFeePriceBack").addEventListener("click", backToModes);
+  priceOv.addEventListener("click", (e) => { if (e.target === priceOv) closePrice(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePrice(); });
+
+  // openModeFeePrice is used by the Mode Fees click handler above
+  window.__openModeFeePrice = openModeFeePrice;
 })();
 
 /* Close the centered settings windows by clicking outside them or pressing Esc */
