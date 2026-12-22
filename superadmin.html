@@ -119,6 +119,8 @@
           <input type="file" id="eventImageInput" accept="image/jpeg,image/png,image/webp">
           <span class="sa-hint" id="eventImageFile">JPG, PNG or WebP, up to 6 MB</span>
         </div>
+        <div id="eventImagePreview" style="margin-bottom:14px;" hidden></div>
+        <div id="eventImageError" role="alert" style="margin-bottom:14px;color:var(--red-600);font-size:0.86rem;font-weight:600;" hidden></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
           <button type="button" class="sa-btn-add" id="eventImageSave"><i class="fas fa-check"></i> Upload &amp; show to everyone</button>
           <button type="button" class="sa-btn-danger" id="eventImageDelete"><i class="fas fa-trash"></i> Delete image</button>
@@ -658,7 +660,7 @@
   </div>
 </div>
 
-<script src="superadmin.js?v=20261222b"></script>
+<script src="superadmin.js?v=20261222c"></script>
 <script src="nav-back.js?v=3"></script>
 </body>
 </html>

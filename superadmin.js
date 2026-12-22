@@ -2757,7 +2757,30 @@ window.addEventListener("hashchange", routeSuperAdminView);
   const input = document.getElementById("eventImageInput");
   const cur = document.getElementById("eventImageCurrent");
   const fileLbl = document.getElementById("eventImageFile");
+  const preview = document.getElementById("eventImagePreview");
+  const errBox = document.getElementById("eventImageError");
+  const HINT = "JPG, PNG or WebP, up to 6 MB";
+  const IMG_STYLE = "max-width:260px;max-height:200px;border-radius:12px;border:1px solid var(--border);object-fit:contain;background:#fff;";
   let chosen = null;
+
+  /* Errors stay visible in the window (a toast disappears after 3 seconds). */
+  function showError(msg) { errBox.textContent = msg || ""; errBox.hidden = !msg; }
+  function clearChosen() { chosen = null; input.value = ""; fileLbl.textContent = HINT; preview.hidden = true; preview.innerHTML = ""; }
+  async function showPreview(f) {
+    preview.hidden = true; preview.innerHTML = "";
+    try {
+      const src = await readFile(f);
+      const img = new Image();
+      img.alt = "Preview of the chosen image"; img.style.cssText = IMG_STYLE;
+      await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error("That file isn't a valid image.")); img.src = src; });
+      if (chosen !== f) return;                       // another file was picked meanwhile
+      preview.innerHTML = '<div class="sa-hint" style="margin-bottom:6px;">Preview (not uploaded yet):</div>';
+      preview.appendChild(img); preview.hidden = false;
+    } catch (err) {
+      if (chosen !== f) return;
+      clearChosen(); showError(err.message);
+    }
+  }
 
   function readFile(f) { return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => bad(new Error("Couldn't read the file.")); r.readAsDataURL(f); }); }
   async function prepare(f) {
@@ -2775,23 +2798,32 @@ window.addEventListener("hashchange", routeSuperAdminView);
     try {
       const s = await apiRequest("/app-event");
       cur.innerHTML = s.active
-        ? '<div class="sa-hint" style="margin-bottom:6px;">Currently showing:</div><img alt="" src="https://thesoftschool.com/api/app/event/image?v=' + encodeURIComponent(s.id) + '" style="max-width:260px;max-height:200px;border-radius:12px;border:1px solid var(--border);object-fit:contain;background:#fff;">'
+        ? '<div class="sa-hint" style="margin-bottom:6px;">Currently showing:</div><img alt="" src="https://thesoftschool.com/api/app/event/image?v=' + encodeURIComponent(s.id) + '" style="' + IMG_STYLE + '">'
         : '<span class="sa-hint">No event image is set — nothing is shown.</span>';
     } catch (err) { if (!/session expired/i.test(err.message)) cur.innerHTML = '<span class="sa-hint">Could not load: ' + SSX.esc(err.message) + '</span>'; }
   }
-  document.getElementById("btnOpenEventImage").addEventListener("click", () => { panel.hidden = false; load(); });
+  document.getElementById("btnOpenEventImage").addEventListener("click", () => { panel.hidden = false; clearChosen(); showError(""); load(); });
   document.getElementById("eventImageClose").addEventListener("click", () => { panel.hidden = true; });
-  input.addEventListener("change", () => { chosen = input.files[0] || null; fileLbl.textContent = chosen ? chosen.name : "JPG, PNG or WebP, up to 6 MB"; });
+  input.addEventListener("change", () => {
+    showError("");
+    const f = input.files[0];
+    if (!f) { clearChosen(); return; }
+    chosen = f; fileLbl.textContent = f.name;
+    showPreview(f);
+  });
   document.getElementById("eventImageSave").addEventListener("click", async function () {
     if (!chosen) { saToast("Choose an image first.", "error"); return; }
-    this.disabled = true;
+    this.disabled = true; showError("");
     try {
       const data = await prepare(chosen);
       await apiRequest("/app-event", { method: "PUT", body: JSON.stringify({ image: data }) });
-      chosen = null; input.value = ""; fileLbl.textContent = "JPG, PNG or WebP, up to 6 MB";
+      clearChosen();
       saToast("Event image is now live for everyone.", "success");
       load();
-    } catch (err) { saToast("Couldn't upload: " + err.message, "error"); }
+    } catch (err) {
+      const why = /\(413\)/.test(err.message) ? "the web server refused the file because it is too large. Choose a smaller image." : err.message;
+      showError("Couldn't upload: " + why);
+    }
     finally { this.disabled = false; }
   });
   document.getElementById("eventImageDelete").addEventListener("click", async function () {
