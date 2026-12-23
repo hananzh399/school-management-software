@@ -280,6 +280,14 @@
       'set.principalHint': 'Signatory on certificates.',
       'set.regNo': 'Registration / EMIS No.',
       'set.regNoHint': 'If required by your board.',
+      'set.socialMedia': 'Social Media Accounts',
+      'set.socialMediaSub': 'Optional. Your website can show these links through the Website API.',
+      'set.socialFacebook': 'Facebook',
+      'set.socialInstagram': 'Instagram',
+      'set.socialYoutube': 'YouTube',
+      'set.socialTiktok': 'TikTok',
+      'set.socialHint': 'Paste the full link of your page. Optional.',
+      'set.socialBad': '{name}: paste the full link of your page, e.g. {example}',
 
       // ─── settings page: LANGUAGE card (this feature) ───
       'set.language': 'Language',
@@ -2406,6 +2414,14 @@
       'set.principalHint': 'اسناد پر دستخط کرنے والے۔',
       'set.regNo': 'رجسٹریشن / EMIS نمبر',
       'set.regNoHint': 'اگر آپ کا بورڈ مانگتا ہو۔',
+      'set.socialMedia': 'سوشل میڈیا اکاؤنٹس',
+      'set.socialMediaSub': 'اختیاری۔ آپ کی ویب سائٹ یہ لنک ویب سائٹ API کے ذریعے دکھا سکتی ہے۔',
+      'set.socialFacebook': 'فیس بک',
+      'set.socialInstagram': 'انسٹاگرام',
+      'set.socialYoutube': 'یوٹیوب',
+      'set.socialTiktok': 'ٹک ٹاک',
+      'set.socialHint': 'اپنے پیج کا مکمل لنک پیسٹ کریں۔ اختیاری۔',
+      'set.socialBad': '{name}: اپنے پیج کا مکمل لنک پیسٹ کریں، مثلاً {example}',
 
       // ─── settings page: LANGUAGE card ───
       'set.language': 'زبان',

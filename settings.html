@@ -9,7 +9,7 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261221d"></script>
+<script src="admin-i18n.js?v=20261224a"></script>
 <link rel="stylesheet" href="settings.css?v=20261221e">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
@@ -25,7 +25,7 @@
     <script src="school-mode.js"></script>
     <script src="auto-refresh.js"></script>
     <script src="local-db.js"></script>
-    <script src="local-api.js?v=20261218e"></script>
+    <script src="local-api.js?v=20261224a"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -184,6 +184,40 @@
             </div>
           </div>
 
+        </div>
+      </div>
+
+      <!-- Social media links: optional, given to the school's website through the Website API (/social-media) -->
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-share-alt"></i> <span data-i18n="set.socialMedia">Social Media Accounts</span></h2>
+            <p data-i18n="set.socialMediaSub">Optional. Your website can show these links through the Website API.</p>
+          </div>
+        </div>
+        <div class="variables-panel">
+          <div class="school-info-grid">
+            <div class="var-item">
+              <label for="school-social-facebook"><i class="fab fa-facebook-f"></i> <span data-i18n="set.socialFacebook">Facebook</span></label>
+              <input type="text" inputmode="url" id="school-social-facebook" class="var-input" dir="ltr" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="facebook.com/yourschool">
+              <div class="var-hint" data-i18n="set.socialHint">Paste the full link of your page. Optional.</div>
+            </div>
+            <div class="var-item">
+              <label for="school-social-instagram"><i class="fab fa-instagram"></i> <span data-i18n="set.socialInstagram">Instagram</span></label>
+              <input type="text" inputmode="url" id="school-social-instagram" class="var-input" dir="ltr" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="instagram.com/yourschool">
+              <div class="var-hint" data-i18n="set.socialHint">Paste the full link of your page. Optional.</div>
+            </div>
+            <div class="var-item">
+              <label for="school-social-youtube"><i class="fab fa-youtube"></i> <span data-i18n="set.socialYoutube">YouTube</span></label>
+              <input type="text" inputmode="url" id="school-social-youtube" class="var-input" dir="ltr" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="youtube.com/@yourschool">
+              <div class="var-hint" data-i18n="set.socialHint">Paste the full link of your page. Optional.</div>
+            </div>
+            <div class="var-item">
+              <label for="school-social-tiktok"><i class="fab fa-tiktok"></i> <span data-i18n="set.socialTiktok">TikTok</span></label>
+              <input type="text" inputmode="url" id="school-social-tiktok" class="var-input" dir="ltr" maxlength="300" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="tiktok.com/@yourschool">
+              <div class="var-hint" data-i18n="set.socialHint">Paste the full link of your page. Optional.</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -2013,7 +2047,7 @@
 
 <script src="shared-data.js?v=20261217b"></script>
 <script src="portal-catalog.js?v=20261218e"></script>
-<script src="settings.js?v=20261222a"></script>
+<script src="settings.js?v=20261224a"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>
