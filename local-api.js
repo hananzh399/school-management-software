@@ -519,6 +519,7 @@
   // ───────────── settings (school info, class fees, late fee, pay variables, attendance timing) ─────────────
   var SETTINGS_DEFAULTS = {
     schoolName: null, schoolAddress: null, schoolPhone: null, schoolPhoneAlt: null, schoolEmail: null, schoolWebsite: null, schoolPrincipal: null, schoolRegNo: null,
+    socialFacebook: null, socialInstagram: null, socialYoutube: null, socialTiktok: null,   // null = never set here (the server keeps its own), '' = cleared
     lateFeeEnabled: true, lateFeeDeadlineDay: 10, lateFeeType: 'fixed', lateFeeAmount: 200, lateFeeGrace: 0, billingCutoffDay: 25,
     voucherCopies: 2, voucherPages: 1,   // voucher printing: copies per voucher (1-4), pages per voucher (1-copies)
     siblingCombinedPay: false,            // Pay Bill: pay all siblings' fees from one sibling
@@ -535,6 +536,7 @@
                        'voucherCopies', 'voucherPages', 'voucherCopyNames', 'voucherStudentFields', 'siblingCombinedPay',
                        'payPenaltyType', 'payPenaltyValue', 'payBonus'];
   var SETTINGS_LANGUAGE = ['language'];
+  var SETTINGS_SOCIAL = ['socialFacebook', 'socialInstagram', 'socialYoutube', 'socialTiktok'];
   var SETTINGS_TIMING = ['autosave1Hour', 'autosave1Minute', 'autosave1Meridiem', 'autosave1Enabled', 'autosave2Hour', 'autosave2Minute', 'autosave2Meridiem', 'autosave2Enabled', 'dailyAbsentNotify'];
 
   async function metaGet(db, k) { var r = await db.query('SELECT v FROM meta WHERE k = ?', [k]); return r.length ? r[0].v : null; }
@@ -583,6 +585,8 @@
     // quietly put an Urdu portal back into English. Same rule as the server:
     // write it when the request carries a usable value, otherwise keep what is saved.
     if (inc.language === 'en' || inc.language === 'ur') next.language = inc.language;
+    // Social media links: same rule, only written when the request carries them ('' clears one).
+    SETTINGS_SOCIAL.forEach(function (k) { if (typeof inc[k] === 'string') next[k] = inc[k]; });
     var classes = Array.isArray(inc.classes) ? inc.classes : [];
     next.classes = classes.map(function (k) { return { className: k.className == null ? null : k.className, fee: k.fee == null ? null : k.fee, fund: k.fund == null ? null : k.fund, sections: k.sections == null ? null : k.sections }; });
     // a changed class fee is applied to the students already in that class (same as the server)
@@ -731,6 +735,7 @@
     var locked = lockError(c.sc, 'settings'); if (locked) return locked;
     var kept = (await settingsLoad(c.db, c.sc)).portalConfig;   // portals are not "settings defaults": a reset keeps them
     var fresh = Object.assign({ id: 1, schoolId: c.sc.schoolId }, SETTINGS_DEFAULTS, { classes: [], portalConfig: kept == null ? null : kept });
+    SETTINGS_SOCIAL.forEach(function (k) { fresh[k] = ''; });   // '' (not null) so the hybrid upload clears them on the server too
     await settingsStore(c.db, fresh);
     return json(200, fresh);
   }

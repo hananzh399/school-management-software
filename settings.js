@@ -1762,6 +1762,26 @@ function addClassCard() {
 // ═══════════════════════════════════════════════
 //  SCHOOL INFO / CONTACT DETAILS
 // ═══════════════════════════════════════════════
+// Social media links (all optional): the link must be on the platform's own site.
+// Same rules as SocialLinks.java on the server.
+const SOCIAL_FIELDS = [
+  { id: 'school-social-facebook',  key: 'socialFacebook',  name: 'Facebook',  hosts: ['facebook.com', 'fb.com', 'fb.me'],  example: 'https://facebook.com/yourschool' },
+  { id: 'school-social-instagram', key: 'socialInstagram', name: 'Instagram', hosts: ['instagram.com', 'instagr.am'],      example: 'https://instagram.com/yourschool' },
+  { id: 'school-social-youtube',   key: 'socialYoutube',   name: 'YouTube',   hosts: ['youtube.com', 'youtu.be'],          example: 'https://youtube.com/@yourschool' },
+  { id: 'school-social-tiktok',    key: 'socialTiktok',    name: 'TikTok',    hosts: ['tiktok.com'],                       example: 'https://tiktok.com/@yourschool' },
+];
+
+/** '' when empty, the full link ("https://" added when missing), or null when it is not a link on that site. */
+function socialLink(raw, hosts) {
+  let v = String(raw || '').trim();
+  if (!v) return '';
+  if (!v.includes('://')) v = 'https://' + v;
+  const m = /^https?:\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/[^\s\x00-\x1f\x7f-\x9f<>"'`{}|\\^]+$/i.exec(v);
+  if (!m || v.length > 300) return null;
+  const host = m[1].toLowerCase();
+  return hosts.some(h => host === h || host.endsWith('.' + h)) ? v : null;
+}
+
 function loadSchoolInfo() {
   const s = _serverSettings || {};
   // School name is no longer edited here — it is kept as-is on the server.
@@ -1772,6 +1792,7 @@ function loadSchoolInfo() {
   document.getElementById('school-website').value    = s.schoolWebsite   || '';
   document.getElementById('school-principal').value  = s.schoolPrincipal || '';
   document.getElementById('school-reg-no').value     = s.schoolRegNo     || '';
+  SOCIAL_FIELDS.forEach(f => { document.getElementById(f.id).value = s[f.key] || ''; });
 }
 
 function collectSchoolInfo() {
@@ -2410,6 +2431,19 @@ async function saveAll(opts = {}) {
   }
   Object.assign(schoolInfo, schoolInfoCheck.values);
 
+  // — Social media links — (optional; checked before saving, the box shows the full link once it is left)
+  const social = {};
+  for (const f of SOCIAL_FIELDS) {
+    const box = document.getElementById(f.id);
+    const link = socialLink(box.value, f.hosts);
+    if (link === null) {
+      say(Tp('set.socialBad', '{name}: paste the full link of your page, e.g. {example}').replace('{name}', f.name).replace('{example}', f.example));
+      return false;
+    }
+    if (document.activeElement !== box && box.value !== link) box.value = link;
+    social[f.key] = link;
+  }
+
   // SECURITY: validate class name / fee / fund the same way (allow-list
   // text + non-negative money) before they're pushed into `classes`.
   const classSchema = {
@@ -2443,6 +2477,7 @@ async function saveAll(opts = {}) {
     schoolWebsite:   schoolInfo.website,
     schoolPrincipal: schoolInfo.principal,
     schoolRegNo:     schoolInfo.regNo,
+    ...social,
 
     // NOTE: the New Admission field setup (admissionOptionalFields / admissionFieldConfig) is no
     // longer part of this page. It is edited from Student Management > "Edit Admission Form"
@@ -4566,7 +4601,16 @@ const WEB_API_ENDPOINTS = [
   ['/sections/events', 'Events', 'Events with their status (upcoming / completed).', '{ "section": "events", "data": [ { "title": "…", "date": "2027-01-15", "time": "09:30", "location": "…", "status": "upcoming", "image": "<file>" } ] }'],
   ['/stats', 'Total students and staff', 'Counted automatically from the app.', '{ "totalStudents": 412, "totalStaff": 37 }'],
   ['/classes', 'Classes and fees', 'All classes with sections, standard (monthly) fee and annual fee.', '{ "classes": [ { "className": "Class 1", "sections": ["A", "B"], "standardFee": 2500, "annualFee": 6000 } ] }'],
+  ['/school-info', 'School info (all contact details)', 'Address, phone, WhatsApp number, email, website, principal, registration number and social media links from Info & Setting, in one answer. A field you left empty is "".',
+    '{ "address": "…", "phone": "057-1234567", "whatsappNumber": "0300-1234567", "email": "info@yourschool.edu.pk", "website": "www.yourschool.edu.pk", "principalName": "…", "registrationNumber": "…", "socialMedia": { "facebook": "https://facebook.com/yourschool", "instagram": "", "youtube": "", "tiktok": "" } }'],
+  ['/contact-phone', 'Contact phone', 'The contact phone from Info & Setting.', '{ "phone": "057-1234567" }'],
+  ['/whatsapp-number', 'Alternate / WhatsApp number', 'The alternate / WhatsApp number from Info & Setting.', '{ "whatsappNumber": "0300-1234567" }'],
+  ['/address', 'School address', 'The school address from Info & Setting.', '{ "address": "Main Road, Attock" }'],
   ['/email', 'School email', 'The school email address from Info & Setting.', '{ "email": "info@yourschool.edu.pk" }'],
+  ['/website-address', 'Website address', 'The website address from Info & Setting.', '{ "website": "www.yourschool.edu.pk" }'],
+  ['/principal', 'Principal / head name', 'The principal / head name from Info & Setting.', '{ "principalName": "…" }'],
+  ['/registration-number', 'Registration / EMIS number', 'The registration / EMIS number of the school from Info & Setting.', '{ "registrationNumber": "…" }'],
+  ['/social-media', 'Social media links', 'Facebook, Instagram, YouTube and TikTok links from Info & Setting. Show only the ones that are not empty.', '{ "facebook": "https://facebook.com/yourschool", "instagram": "", "youtube": "https://youtube.com/@yourschool", "tiktok": "" }'],
   ['/result?regNo=REG_NO&name=FULL_NAME', 'Student result', 'One student\'s results by registration number AND full name (both must match). Only results you have sent to parents.',
     '{ "student": { "name": "Ali Raza", "regNo": "ABC_77001", "className": "Class 5", "section": "A" }, "results": [ { "session": "2025-2026", "term": "first-term", "termName": "First Term", "subjects": [ { "name": "Maths", "total": 100, "obtained": 88, "absent": false } ], "totalMarks": 100, "obtainedMarks": 88, "percentage": 88 } ] }'],
 ];
