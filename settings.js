@@ -152,10 +152,39 @@ function syncVoucherPagesOptions() {
   if ((parseInt(pagesEl.value, 10) || 1) > copies) pagesEl.value = String(copies);
 }
 
+/** "Print 2 Students on 1 Page" exists only for 2 copies: with any other number it is off and locked. */
+function syncTwoPerPage() {
+  const el = document.getElementById('voucher-two-per-page');
+  if (!el) return;
+  const ok = document.getElementById('voucher-copies').value === '2';
+  if (!ok) el.checked = false;
+  el.disabled = !ok;
+  document.getElementById('voucher-two-bar').classList.toggle('is-off', !ok);
+  document.getElementById('voucher-two-need').style.display = ok ? 'none' : '';
+}
+
+function _twoPerPageOn() {
+  const el = document.getElementById('voucher-two-per-page');
+  return !!(el && el.checked && !el.disabled);
+}
+
+/** Preview of a class print with two students on each page. */
+function _twoPerPagePreviewHTML() {
+  const names = currentVoucherCopyNames().slice(0, 2);
+  const word = Tp('set.vpStudent', 'Student');
+  const half = (n) => '<div class="vp-two-student"><b>' + SSX.esc(word) + ' ' + n + '</b><div>' +
+    names.map((c, i) => '<div class="vp-copy vp-copy--' + (i + 1) + '">' + SSX.esc(c) + '</div>').join('') + '</div></div>';
+  return '<div class="vp-pages"><div class="vp-page-wrap"><div class="vp-page vp-two">' + half(1) +
+      '<div class="vp-two-line"></div>' + half(2) + '</div><div class="vp-page-cap">' + SSX.esc(Tp('set.vpPage', 'Page')) + ' 1 · A4</div></div></div>' +
+    '<p class="vp-note"><i class="fas fa-scissors"></i> ' + SSX.esc(Tp('set.twoNote',
+      'All students, class and section printing: the line is in the middle of the paper, so a stack can be cut in one go. A voucher too long for half a page gets its own page.')) + '</p>';
+}
+
 /** Small picture of the A4 pages with the copies each one will hold. */
 function renderVoucherLayoutPreview() {
   const box = document.getElementById('voucher-layout-preview');
   if (!box) return;
+  if (_twoPerPageOn()) { box.innerHTML = _twoPerPagePreviewHTML(); return; }
   const copies = document.getElementById('voucher-copies').value;
   const pages  = document.getElementById('voucher-pages').value;
   const plan = voucherPagePlan(copies, pages);
@@ -183,6 +212,9 @@ function loadVoucherPrint() {
   if (!copiesEl || !pagesEl) return;
   copiesEl.value = String(v.copies);
   pagesEl.value  = String(v.pages);
+  const two = document.getElementById('voucher-two-per-page');
+  if (two) two.checked = s.voucherTwoPerPage === true;
+  syncTwoPerPage();
 
   // Copy names: a box shows the saved name only when it differs from the standard one,
   // so the standard name stays a placeholder.
@@ -201,6 +233,17 @@ function loadVoucherPrint() {
             .map(f => ({ key: f.key, label: String(f.label || voucherFieldName(f.key)) }))
     : VOUCHER_DEFAULT_STUDENT_FIELDS.map(key => ({ key, label: VOUCHER_STUDENT_FIELD_CATALOG[key] }));
 
+  renderVoucherSort(s.voucherSortBy || 'random');
+  const cw = document.getElementById('voucher-sort-classwise');
+  if (cw) cw.checked = s.voucherSortClassWise !== false;
+
+  // Picture box: student photo unless the QR code was switched on.
+  const qrImg = String(s.voucherQrImage || '');
+  _voucherQrImage = VOUCHER_QR_RE.test(qrImg) ? qrImg : '';
+  const picEl = document.getElementById(s.voucherQrEnabled === true ? 'voucher-pic-qr' : 'voucher-pic-photo');
+  if (picEl) picEl.checked = true;
+  renderVoucherQr();
+
   syncVoucherPagesOptions();
   syncCopyNameBoxes();
   renderVsfList();
@@ -210,6 +253,131 @@ function loadVoucherPrint() {
   const sib = document.getElementById('sibling-combined-pay');
   if (sib) sib.checked = s.siblingCombinedPay === true;
 }
+
+// ── Print order of vouchers ──
+/** What vouchers can be sorted by: [{ key, label }]. Own fields only when they hold whole numbers. */
+function voucherSortOptions() {
+  const cat = voucherFieldCatalog();
+  const builtIn = ['regNo', 'rollNo'].filter(k => cat.some(f => f.key === k))
+    .map(k => ({ key: k, label: _admissionFormSetup().renamed[k]
+      || (k === 'regNo' ? Tp('set.sortReg', 'Registration Number') : Tp('set.sortRoll', 'Roll Number')) }));
+  return [{ key: 'random', label: Tp('set.sortRandom', 'Random (no fixed order)') }]
+    .concat(builtIn, cat.filter(f => f.custom && f.type === 'number').map(f => ({ key: f.key, label: f.label })));
+}
+
+/** `key` = the option to select; one that no longer exists (deleted field) falls back to Random. */
+function renderVoucherSort(key) {
+  const el = document.getElementById('voucher-sort-by');
+  if (!el) return;
+  const options = voucherSortOptions();
+  const want = key || el.value;
+  el.innerHTML = options.map(o => `<option value="${SSX.esc(o.key)}">${SSX.esc(o.label)}</option>`).join('');
+  el.value = options.some(o => o.key === want) ? want : 'random';
+}
+
+// ── Picture on Voucher: student photo or the school's payment QR code ──
+// The image is kept when "Student Photo" is chosen, so the QR code can be switched on again
+// without uploading it a second time.
+const VOUCHER_QR_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+const VOUCHER_QR_MAX_CHARS = 400000;   // the server's limit
+let _voucherQrImage = '';
+
+function _voucherQrOn() {
+  const el = document.getElementById('voucher-pic-qr');
+  return !!(el && el.checked);
+}
+
+function renderVoucherQr() {
+  const panel = document.getElementById('vq-panel');
+  if (!panel) return;
+  panel.hidden = !_voucherQrOn();
+  document.getElementById('vq-preview').innerHTML = _voucherQrImage
+    ? `<img src="${_voucherQrImage}" alt="QR code"><span>Scan to Pay</span>` : '<i class="fas fa-qrcode"></i>';
+  document.getElementById('vq-upload-label').textContent = _voucherQrImage
+    ? Tp('set.vqChange', 'Change QR Code') : Tp('set.vqUpload', 'Upload QR Code');
+  document.getElementById('vq-remove').style.display = _voucherQrImage ? '' : 'none';
+  document.getElementById('vq-warn').style.display = _voucherQrImage ? 'none' : '';
+}
+
+function _voucherQrChanged() {
+  renderVoucherQr();
+  mainAutoSave.schedule(150);
+  refreshVoucherSampleIfOpen();
+}
+
+function removeVoucherQr() {
+  _voucherQrImage = '';
+  _voucherQrChanged();
+}
+
+/** Uploaded picture -> small square data URI: empty border cut off (so the code prints as large as
+ *  possible), a white margin put back (scanners need one), at most about 930 px. */
+async function _prepareVoucherQr(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const canvas = (cw, ch) => {
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.fillStyle = '#fff'; x.fillRect(0, 0, cw, ch); x.imageSmoothingQuality = 'high';
+      return [c, x];
+    };
+    const [src, sx] = canvas(w, h);
+    sx.drawImage(img, 0, 0, w, h);
+
+    // Box around everything that differs from the top-left corner's colour.
+    const d = sx.getImageData(0, 0, w, h).data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 90) {
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < 0) throw new Error('blank');
+    // A dark or coloured background is part of the picture: only a light border is cut.
+    const light = d[0] + d[1] + d[2] > 600;
+    if (!light) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1; }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (Math.min(bw, bh) < 80) throw new Error('small');
+
+    // Keep the original pixels unless the picture is very large: resizing by a little blurs
+    // the small squares and can make the code unreadable.
+    const big = Math.max(bw, bh), f = Math.min(1, 800 / big);
+    const cw = Math.round(bw * f), ch = Math.round(bh * f), pad = Math.round(Math.max(cw, ch) * 0.08);
+    const side = Math.max(cw, ch) + pad * 2;
+    const [out, ox] = canvas(side, side);
+    ox.drawImage(src, x0, y0, bw, bh, Math.round((side - cw) / 2), Math.round((side - ch) / 2), cw, ch);
+    let data = out.toDataURL('image/png');
+    if (data.length > 120000) data = out.toDataURL('image/jpeg', 0.9);
+    if (data.length > VOUCHER_QR_MAX_CHARS) throw new Error('large');
+    return data;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const file = document.getElementById('vq-file');
+  if (file) file.addEventListener('change', async () => {
+    const f = file.files && file.files[0];
+    file.value = '';                       // choosing the same file again must work
+    if (!f) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 10 * 1024 * 1024) {
+      showToast(Tp('set.vqBadType', 'Choose a PNG, JPG or WebP picture up to 10 MB.'), 'error'); return;
+    }
+    try { _voucherQrImage = await _prepareVoucherQr(f); }
+    catch (e) {
+      showToast(Tp('set.vqBad', 'This picture could not be used. Upload a clear picture of the QR code.'), 'error'); return;
+    }
+    _voucherQrChanged();
+  });
+  ['voucher-pic-photo', 'voucher-pic-qr'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', renderVoucherQr);   // saving is done by the page's auto-save
+  });
+});
 
 /** Only the name boxes for the chosen number of copies are shown. */
 function syncCopyNameBoxes() {
@@ -362,16 +530,19 @@ function _sampleVoucherCopyHTML(name, index) {
   return `
     <div class="sv-copy">
       <div class="sv-tag sv-tag--${index + 1}">${SSX.esc(name)}</div>
+      <div class="sv-top"><div class="sv-top-main">
       <div class="sv-head">
         <div class="sv-logo"><i class="fas fa-school"></i></div>
         <div class="sv-school">${SSX.esc(schoolName)}</div>
-        <div class="sv-photo"><i class="fas fa-user"></i></div>
       </div>
       <div class="sv-meta">
         <div><span>Challan No.</span><strong>${challan}</strong></div>
         <div><span>Issue Date</span><strong>${monthStr}</strong></div>
         <div><span>Due Date</span><strong>${fmt(due)}</strong></div>
       </div>
+      </div>${_voucherQrOn() && _voucherQrImage
+        ? `<div class="sv-qr"><img src="${_voucherQrImage}" alt="QR code"><span>Scan to Pay</span></div>`
+        : '<div class="sv-photo"><i class="fas fa-user"></i></div>'}</div>
       <div class="sv-divider"></div>
       ${grid ? `<div class="sv-grid">${grid}</div>` : ''}
       <table class="sv-fees">
@@ -416,7 +587,9 @@ function refreshVoucherSampleIfOpen() {
 document.addEventListener('DOMContentLoaded', () => {
   const copiesEl = document.getElementById('voucher-copies');
   const pagesEl  = document.getElementById('voucher-pages');
-  if (copiesEl) copiesEl.addEventListener('change', () => { syncVoucherPagesOptions(); syncCopyNameBoxes(); renderVoucherLayoutPreview(); });
+  if (copiesEl) copiesEl.addEventListener('change', () => { syncVoucherPagesOptions(); syncTwoPerPage(); syncCopyNameBoxes(); renderVoucherLayoutPreview(); });
+  const twoEl = document.getElementById('voucher-two-per-page');
+  if (twoEl) twoEl.addEventListener('change', renderVoucherLayoutPreview);
   if (pagesEl)  pagesEl.addEventListener('change', renderVoucherLayoutPreview);
 });
 
@@ -667,6 +840,8 @@ function _retranslateDynamicUi() {
   try { if (typeof renderAttendanceTiming === 'function') renderAttendanceTiming(); } catch (e) { /* ignore */ }
   try { if (typeof syncLateFeePrefix === 'function') syncLateFeePrefix(); } catch (e) { /* ignore */ }
   try { if (typeof updateLateFeePreview === 'function') updateLateFeePreview(); } catch (e) { /* ignore */ }
+  try { renderVoucherSort(); } catch (e) { /* ignore */ }
+  try { renderVoucherQr(); } catch (e) { /* ignore */ }
   try { if (typeof retranslatePortals === 'function') retranslatePortals(); } catch (e) { /* ignore */ }
   try { if (typeof renderWebsite === 'function' && _webLoaded) renderWebsite(); } catch (e) { /* ignore */ }
 }
@@ -2491,6 +2666,14 @@ async function saveAll(opts = {}) {
     siblingCombinedPay: !!(document.getElementById('sibling-combined-pay') || {}).checked,
     voucherCopyNames:     JSON.stringify(currentVoucherCopyNames()),
     voucherStudentFields: JSON.stringify(currentVoucherStudentFields()),
+    // Left out while the saved settings could not be loaded, so stored choices are never wiped.
+    ...(_serverSettings ? {
+      voucherTwoPerPage: _twoPerPageOn(),
+      voucherSortBy: document.getElementById('voucher-sort-by').value || 'random',
+      voucherSortClassWise: document.getElementById('voucher-sort-classwise').checked,
+    } : {}),
+    ...(_serverSettings || _voucherQrImage
+      ? { voucherQrEnabled: _voucherQrOn(), voucherQrImage: _voucherQrImage } : {}),
     lateFeeType:        lateFee.type,
     lateFeeAmount:      lateFee.amount,
     lateFeeGrace:       lateFee.grace,
@@ -2518,6 +2701,11 @@ async function saveAll(opts = {}) {
     _serverSettings = saved;
     _mirrorServerSettingsToLocalStorage(saved); // keep local cache + other pages in sync
     _lastSavedSig = sig;
+
+    // A server that has not been updated yet silently drops the QR code: say so, not "Saved".
+    if (payload.voucherQrEnabled && saved && saved.voucherQrEnabled === undefined) {
+      showToast(Tp('set.vqOldServer', 'The QR code was not saved: the server has to be updated first.'), 'error');
+    }
 
     showBadge();
 

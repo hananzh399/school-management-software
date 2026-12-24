@@ -524,6 +524,9 @@
     voucherCopies: 2, voucherPages: 1,   // voucher printing: copies per voucher (1-4), pages per voucher (1-copies)
     siblingCombinedPay: false,            // Pay Bill: pay all siblings' fees from one sibling
     voucherCopyNames: null, voucherStudentFields: null,   // JSON text; null = standard copy names / standard four details
+    voucherTwoPerPage: false,                             // two students on one A4 page (2 copies only)
+    voucherSortBy: 'random', voucherSortClassWise: true,  // print order of vouchers
+    voucherQrEnabled: false, voucherQrImage: null,        // payment QR code printed instead of the student photo ('' = removed)
     payPenaltyType: 'percent', payPenaltyValue: 3, payBonus: 1000,
     autosave1Hour: 10, autosave1Minute: 0, autosave1Meridiem: 'AM', autosave1Enabled: true,
     autosave2Hour: 2, autosave2Minute: 0, autosave2Meridiem: 'PM', autosave2Enabled: true,
@@ -587,6 +590,19 @@
     if (inc.language === 'en' || inc.language === 'ur') next.language = inc.language;
     // Social media links: same rule, only written when the request carries them ('' clears one).
     SETTINGS_SOCIAL.forEach(function (k) { if (typeof inc[k] === 'string') next[k] = inc[k]; });
+    if (typeof inc.voucherTwoPerPage === 'boolean') next.voucherTwoPerPage = inc.voucherTwoPerPage;
+    // Voucher print order: written only when sent, like the server does.
+    if (typeof inc.voucherSortBy === 'string') {
+      if (!/^(random|regNo|rollNo|custom_[a-z0-9_]{1,50})$/.test(inc.voucherSortBy)) return fail(400, 'bad_sort', 'This print order is not available.');
+      next.voucherSortBy = inc.voucherSortBy;
+    }
+    if (typeof inc.voucherSortClassWise === 'boolean') next.voucherSortClassWise = inc.voucherSortClassWise;
+    // Payment QR code on vouchers: same rule and same checks as the server.
+    if (typeof inc.voucherQrImage === 'string') {
+      if (inc.voucherQrImage.length > 400000 || !/^(data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2})?$/.test(inc.voucherQrImage)) return fail(400, 'bad_qr', 'The QR code image could not be used.');
+      next.voucherQrImage = inc.voucherQrImage;
+    }
+    if (typeof inc.voucherQrEnabled === 'boolean') next.voucherQrEnabled = inc.voucherQrEnabled;
     var classes = Array.isArray(inc.classes) ? inc.classes : [];
     next.classes = classes.map(function (k) { return { className: k.className == null ? null : k.className, fee: k.fee == null ? null : k.fee, fund: k.fund == null ? null : k.fund, sections: k.sections == null ? null : k.sections }; });
     // a changed class fee is applied to the students already in that class (same as the server)
@@ -735,6 +751,7 @@
     var locked = lockError(c.sc, 'settings'); if (locked) return locked;
     var kept = (await settingsLoad(c.db, c.sc)).portalConfig;   // portals are not "settings defaults": a reset keeps them
     var fresh = Object.assign({ id: 1, schoolId: c.sc.schoolId }, SETTINGS_DEFAULTS, { classes: [], portalConfig: kept == null ? null : kept });
+    fresh.voucherQrImage = '';
     SETTINGS_SOCIAL.forEach(function (k) { fresh[k] = ''; });   // '' (not null) so the hybrid upload clears them on the server too
     await settingsStore(c.db, fresh);
     return json(200, fresh);
@@ -986,6 +1003,58 @@
   async function finAllFines(c) { return json(200, (await finAll(c.db, 'STUDENT_FEE', decodeURIComponent(c.args[0]))).filter(function (f) { return f.fineAmount != null && f.fineAmount > 0; })); }
   async function finStatusAll(c) { return json(200, await finAll(c.db, 'STUDENT_FEE', decodeURIComponent(c.args[0]))); }
 
+  // ── advance fees: same rules as the server's FinanceController section 4b ──
+  // One row per movement; the student's advance is the sum of the signed amounts.
+  function money2(v) { return Math.round(nz(v) * 100) / 100; }
+  async function advRows(db, reg) { return (await finByReg(db, reg)).filter(function (x) { return x.recordType === 'FEE_ADVANCE'; }); }
+  async function advBalance(db, reg) { return money2((await advRows(db, reg)).reduce(function (t, x) { return t + nz(x.amount); }, 0)); }
+  async function advSave(db, sc, st, mk, amount, kind, note, iso) {
+    var x = newFin('FEE_ADVANCE', sc);
+    x.regNo = st.regNo; x.studentName = st.fullName == null ? null : st.fullName; x.studentClass = st.studentClass == null ? null : st.studentClass;
+    x.section = st.section == null ? null : st.section; x.guardianName = st.guardianName == null ? null : st.guardianName;
+    x.monthKey = mk; x.amount = money2(amount); x.paymentStatus = kind; x.reason = note == null ? '' : String(note).trim().slice(0, 250);
+    applyPaymentDate(x, iso == null ? null : String(iso));
+    return finSave(db, x);
+  }
+  async function advApply(db, sc, bill) {                  // pay what is still open on this bill from the advance
+    var open = money2(bill.remainingBalance);
+    if (open < 0.01) return;
+    var use = money2(Math.min(open, await advBalance(db, bill.regNo)));
+    if (use < 0.01) return;
+    var st = await studentOf(db, bill.regNo);
+    if (!st) return;
+    await advSave(db, sc, st, bill.monthKey, -use, 'Used', '', null);
+    bill.paidAmount = nz(bill.paidAmount) + use;
+    applyPaymentDate(bill, null); calcNet(bill);
+    await settleCovered(db, bill);
+    await finSave(db, bill);
+    await refreshCarrySnapshot(db, bill.regNo, bill.monthKey, nz(bill.remainingBalance));
+  }
+  async function advReturn(db, sc, bill, overBefore) {     // voucher edited down: the freed part goes back to the advance
+    var freed = Math.max(0, nz(bill.paidAmount) - nz(bill.netPayable)) - overBefore;
+    if (freed < 0.01) return;
+    var taken = 0;
+    (await advRows(db, bill.regNo)).forEach(function (x) { if (x.paymentStatus !== 'Deposit' && x.monthKey === bill.monthKey) taken -= nz(x.amount); });
+    var back = money2(Math.min(freed, taken));
+    if (back < 0.01) return;
+    var st = await studentOf(db, bill.regNo);
+    if (!st) return;
+    await advSave(db, sc, st, bill.monthKey, back, 'Returned', 'Voucher edited', null);
+    bill.paidAmount = nz(bill.paidAmount) - back;
+    calcNet(bill); await finSave(db, bill);
+  }
+  async function finAdvances(c) {
+    var by = {}, order = [];
+    (await finAll(c.db, 'FEE_ADVANCE')).forEach(function (x) {
+      var k = String(x.regNo);
+      if (!by[k]) { by[k] = { regNo: k, balance: 0, deposited: 0, entries: [] }; order.push(k); }
+      by[k].balance += nz(x.amount);
+      if (x.paymentStatus === 'Deposit') by[k].deposited += nz(x.amount);
+      by[k].entries.push({ id: x.id, kind: x.paymentStatus, amount: nz(x.amount), monthKey: x.monthKey, date: x.lastTransactionDate, payDate: x.payDate, note: x.reason || '' });
+    });
+    return json(200, order.map(function (k) { by[k].balance = money2(by[k].balance); by[k].deposited = money2(by[k].deposited); return by[k]; }));
+  }
+
   async function finGenerate(c) {
     var b = c.body || {}, bad = needSchool(b); if (bad) return bad;
     var locked = lockError(c.sc, 'finance'); if (locked) return locked;
@@ -997,6 +1066,7 @@
       var tuition = numOrNull(b.baseTuitionFee, 'baseTuitionFee'), transport = numOrNull(b.transportFee, 'transportFee'), other = numOrNull(b.otherCharges, 'otherCharges'),
           disc = numOrNull(b.totalDiscountApplied, 'totalDiscountApplied'), fineTotal = numOrNull(b.totalFineCharged, 'totalFineCharged');
     } catch (e) { return badNum(e) || fail(400, e.message); }
+    var overBefore = Math.max(0, nz(f.paidAmount) - nz(f.netPayable));
     if (tuition != null || transport != null || other != null || disc != null || fineTotal != null) {
       if (tuition != null) f.baseTuitionFee = tuition;
       if (transport != null) f.transportFee = transport;
@@ -1005,6 +1075,8 @@
       if (fineTotal != null && fineTotal > nz(f.totalFineCharged)) f.totalFineCharged = fineTotal;
       calcNet(f); await finSave(c.db, f);
     }
+    await advReturn(c.db, c.sc, f, overBefore);
+    await advApply(c.db, c.sc, f);                         // a student who paid ahead: settled from the advance
     return json(200, f);                                   // (the WhatsApp voucher message is a server job: not sent from the phone)
   }
 
@@ -1033,9 +1105,16 @@
   async function finPay(c) {
     var b = c.body || {}, bad = needSchool(b); if (bad) return bad;
     var locked = lockError(c.sc, 'finance'); if (locked) return locked;
-    var reg = b.regNo == null ? null : String(b.regNo), mk = b.monthKey == null ? null : String(b.monthKey), amount, discount;
-    try { amount = numOrNull(b.amount, 'amount'); discount = b.discount == null ? 0 : numOrNull(b.discount, 'discount'); } catch (e) { return fail(400, e.message); }
+    var reg = b.regNo == null ? null : String(b.regNo), mk = b.monthKey == null ? null : String(b.monthKey), amount, discount, advance;
+    try { amount = numOrNull(b.amount, 'amount'); discount = b.discount == null ? 0 : numOrNull(b.discount, 'discount'); advance = b.advance == null ? 0 : money2(numOrNull(b.advance, 'advance')); } catch (e) { return fail(400, e.message); }
     if (isBlank(reg) || isBlank(mk) || amount == null) return fail(400, 'regNo, monthKey and amount are required.');
+    if (advance < 0) return fail(400, 'advance cannot be negative.');
+    var payer = advance > 0 ? await studentOf(c.db, reg) : null;
+    if (advance > 0 && !payer) return fail(400, 'Student not found.');
+    if (advance > 0 && amount === 0 && !(discount > 0)) {   // advance only: this month's bill is not touched or created
+      await advSave(c.db, c.sc, payer, mk, advance, 'Deposit', b.notes, b.paymentDate);
+      return json(200, { regNo: payer.regNo, advanceBalance: await advBalance(c.db, payer.regNo) });
+    }
     var master = await masterForPayment(c.db, c.sc, reg, mk);
     if (!master) return fail(400, 'Student not found.');
     master.paidAmount = nz(master.paidAmount) + amount;
@@ -1045,6 +1124,7 @@
     await settleCovered(c.db, master);
     await finSave(c.db, master);
     await refreshCarrySnapshot(c.db, reg, mk, nz(master.remainingBalance));
+    if (payer) await advSave(c.db, c.sc, payer, mk, advance, 'Deposit', b.notes, b.paymentDate);
     return json(200, master);
   }
 
@@ -1323,7 +1403,7 @@
     var track = overallLedger ? nz(overallLedger.remainingBalance) : carry;
     track = Math.max(track, pendAll);
     var moved = 0;
-    for (var i = 0; i < recs.length; i++) { if (recs[i].recordType === 'STUDENT_FEE' || recs[i].recordType === 'FINE') { recs[i].regNo = tgt; await finSave(c.db, recs[i]); moved++; } }
+    for (var i = 0; i < recs.length; i++) { if (recs[i].recordType === 'STUDENT_FEE' || recs[i].recordType === 'FINE' || recs[i].recordType === 'FEE_ADVANCE') { recs[i].regNo = tgt; await finSave(c.db, recs[i]); moved++; } }
     var mv = await moveBulk(c.db, 'vouchers', src, tgt, track, target), mc = await moveBulk(c.db, 'custom-fees', src, tgt, track, target);
     target.arrears = carry;
     await c.db.run('UPDATE students SET json = ?, dirty = 1, updated_at = ? WHERE id = ?', [JSON.stringify(target), Date.now(), tRows[0].id]);
@@ -1693,6 +1773,7 @@
     { m: 'GET',    re: /^\/api\/finance\/status\/([^/]+)\/([^/]+)$/,        fn: finStatus,        school: true },
     { m: 'GET',    re: /^\/api\/finance\/all-fines\/([^/]+)$/,               fn: finAllFines,      school: true },
     { m: 'GET',    re: /^\/api\/finance\/status-all\/([^/]+)$/,              fn: finStatusAll,     school: true },
+    { m: 'GET',    re: /^\/api\/finance\/fee-advances$/,                     fn: finAdvances,      school: true },
     { m: 'POST',   re: /^\/api\/finance\/generate-voucher$/,                 fn: finGenerate,      body: true, log: true },
     { m: 'POST',   re: /^\/api\/finance\/add-fine$/,                         fn: finAddFine,       body: true, log: true },
     { m: 'POST',   re: /^\/api\/finance\/pay$/,                              fn: finPay,           body: true, log: true },
@@ -2441,7 +2522,7 @@
       if (!r.ok) throw new Stop('finance not available (' + r.status + ')');
       return r.json();
     }
-    var rows = [];                                       // [type, month, reg, obj]
+    var rows = [], gotAdvances = false;                  // [type, month, reg, obj]
     function add(type, mk, reg, o) { var x = Object.assign({}, o); delete x.id; x.recordType = type; rows.push([type, mk == null ? null : mk, reg == null ? null : String(reg), JSON.stringify(x)]); }
     try {
       for (var i = 0; i < months.length; i++) {
@@ -2458,6 +2539,13 @@
       if (!Array.isArray(sal) || !Array.isArray(advs) || !drop || !Array.isArray(drop.records)) throw new Stop('unexpected server answer');
       sal.sort(function (a, b) { return Number(a.id) - Number(b.id); }).forEach(function (f) { add('SALARY', f.monthKey, f.staffId, f); });
       drop.records.slice().reverse().forEach(function (d) { add('DROPOUT_STAFF', null, d.staffId, d); });
+      try {                                                // advance fees; a server without them yet must not stop the rest
+        var fa = await get('/api/finance/fee-advances?' + q);
+        if (Array.isArray(fa)) {
+          fa.forEach(function (a) { (a.entries || []).forEach(function (e) { add('FEE_ADVANCE', e.monthKey, a.regNo, { regNo: a.regNo, monthKey: e.monthKey, amount: e.amount, paymentStatus: e.kind, lastTransactionDate: e.date, payDate: e.payDate, reason: e.note }); }); });
+          gotAdvances = true;
+        }
+      } catch (e) { if (!(e instanceof Stop) || !/not available/.test(e.message)) throw e; }
       var bulk = [];
       advs.forEach(function (a) {
         var st = a && a.paymentStatus;
@@ -2470,6 +2558,7 @@
       if (Number((await db.query('SELECT count(*) AS n FROM finance_ops'))[0].n) > 0) return;
       var sql = ["DELETE FROM finance WHERE record_type IN ('SALARY','ADVANCE','DROPOUT_STAFF')",
                  "DELETE FROM finance WHERE record_type IN ('STUDENT_FEE','FINE','LATE_FINE_WAIVER','VOUCHER_PRINT') AND month_key IN (" + months.map(function (m) { return lit(m); }).join(',') + ')'];
+      if (gotAdvances) sql.push("DELETE FROM finance WHERE record_type = 'FEE_ADVANCE'");
       var now = Date.now();
       rows.forEach(function (r) { sql.push('INSERT INTO finance (record_type, month_key, reg_no, json, updated_at) VALUES (' + [lit(r[0]), lit(r[1]), lit(r[2]), lit(r[3])].join(',') + ',' + now + ')'); });
       sql.push("INSERT OR REPLACE INTO meta (k, v) VALUES ('fin:staff-advances', " + lit(JSON.stringify(bulk)) + ')');

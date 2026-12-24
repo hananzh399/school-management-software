@@ -113,6 +113,50 @@ function voucherLogoHtml() {
     return `<div class="voucher-logo"><i class="fas fa-graduation-cap"></i></div>`;
 }
 
+/** The school's payment QR code (Settings > Voucher Management), or '' when the student photo
+ *  is selected or no image was uploaded. Only a plain base64 image is ever put on the page. */
+function getVoucherQrImage() {
+    const cfg = _latefeeConfigCache || {};
+    const src = cfg.voucherQrEnabled === true ? String(cfg.voucherQrImage || '') : '';
+    return /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(src) ? src : '';
+}
+
+/** The picture box of a voucher: the QR code with "Scan to pay" when it is switched on, otherwise
+ *  the student's photo. `photoSrc` undefined = this voucher has no single student photo (family,
+ *  custom fee), so without a QR code it has no picture box at all. */
+function voucherMediaHtml(photoSrc) {
+    const qr = getVoucherQrImage();
+    if (qr) return `<div class="voucher-media voucher-media-qr"><img src="${qr}" alt="QR code"><span>Scan to Pay</span></div>`;
+    if (photoSrc === undefined) return '';
+    return `<div class="voucher-media">${photoSrc
+        ? `<img src="${escapeHtml(photoSrc)}" class="v-photo" onerror="window.financeVoucherPhotoFallback(this)">`
+        : `<div class="v-photo v-photo-placeholder"><i class="fas fa-user"></i></div>`}</div>`;
+}
+
+/** A photo that cannot be loaded becomes the same placeholder as "no photo". */
+window.financeVoucherPhotoFallback = function (img) {
+    const box = document.createElement('div');
+    box.className = 'v-photo v-photo-placeholder';
+    box.innerHTML = '<i class="fas fa-user"></i>';
+    img.replaceWith(box);
+};
+
+/** Top of a voucher copy: logo + school name, the challan row, and the picture box on the right.
+ *  The challan row sits beside the box, so the large box hardly makes the voucher taller. */
+function voucherTopHtml(metaRowHtml, mediaHtml) {
+    const head = `
+            <div class="voucher-header">
+                <div class="voucher-school-info">
+                    ${voucherLogoHtml()}
+                    <div>
+                        <h2>${escapeHtml(getSchoolIdentity().name)}</h2>
+                    </div>
+                </div>
+            </div>
+            ${metaRowHtml}`;
+    return mediaHtml ? `<div class="voucher-top"><div class="voucher-top-main">${head}</div>${mediaHtml}</div>` : head;
+}
+
 // Keep the header branding in sync with the real logged-in school so
 // there's only one place this is computed (see getSchoolIdentity above).
 document.addEventListener('DOMContentLoaded', () => {
@@ -205,16 +249,12 @@ async function apiRequest(endpoint, method = "GET", body = null) {
    sessions.html lets the school define session ranges (GET /api/sessions) and
    mark ONE as "current" (PUT /api/sessions/{id}/current). This block makes
    Fees & Finance follow that choice:
-     - a banner shows the current session and the billing month, with a link
-       to the Sessions page;
      - the month pickers (Fine Records, Fee Defaulters, Salary Records, Fine
        overview) list the session's months instead of an arbitrary window;
      - "Move to Next Month" cannot silently run past the session's last month:
        it either switches to the next session (if one exists) or sends the
        admin to Sessions to create it;
-     - if the stored billing month sits outside the current session, the
-       banner says so and (when it is BEFORE the session) offers a one-click
-       fix. Nothing is ever changed without a confirmation.
+     - nothing about the session is shown in this page's header.
    Every helper degrades to the old behaviour when no session is set or the
    sessions request fails, so Finance never breaks because of this link.
    ============================================================================ */
@@ -297,134 +337,6 @@ function getSessionMonthKeysUpTo(anchorKey) {
     return out;
 }
 
-function _ensureSessionBannerStyles() {
-    if (document.getElementById('session-link-styles')) return;
-    const st = document.createElement('style');
-    st.id = 'session-link-styles';
-    st.textContent = `
-#session-link-banner{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:12px 0 4px;padding:10px 14px;border-radius:12px;border:1px solid var(--border-subtle,rgba(148,163,184,.25));background:var(--bg-card,rgba(255,255,255,.04));color:var(--text-primary,inherit);font-size:13px;line-height:1.4}
-#session-link-banner .slb-ico{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;background:rgba(59,130,246,.14);color:#3b82f6}
-#session-link-banner .slb-text{flex:1 1 240px;min-width:0}
-#session-link-banner .slb-text b{font-weight:700}
-#session-link-banner .slb-sub{display:block;color:var(--text-secondary,#8892a8);font-size:12px;margin-top:1px}
-#session-link-banner .slb-actions{display:flex;flex-wrap:wrap;gap:8px}
-#session-link-banner .slb-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;border:1px solid var(--border-subtle,rgba(148,163,184,.3));background:transparent;color:inherit;font:inherit;font-weight:600;font-size:12.5px;cursor:pointer;text-decoration:none}
-#session-link-banner .slb-btn:hover{background:rgba(128,128,128,.14)}
-#session-link-banner .slb-btn.primary{background:#3b82f6;border-color:#3b82f6;color:#fff}
-#session-link-banner .slb-btn.primary:hover{filter:brightness(1.06)}
-#session-link-banner.slb-warn{border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.09)}
-#session-link-banner.slb-warn .slb-ico{background:rgba(245,158,11,.18);color:#d97706}
-#session-link-banner.slb-none .slb-ico{background:rgba(128,128,128,.16);color:#94a3b8}`;
-    document.head.appendChild(st);
-}
-
-function _sessionBannerHost() {
-    let el = document.getElementById('session-link-banner');
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'session-link-banner';
-    const header = document.querySelector('.main-content > .main-header, main .main-header, .main-header');
-    if (header && header.parentNode) header.parentNode.insertBefore(el, header.nextSibling);
-    else {
-        const main = document.querySelector('.main-content') || document.body;
-        main.insertBefore(el, main.firstChild);
-    }
-    return el;
-}
-
-/*
- * The session is shown as a small chip beside the header date instead of a
- * full-width banner (that banner sat in the page flow and overlapped the Back
- * button / stat cards). Same information, same warning + one-click fix.
- */
-function _ensureSessionChipStyles() {
-    if (document.getElementById('session-chip-styles')) return;
-    const st = document.createElement('style');
-    st.id = 'session-chip-styles';
-    st.textContent = `
-#session-chip{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;font-size:12px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer;text-decoration:none;border:1px solid var(--border-subtle,rgba(148,163,184,.28));background:rgba(59,130,246,.10);color:var(--text-primary,#e2e8f0);margin-right:10px;transition:background .15s}
-#session-chip:hover{background:rgba(59,130,246,.20)}
-#session-chip i{font-size:11px;color:#3b82f6}
-#session-chip.sc-warn{border-color:rgba(245,158,11,.6);background:rgba(245,158,11,.12)}
-#session-chip.sc-warn i{color:#d97706}
-#session-chip.sc-none{background:rgba(128,128,128,.12)}
-#session-chip.sc-none i{color:#94a3b8}
-@media (max-width:640px){#session-chip{padding:5px 9px;font-size:11px;margin-right:6px}}`;
-    document.head.appendChild(st);
-}
-
-function _sessionChipHost() {
-    let el = document.getElementById('session-chip');
-    if (el) return el;
-    const right = document.querySelector('.main-header .header-right');
-    if (!right) return null;
-    el = document.createElement('a');
-    el.id = 'session-chip';
-    right.insertBefore(el, right.firstChild);
-    return el;
-}
-
-function renderSessionBanner() {
-    if (!_sessionsLoaded) return;
-    // Remove the old full-width banner if a previous version left one behind.
-    const oldBanner = document.getElementById('session-link-banner');
-    if (oldBanner) oldBanner.remove();
-
-    _ensureSessionChipStyles();
-    const el = _sessionChipHost();
-    if (!el) return;
-    el.onclick = null;
-    el.href = SESSIONS_PAGE_URL;
-
-    const range = getCurrentSessionRange();
-    if (!range) {
-        el.className = 'sc-none';
-        el.title = 'No current session set. Choose "Make as current" on the Sessions page.';
-        el.innerHTML = '<i class="fas fa-calendar-alt"></i><span>No session</span>';
-        return;
-    }
-
-    const shortLabel = k => {
-        const [y, m] = String(k).split('-').map(Number);
-        return new Date(y, (m || 1) - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-    };
-    const text = `${shortLabel(range.start)} – ${shortLabel(range.end)}`;
-    let warn = '', canFix = false;
-    if (_generatedVouchersLoaded) {
-        const fm = getCurrentFeeMonthKey();
-        if (fm < range.start) { warn = 'The billing month is before this session starts. Click to move it to the session start.'; canFix = true; }
-        else if (fm > range.end) { warn = 'The billing month is after this session ended. Create or select the next session.'; }
-    }
-    el.className = warn ? 'sc-warn' : '';
-    el.title = `Session: ${sessionTitleOf(_currentSessionCache)}` + (warn ? `\n${warn}` : '\nClick to open Sessions');
-    el.innerHTML = `<i class="fas ${warn ? 'fa-triangle-exclamation' : 'fa-calendar-check'}"></i><span>${escapeHtml(text)}</span>`;
-    if (canFix) {
-        el.removeAttribute('href');
-        el.onclick = (e) => { e.preventDefault(); alignFeeMonthToSession(); };
-    }
-}
-
-/** One-click fix for a billing month that sits before the session's first month. */
-async function alignFeeMonthToSession() {
-    const range = getCurrentSessionRange();
-    if (!range || !_generatedVouchersLoaded) return;
-    const fm = getCurrentFeeMonthKey();
-    if (fm >= range.start) { renderSessionBanner(); return; }
-    const ok = await ssConfirm(
-        `The billing month is ${getCurrentFeeMonthLabel()}, but the current session starts in ${_sessionLongLabel(range.start)}.\n\nMove the billing month to ${_sessionLongLabel(range.start)}? Nothing is deleted. Vouchers already generated stay under their own months, and unpaid balances carry forward the next time a voucher is generated.`,
-        { title: 'Align billing month with session', confirmLabel: 'Move billing month', cancelLabel: 'Cancel', danger: false }
-    );
-    if (!ok) return;
-    setFeeMonthOverride(range.start);
-    try { await refreshStudentFeeStatusCache(); } catch (e) { /* best-effort */ }
-    showFinanceToast(`Billing month moved to ${feeMonthDisplayLabel(range.start)}.`, 'success');
-    renderSessionBanner();
-    renderClassCardGrid();
-    updateFeeStatsHeader();
-    if (typeof currentFeeClassName !== 'undefined' && currentFeeClassName) renderFees(currentFeeClassName);
-}
-window.alignFeeMonthToSession = alignFeeMonthToSession;
-
 /**
  * Called by "Move to Next Month" before it does anything. Returns true when
  * it is fine to go ahead, false when the move was cancelled or redirected.
@@ -453,7 +365,6 @@ async function guardMoveWithinSession(nextKey) {
             return false;
         }
         await refreshSessionCache();
-        renderSessionBanner();
         return true;
     }
 
@@ -775,6 +686,11 @@ async function refreshLatefeeConfigCache() {
         siblingCombinedPay: settings.siblingCombinedPay === true,
         admissionFieldConfig: settings.admissionFieldConfig,
         voucherStudentFields: settings.voucherStudentFields,
+        voucherTwoPerPage: settings.voucherTwoPerPage === true,
+        voucherSortBy: settings.voucherSortBy,
+        voucherSortClassWise: settings.voucherSortClassWise,
+        voucherQrEnabled: settings.voucherQrEnabled === true,
+        voucherQrImage: settings.voucherQrImage,
     };
 }
 async function _fetchSchoolSettings() {
@@ -875,10 +791,16 @@ async function refreshPriorMonthLedgerCache(currentMonthKey, force) {
     } catch (e) { /* best effort — arrears falls back to local payments */ }
 }
 
+let _feeStatusAskedSeq = 0;
+let _feeStatusAppliedSeq = 0;
 async function refreshStudentFeeStatusCache() {
     const monthKey = getCurrentFeeMonthKey();
+    // Answers can arrive out of order: a background poll sent just BEFORE a payment may
+    // be answered AFTER the refresh that follows it. Never let the older one win.
+    const seq = ++_feeStatusAskedSeq;
     const data = await _backendGet(API_BASE, `/status-all/${encodeURIComponent(monthKey)}`);
-    if (Array.isArray(data)) {
+    if (Array.isArray(data) && seq > _feeStatusAppliedSeq) {
+        _feeStatusAppliedSeq = seq;
         const map = {};
         data.forEach(rec => {
             if (rec && rec.regNo) map[rec.regNo] = rec;
@@ -887,8 +809,137 @@ async function refreshStudentFeeStatusCache() {
         _studentFeeStatusMonthKey = monthKey;
     }
     // FEATURE — "Fine Waived Off": late-fine waivers live on the backend too.
-    await refreshLateFineWaiverCache(monthKey);
+    await Promise.all([refreshLateFineWaiverCache(monthKey), refreshFeeAdvanceCache()]);
     await refreshPriorMonthLedgerCache(monthKey, false);
+}
+
+/* ============================================================================
+   ADVANCE FEES
+   ----------------------------------------------------------------------------
+   Money paid beyond the current bill is kept on the server as the student's
+   advance (FinanceController section 4b). When a voucher is generated the
+   server pays it from the advance by itself; this page only shows the balance
+   and works out how many months it lasts. The advance is NOT part of
+   "Collected" until a month uses it, so no rupee is ever counted twice.
+   ============================================================================ */
+let _feeAdvanceCache = {};          // regNo -> { regNo, balance, deposited, entries: [...] }
+let _feeAdvanceSupported = false;   // true once the server has answered /fee-advances
+let _feeAdvanceAskedSeq = 0, _feeAdvanceAppliedSeq = 0;
+
+async function refreshFeeAdvanceCache() {
+    const seq = ++_feeAdvanceAskedSeq;   // an older, slower answer must not win
+    const data = await _backendGet(API_BASE, '/fee-advances');
+    if (!Array.isArray(data) || seq < _feeAdvanceAppliedSeq) return;
+    _feeAdvanceAppliedSeq = seq;
+    const map = {};
+    data.forEach(a => { if (a && a.regNo) map[String(a.regNo)] = a; });
+    _feeAdvanceCache = map;
+    _feeAdvanceSupported = true;
+}
+
+function _advanceRecord(student) {
+    return _feeAdvanceCache[String((student && (student.regNo || student.id)) || '')] || null;
+}
+
+function getFeeAdvanceBalance(student) {
+    const rec = _advanceRecord(student);
+    const b = rec ? Number(rec.balance) || 0 : 0;
+    return b >= 0.5 ? b : 0;
+}
+
+/** How much of this month's bill was paid from the advance. */
+function getAdvanceUsedInMonth(student, monthKey) {
+    const rec = _advanceRecord(student);
+    if (!rec || !Array.isArray(rec.entries)) return 0;
+    const used = rec.entries
+        .filter(e => e.monthKey === monthKey && e.kind !== 'Deposit')
+        .reduce((t, e) => t - (Number(e.amount) || 0), 0);
+    return used > 0.01 ? used : 0;
+}
+
+/** The student's normal bill for a coming month: fees less profile discounts, no arrears or fines. */
+function getRegularMonthlyFee(s) {
+    const n = v => Number(v) || 0;
+    return Math.max(0, n(s.standardFee) + n(s.transportFee) + n(s.otherFee)
+        - n(s.tuitionDiscount) - n(s.transportDiscount) - n(s.siblingDiscount));
+}
+
+/** How far `balance` reaches: { fee, months, extra, from, to }. Counting starts at the first
+ *  month that has no voucher yet, and old arrears that would go on it are taken off first. */
+function getAdvanceCoverage(student, balance) {
+    const fee = getRegularMonthlyFee(student);
+    const generated = isVoucherGenerated(student.regNo || student.id);
+    const arrears = generated ? 0 : Math.max(0, computeOutstandingArrears(student));
+    const usable = Math.max(0, balance - arrears);
+    const months = fee > 0 ? Math.floor(usable / fee + 0.0001) : 0;
+    const extra = fee > 0 ? Math.max(0, usable - months * fee) : usable;
+    const start = _monthKeyToIndex(getCurrentFeeMonthKey()) + (generated ? 1 : 0);
+    const label = idx => feeMonthDisplayLabel(_indexToMonthKey(idx), 'en-US', 'short');
+    return { fee, months, arrears, extra: extra >= 0.5 ? extra : 0, from: label(start), to: label(start + Math.max(0, months - 1)) };
+}
+
+/** "4 months (Jan 2027 – Apr 2027) + Rs. 500" */
+function describeAdvanceCoverage(c) {
+    const rs = n => 'Rs. ' + (Math.round(n * 100) / 100).toLocaleString();
+    if (!(c.fee > 0)) return 'no monthly fee is set for this student';
+    if (c.months === 0) return c.arrears > 0
+        ? `part of the ${c.from} voucher (it includes old dues of ${rs(c.arrears)})`
+        : `part of ${c.from} (monthly fee ${rs(c.fee)})`;
+    return `${c.months} month${c.months === 1 ? '' : 's'} (${c.months === 1 ? c.from : `${c.from} – ${c.to}`})`
+        + (c.extra ? ` + ${rs(c.extra)}` : '')
+        + (c.arrears > 0 ? `, after old dues of ${rs(c.arrears)}` : '');
+}
+
+/** An advance is money the school owes the student, so it is shown in minus. */
+function _advanceMoney(n) { return n > 0 ? `-Rs. ${(Math.round(n * 100) / 100).toLocaleString()}` : 'Rs. 0'; }
+
+/** Fee table line under Pending: the balance in minus and the months left. */
+function _advanceLineHtml(student) {
+    const balance = getFeeAdvanceBalance(student);
+    const used = getAdvanceUsedInMonth(student, getCurrentFeeMonthKey());
+    if (!balance) {
+        return used ? `<span class="fee-advance-over" title="This month used the last of the advance">Advance finished</span>` : '';
+    }
+    const c = getAdvanceCoverage(student, balance);
+    const left = c.months > 0 ? `${c.months} month${c.months === 1 ? '' : 's'} left` : 'less than 1 month left';
+    return `<span class="fee-advance-line" title="${escapeHtml('Covers ' + describeAdvanceCoverage(c))}">
+                <b>Advance: ${_advanceMoney(balance)}</b> · ${left}</span>`;
+}
+
+/** Totals line under the stat cards: what is being held, and why it is not in Collected. */
+function _renderAdvanceHeldNote(anchorId, noteId, students) {
+    const row = document.getElementById(anchorId);
+    const card = row && row.closest('.fee-stat-card');
+    if (!card || !card.parentElement) return;
+    let note = document.getElementById(noteId);
+    const held = students.map(getFeeAdvanceBalance).filter(b => b > 0);
+    if (!held.length) { if (note) note.remove(); return; }
+    if (!note) {
+        note = document.createElement('div');
+        note.id = noteId;
+        note.className = 'fee-advance-held';
+        card.parentElement.insertAdjacentElement('afterend', note);
+    }
+    note.innerHTML = `<i class="fas fa-piggy-bank"></i> <span>Advance fees held: <b>Rs. ${held.reduce((a, b) => a + b, 0).toLocaleString()}</b>
+        from ${held.length} student${held.length === 1 ? '' : 's'}. Each month's part is added to Collected when its voucher is generated.</span>`;
+}
+
+/** After the server saved a new voucher: if the advance paid it, show that as soon as possible.
+ *  Many vouchers can finish together, so the refresh is grouped. */
+let _advanceAutoPaid = 0;
+let _advanceAutoPaidTimer = null;
+function _onVoucherSavedOnServer(hadAdvance, rec) {
+    if (!hadAdvance || !rec) return;
+    if ((Number(rec.paidAmount) || 0) > 0) _advanceAutoPaid++;
+    clearTimeout(_advanceAutoPaidTimer);
+    _advanceAutoPaidTimer = setTimeout(async () => {
+        const n = _advanceAutoPaid;
+        _advanceAutoPaid = 0;
+        await refreshStudentFeeStatusCache();
+        await refreshOpenFeeRows();
+        updateFeeStatsHeader();
+        if (n > 0) showFinanceToast(`${n} voucher${n === 1 ? ' was' : 's were'} paid from advance fees.`, 'success');
+    }, 500);
 }
 
 /**
@@ -909,6 +960,46 @@ function getPaidThisMonthAuthoritative(student, monthKey) {
         .filter(p => p.monthKey === monthKey)
         .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 }
+
+/** What is still owed on a bill. Less than half a rupee (decimals in a fee, percentage
+ *  discounts, float noise) cannot be collected and shows as "Rs. 0", so it counts as paid.
+ *  Every Paid / Partial / Pending decision for student fees goes through here. */
+function feeRemaining(billed, settled) {
+    const left = (Number(billed) || 0) - (Number(settled) || 0);
+    return left < 0.5 ? 0 : Math.round(left * 100) / 100;
+}
+
+function feeStatusFor(remaining, settled) {
+    return remaining <= 0 ? 'Paid' : (settled > 0 ? 'Partial' : 'Pending');
+}
+
+/** On-the-spot discount given in Pay Bill, read from a ledger row. The server adds it to
+ *  totalDiscountApplied, NOT to paidAmount, so it is whatever that total has grown by since
+ *  the voucher (whose snapshot holds the discount it was issued with). Only for a saved row
+ *  that has had a payment; 0 when the voucher has no discount snapshot to compare with. */
+function _spotDiscountFromLedger(rec, studentId, monthKey) {
+    if (!rec || rec.id == null || !(rec.lastTransactionDate || rec.payDate)) return 0;
+    const voucher = getVoucherRecord(studentId, monthKey);
+    const issued = voucher && voucher.snapshot ? voucher.snapshot.totalDiscounts : null;
+    if (issued == null || rec.totalDiscountApplied == null) return 0;
+    const extra = (Number(rec.totalDiscountApplied) || 0) - (Number(issued) || 0);
+    return extra > 0.01 ? extra : 0;
+}
+
+function getSpotDiscountThisMonth(student, monthKey) {
+    const studentId = student.regNo || student.id;
+    const rec = _studentFeeStatusMonthKey === monthKey ? _studentFeeStatusCache[studentId] : null;
+    // Without a ledger row, getPaidThisMonthAuthoritative() uses the local payment list,
+    // which already contains the discounts.
+    return rec ? _spotDiscountFromLedger(rec, studentId, monthKey) : 0;
+}
+
+/** Cash + on-the-spot discount: how much of the bill is settled. For "Collected" (cash only)
+ *  use getPaidThisMonthAuthoritative(). */
+function getSettledThisMonth(student, monthKey) {
+    return getPaidThisMonthAuthoritative(student, monthKey) + getSpotDiscountThisMonth(student, monthKey);
+}
+
 function staffText(value) {
     if (Array.isArray(value)) return value.filter(Boolean).map(String).join(', ');
     return value == null ? '' : String(value);
@@ -1135,7 +1226,6 @@ async function refreshFinanceCachesPhase1() {
         refreshLatefeeConfigCache(),
         refreshSessionCache(),
     ]);
-    renderSessionBanner();
 }
 
 async function refreshFinanceCachesPhase2() {
@@ -1180,13 +1270,13 @@ function refreshCurrentFinanceView() {
         const el = document.getElementById(id);
         if (el && !el.classList.contains('d-none')) SAFE_LIVE_PAGES[id]();
     });
+    refreshOpenFeeRows();
 }
 
 async function liveSyncTick() {
     // Sessions are polled too, so "Make as current" on the Sessions page
     // (another tab / device) shows up here without a reload.
     await Promise.all([refreshAllFinanceCaches(), refreshSessionCache()]);
-    renderSessionBanner();
     refreshCurrentFinanceView();
 }
 
@@ -1220,7 +1310,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // awaited: the page is already usable, and re-rendering when the data
     // lands fills in the real figures without ever showing a blank screen.
     refreshFinanceCachesPhase2().then(() => {
-        renderSessionBanner();   // billing month is known now, so the session check can run
         renderClassCardGrid();
         refreshCurrentFinanceView();
         startLiveSync();
@@ -2828,8 +2917,7 @@ function _computeRealtimePendingTotal(students) {
         // voucher.
         let feeTotal = 0;
         try { feeTotal = computeFeeBreakdown(s).payableNow; } catch (e) { feeTotal = Number(s.standardFee) || 0; }
-        const paidThisMonth = getPaidThisMonthAuthoritative(s, monthKey);
-        total += Math.max(0, feeTotal - paidThisMonth);
+        total += feeRemaining(feeTotal, getSettledThisMonth(s, monthKey));
     });
     return total;
 }
@@ -3047,6 +3135,8 @@ function updateFeeStatsHeader() {
     penEl.textContent = _fmtStatMoney(totalPending); penEl.title = `Rs. ${totalPending.toLocaleString()}`;
     if (totFineEl) { totFineEl.textContent = _fmtStatMoney(totalWithFine); totFineEl.title = `Rs. ${totalWithFine.toLocaleString()}`; }
 
+    _renderAdvanceHeldNote('fee-stat-generated', 'fee-advance-held', getAllStudentsForFinanceTotals());
+
     const genLabel = document.getElementById('fee-stat-generated-label');
     const colLabel = document.getElementById('fee-stat-collected-label');
     const penLabel = document.getElementById('fee-stat-pending-label');
@@ -3118,6 +3208,9 @@ function updateClassFeeStats(className) {
     colEl.textContent = _fmtStatMoney(totalCollected); colEl.title = `Rs. ${totalCollected.toLocaleString()}`;
     penEl.textContent = _fmtStatMoney(totalPending); penEl.title = `Rs. ${totalPending.toLocaleString()}`;
     if (totFineEl) { totFineEl.textContent = _fmtStatMoney(totalWithFine); totFineEl.title = `Rs. ${totalWithFine.toLocaleString()}`; }
+
+    _renderAdvanceHeldNote('class-fee-stat-generated', 'class-fee-advance-held',
+        getAllStudentsForFinanceTotals().filter(s => feeClassMatches(s, className)));
 
     const genLabel = document.getElementById('class-fee-stat-generated-label');
     const colLabel = document.getElementById('class-fee-stat-collected-label');
@@ -3294,6 +3387,7 @@ let currentVoucherIsFamily = false;
 let ievFamilyReturnId = null;
 let ievFamilyReturnName = null;
 
+let _voucherViewSeq = 0;
 async function viewVoucher(studentId, fullName, isPaidBill = false) {
     // 1. Validation
     if (!studentId || studentId === "null") {
@@ -3312,167 +3406,92 @@ async function viewVoucher(studentId, fullName, isPaidBill = false) {
 
     const monthKey = getCurrentFeeMonthKey();
 
-    // 2c. LOADING STATE — show the modal immediately with a spinner instead of
-    // leaving the user staring at the previous voucher (or a blank overlay)
-    // while the backend status fetch below resolves. The real markup replaces
-    // this once buildVoucherHTML()/buildFamilyVoucherHTML() finish.
-    const renderTargetLoading = document.getElementById('voucher-render-target');
-    const modalOverlayLoading = document.getElementById('voucher-modal-overlay');
-    if (renderTargetLoading) {
-        renderTargetLoading.innerHTML = `
-            <div class="voucher-loading-state">
-                <i class="fas fa-spinner fa-spin voucher-loading-spinner"></i>
-                <span>Loading voucher…</span>
-            </div>`;
-    }
-    if (modalOverlayLoading) modalOverlayLoading.style.display = 'flex';
-    // Disable the action buttons while the voucher is still loading so the
-    // user can't print/share/edit a voucher that isn't rendered yet.
-    ['edit-voucher-btn', 'share-voucher-btn'].forEach(id => {
-        const btn = document.getElementById(id);
-        if (btn) btn.disabled = true;
-    });
-    document.querySelectorAll('.voucher-modal-actions .btn-primary').forEach(btn => btn.disabled = true);
+    // Family Voucher: siblings open as the one combined voucher they are printed as.
+    const key = _pvCombineSiblingsEnabled() ? _familyKey(student) : null;
+    const siblings = key ? students.filter(s => isStudentBillable(s) && _familyKey(s) === key) : [];
+    const familyGroup = siblings.length > 1 ? siblings : null;
+    const group = familyGroup || [student];
 
-    // 2b. SIBLING DETECTION — mirrors the "Combine siblings into one Family
-    // Voucher" behavior already used by the Print flow (see
-    // groupStudentsForPrinting / buildFamilyVoucherHTML below), so that
-    // View Voucher shows a parent the same combined voucher they'd get on
-    // paper instead of silently only ever showing one child.
-    let familyGroup = null;
-    if (_pvCombineSiblingsEnabled()) {
-        const key = _familyKey(student);
-        if (key) {
-            const siblings = students.filter(s => isStudentBillable(s) && _familyKey(s) === key);
-            if (siblings.length > 1) familyGroup = siblings;
-        }
-    }
+    const target = document.getElementById('voucher-render-target');
+    const overlay = document.getElementById('voucher-modal-overlay');
+    const editBtn = document.getElementById('edit-voucher-btn');
+    const setButtons = disabled => {
+        [editBtn, document.getElementById('share-voucher-btn')].forEach(btn => { if (btn) btn.disabled = disabled; });
+        document.querySelectorAll('.voucher-modal-actions .btn-primary').forEach(btn => { btn.disabled = disabled; });
+    };
 
-    try {
-        if (familyGroup) {
-            // 3f. Best-effort refresh of each sibling's backend fine status —
-            // same reasoning as the single-student fetch below, just done
-            // per-child. One sibling's fetch failing shouldn't block the
-            // rest of the family voucher from rendering.
-            await Promise.all(familyGroup.map(s => syncStudentFineFromBackend(s, monthKey)));
+    // Another voucher opened, or this one closed: late answers must not draw over it.
+    const mySeq = ++_voucherViewSeq;
+    const stillOpen = () => mySeq === _voucherViewSeq && overlay && overlay.style.display !== 'none';
 
-            // Set global variables for the Share/Print functionality
-            currentVoucherStudentId = studentId;
-            currentVoucherStudentName = fullName;
-            currentVoucherIsFamily = true;
-
-            // 5f. Build the combined Family Voucher HTML
-            let html = buildFamilyVoucherHTML(familyGroup);
-
-            // 6f. Apply the "PAID" stamp if the monthly bill is fully settled
-            if (isPaidBill) {
-                html = `
-                    <div style="position:relative;">
-                        ${html}
-                        ${buildPaidStampHTML(_familyPaidDateLabel(familyGroup, monthKey))}
-                    </div>`;
-            }
-
-            // 7f. Update the Modal UI
-            const renderTarget = document.getElementById('voucher-render-target');
-            const modalOverlay = document.getElementById('voucher-modal-overlay');
-
-            if (renderTarget) renderTarget.innerHTML = html;
-            if (modalOverlay) modalOverlay.style.display = 'flex';
-
-            // 8f. Family vouchers span multiple students — the inline editor
-            // only edits one, so Edit stays hidden regardless of paid status.
-            const editBtn = document.getElementById('edit-voucher-btn');
-            if (editBtn) {
-                editBtn.style.display = 'none';
-                editBtn.disabled = false;
-                editBtn.setAttribute('data-paid-locked', isPaidBill ? '1' : '0');
-            }
-            // Voucher finished rendering — re-enable Print/Share now that
-            // there's actual content to act on.
-            const shareBtnF = document.getElementById('share-voucher-btn');
-            if (shareBtnF) shareBtnF.disabled = false;
-            document.querySelectorAll('.voucher-modal-actions .btn-primary').forEach(btn => btn.disabled = false);
-            return;
-        }
-
-        // 3. API CALL: Fetch FRESH status from the MySQL database and sync it
-        // onto the student object (backendFine/backendFineReason), which is
-        // what computeFeeBreakdown() inside buildVoucherHTML() reads. If a
-        // fine was just settled/paid in the ledger, the backend logic has
-        // already subtracted it from 'fineAmount'.
-        // NOTE: this is best-effort. If the backend isn't reachable (e.g. running
-        // fully client-side), we fall back to whatever is already known locally
-        // (computeFeeBreakdown already pulls arrears/fines/discounts from the
-        // student record itself) instead of blocking the voucher from opening.
-        await syncStudentFineFromBackend(student, monthKey);
-
-        // Make sure this student's real (base64) photo has landed before
-        // the voucher is built — don't wait on the page-wide background
-        // prefetch if this voucher was opened before that finished.
-        await ensureStudentPhotoLoaded(student);
-
-        // Set global variables for the Edit/Share functionality
+    let shownHtml = null;
+    const draw = () => {
         currentVoucherStudentId = studentId;
         currentVoucherStudentName = fullName;
-        currentVoucherIsFamily = false;
-        // Cache the fine so it's still available if the editor re-reads the
-        // student fresh from localStorage (see note above the declaration).
-        const fBreakdown = computeFeeBreakdown(student);
-        currentVoucherFineAmount = fBreakdown.fineAmount || 0;
-        currentVoucherFineReason = fBreakdown.fineReason || student.backendFineReason || '';
-
-        // 5. Build the HTML content
-        let html = buildVoucherHTML(student);
-        
-        // 6. Apply the "PAID" stamp if the monthly bill is fully settled
-        if (isPaidBill) {
+        currentVoucherIsFamily = !!familyGroup;
+        // One child being paid does not make the whole family's voucher paid.
+        const paid = isPaidBill && (!familyGroup || familyGroup.every(s => studentPendingThisMonth(s, monthKey) <= 0));
+        let html;
+        if (familyGroup) {
+            html = buildFamilyVoucherHTML(familyGroup);
+        } else {
+            // Kept for the voucher editor, which reads the student fresh.
+            const f = computeFeeBreakdown(student);
+            currentVoucherFineAmount = f.fineAmount || 0;
+            currentVoucherFineReason = f.fineReason || student.backendFineReason || '';
+            html = buildVoucherHTML(student);
+        }
+        if (paid) {
             html = `
                 <div style="position:relative;">
                     ${html}
-                    ${buildPaidStampHTML(getFeePaidDateLabel(student, monthKey))}
+                    ${buildPaidStampHTML(familyGroup ? _familyPaidDateLabel(familyGroup, monthKey) : getFeePaidDateLabel(student, monthKey))}
                 </div>`;
         }
-
-        // 7. Update the Modal UI
-        const renderTarget = document.getElementById('voucher-render-target');
-        const modalOverlay = document.getElementById('voucher-modal-overlay');
-        
-        if (renderTarget) renderTarget.innerHTML = html;
-        if (modalOverlay) modalOverlay.style.display = 'flex';
-        
-        // 8. Control the "Edit Voucher" button visibility
-        // We disable editing if the bill is already marked as Paid.
-        const editBtn = document.getElementById('edit-voucher-btn');
+        if (html !== shownHtml && target) { target.innerHTML = html; shownHtml = html; }
         if (editBtn) {
-            editBtn.style.display = isPaidBill ? 'none' : 'inline-flex';
-            editBtn.disabled = false;
-            editBtn.setAttribute('data-paid-locked', isPaidBill ? '1' : '0');
+            // The editor works on one student, and a paid bill cannot be edited.
+            editBtn.style.display = (familyGroup || paid) ? 'none' : 'inline-flex';
+            editBtn.setAttribute('data-paid-locked', paid ? '1' : '0');
         }
-        // Voucher finished rendering — re-enable Print/Share now that
-        // there's actual content to act on.
-        const shareBtn = document.getElementById('share-voucher-btn');
-        if (shareBtn) shareBtn.disabled = false;
-        document.querySelectorAll('.voucher-modal-actions .btn-primary').forEach(btn => btn.disabled = false);
+        setButtons(false);
+    };
 
+    // PERFORMANCE — the voucher used to wait for the fee status, then the photo token, then the
+    // student's whole record, one after another, before anything was shown. It is now drawn at once
+    // from the data already on the page (refreshed every 10 seconds); the server is asked in the
+    // background and the voucher is redrawn only if something is different.
+    try {
+        const status = Promise.all(group.map(s => syncStudentFineFromBackend(s, monthKey))).catch(() => {});
+        if (overlay) overlay.style.display = 'flex';
+        if (_studentFeeStatusMonthKey !== monthKey) {
+            // Opened before this month's fee data arrived: give it a moment, never longer.
+            setButtons(true);
+            if (target) {
+                target.innerHTML = `
+                    <div class="voucher-loading-state">
+                        <i class="fas fa-spinner fa-spin voucher-loading-spinner"></i>
+                        <span>Loading voucher…</span>
+                    </div>`;
+            }
+            await Promise.race([status, new Promise(done => setTimeout(done, 2500))]);
+            if (!stillOpen()) return;
+        }
+        draw();
+
+        const redraw = () => { if (stillOpen()) { try { draw(); } catch (e) { console.error('Voucher redraw failed:', e); } } };
+        status.then(redraw);
+        if (!familyGroup) ensureStudentPhotoLoaded(student).then(redraw);
     } catch (err) {
         console.error("Voucher Rendering Error:", err);
-        showFinanceToast("Failed to sync with the server. The voucher might show outdated information.", 'error');
-        // Don't leave the modal stuck on the loading spinner if something
-        // above threw before the voucher HTML was rendered.
-        const rt = document.getElementById('voucher-render-target');
-        if (rt && rt.querySelector('.voucher-loading-state')) {
-            rt.innerHTML = `
+        if (target && shownHtml === null) {
+            target.innerHTML = `
                 <div class="voucher-loading-state">
                     <i class="fas fa-exclamation-triangle" style="color:#dc2626;"></i>
                     <span>Couldn't load the voucher. Please close and try again.</span>
                 </div>`;
         }
-        ['edit-voucher-btn', 'share-voucher-btn'].forEach(id => {
-            const btn = document.getElementById(id);
-            if (btn) btn.disabled = false;
-        });
-        document.querySelectorAll('.voucher-modal-actions .btn-primary').forEach(btn => btn.disabled = false);
+        setButtons(false);
     }
 }
 
@@ -3950,6 +3969,7 @@ function pvExpandCopies(sheet, copies) {
 /** Undoes pvLayoutMultiCopy() so the layout can be worked out again (it runs once
  *  explicitly and once more on 'beforeprint'). */
 function pvResetMultiCopy(printArea) {
+    printArea.querySelectorAll('.pv-pair-line').forEach(el => el.classList.remove('pv-pair-line'));
     printArea.querySelectorAll('.voucher-sheet.pv-multi').forEach(sheet => {
         sheet.querySelectorAll('.voucher-copy[data-pv-clone], .paid-stamp-overlay[data-pv-clone]').forEach(c => c.remove());
         const originals = Array.from(sheet.querySelectorAll('.voucher-copy'))
@@ -4034,6 +4054,95 @@ function pvLayoutMultiCopy(sheets, measurer, copies, pages) {
     return orientation;
 }
 
+/* ===================== TWO STUDENTS ON ONE PAGE =====================
+ * Settings > Voucher Management > "Print 2 Students on 1 Page" (2 copies only). Used when a
+ * batch of single vouchers is printed: printStudentsSequentially() marks those sheets with
+ * data-pv-pair. Each student gets one half of the paper, both copies side by side, and the
+ * page break between the two becomes a cutting line at the exact middle of the sheet.
+ * ==================================================================== */
+const PV_PAIR_LINE_MM = 8;          // height of the strip that holds the cutting line
+const PV_PAIR_MIN_SCALE = 0.5;      // smaller than this is hard to read: that student gets a full page
+const PV_PAIR_WIDTHS_MM = [186, 170, 155, 140, 125];
+
+/** Whether batches of single vouchers are printed two students to a page. */
+function isTwoStudentsPerPage() {
+    return (_latefeeConfigCache || {}).voucherTwoPerPage === true && getVoucherPrintSettings().voucherCopies === 2;
+}
+
+/** Both copies side by side in half a page: the layout width that prints them largest. */
+function pvBestHalf(sizes, orientation) {
+    const paper = orientation === 'landscape' ? PV_PAGE_W_MM : PV_PAGE_H_MM;
+    const { w } = pvFitArea(orientation);
+    const topH = paper / 2 - PV_MARGIN_MM - PV_PAIR_LINE_MM / 2;
+    const maxH = topH - PV_SAFETY_MM;     // the lower half also has to stay clear of the page end
+    let best = null;
+    sizes.forEach(size => {
+        const boxW = size.w * 2 + PV_MULTI_GAP_MM, boxH = PV_TAG_ROOM_MM + size.h;
+        const scale = Math.min(1, w / boxW, maxH / boxH);
+        if (!best || scale > best.scale + 0.005) best = { cols: 2, boxW, boxH, scale, copyW: size.w };
+    });
+    return Object.assign(best, { topH, maxH });
+}
+
+function pvLayoutPairs(sheets, measurer) {
+    const jobs = sheets.map(sheet => {
+        sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
+        const list = pvExpandCopies(sheet, 2);
+        measurer.className = 'pv-half';       // measured with the same compact styles it prints with
+        const sizes = PV_PAIR_WIDTHS_MM.map(w => ({ w, h: pvMeasureCopyAt(measurer, list[0], w).h * PV_RENDER_VARIANCE }));
+        return { sheet, list, sizes };
+    });
+    const fits = (j, o) => pvBestHalf(j.sizes, o).scale >= PV_PAIR_MIN_SCALE;
+    // The orientation in which more students fit two to a page, then the one that prints them larger.
+    const score = o => {
+        const ok = jobs.filter(j => fits(j, o));
+        return { n: ok.length, scale: ok.length ? Math.min(...ok.map(j => pvBestHalf(j.sizes, o).scale)) : 0 };
+    };
+    const p = score('portrait'), l = score('landscape');
+    const orientation = l.n > p.n || (l.n === p.n && l.scale > p.scale * 1.03) ? 'landscape' : 'portrait';
+
+    const place = ({ sheet, list }, g, heightMm) => {
+        sheet.classList.add('pv-multi');
+        const wrap = document.createElement('div');
+        wrap.className = 'pv-page-wrap pv-half';
+        wrap.style.height = heightMm + 'mm';
+        const box = document.createElement('div');
+        box.style.width = (g.boxW * g.scale) + 'mm';
+        box.style.height = (g.boxH * g.scale) + 'mm';
+        const page = document.createElement('div');
+        page.className = 'pv-page';
+        page.style.width = g.boxW + 'mm';
+        page.style.paddingTop = PV_TAG_ROOM_MM + 'mm';
+        page.style.gridTemplateColumns = `repeat(${g.cols}, ${g.copyW}mm)`;
+        page.style.gap = PV_MULTI_GAP_MM + 'mm';
+        page.style.transform = `scale(${g.scale})`;
+        page.style.transformOrigin = 'top left';
+        list.forEach(copy => page.appendChild(copy));
+        box.appendChild(page);
+        wrap.appendChild(box);
+        sheet.appendChild(wrap);
+    };
+
+    for (let i = 0; i < jobs.length; i++) {
+        const job = jobs[i], next = jobs[i + 1];
+        if (!fits(job, orientation)) {
+            // Too long for half a page (many fee rows): a page of its own, as large as possible.
+            const g = pvBestGrid(2, job.sizes, orientation);
+            place(job, g, g.boxH * g.scale);
+            continue;
+        }
+        const g = pvBestHalf(job.sizes, orientation);
+        place(job, g, g.topH);
+        if (!next || !fits(next, orientation)) continue;     // last one, or the next needs a full page
+        const gap = job.sheet.nextElementSibling;            // the page break between the two students
+        if (gap && gap.classList.contains('print-page-break')) gap.classList.add('pv-pair-line');
+        const g2 = pvBestHalf(next.sizes, orientation);
+        place(next, g2, g2.maxH);
+        i++;
+    }
+    return orientation;
+}
+
 /** Decides page orientation + per-voucher layout so every voucher — a
  *  regular single voucher or a combined Family Voucher — always prints its
  *  School Copy and Student Copy on ONE physical A4 sheet, with no line
@@ -4068,7 +4177,9 @@ function preparePrintLayout() {
     const allowLandscape = sheets.length === 1;
     let orientation = 'portrait';
     const vp = getVoucherPrintSettings();
-    if (vp.voucherCopies === 2 && vp.voucherPages === 1) {
+    if (sheets.length > 1 && sheets.every(sheet => sheet.dataset.pvPair === '1')) {
+        orientation = pvLayoutPairs(sheets, measurer);
+    } else if (vp.voucherCopies === 2 && vp.voucherPages === 1) {
         // Original layout: School + Student copy on one A4 page.
         sheets.forEach(sheet => {
             if (pvLayoutSheet(sheet, measurer, allowLandscape) === 'landscape') orientation = 'landscape';
@@ -4180,7 +4291,7 @@ function _amountSettledByDeadline(student, monthKey, deadline) {
     });
 
     const rec = (_studentFeeStatusMonthKey === monthKey) ? _studentFeeStatusCache[studentId] : null;
-    const backendPaid = rec ? (Number(rec.paidAmount) || 0) : 0;
+    const backendPaid = rec ? (Number(rec.paidAmount) || 0) + _spotDiscountFromLedger(rec, studentId, monthKey) : 0;
     if (backendPaid > localTotal + 0.01) {
         const t = rec.payDate
             ? new Date(rec.payDate).getTime()
@@ -4517,7 +4628,7 @@ function computeFeeBreakdown(s) {
             // into next month's arrears. The late fee now only applies while
             // part of the real bill is still unpaid, and drops off the moment
             // the real amount is cleared.
-            const paidSoFar = getPaidThisMonthAuthoritative(s, feeMonthKey);
+            const paidSoFar = getSettledThisMonth(s, feeMonthKey);
             const realBillCleared = Math.round(paidSoFar) >= Math.round(voucherTotal);
             isPastDue = !settledOnTime && !realBillCleared;
         }
@@ -4651,17 +4762,55 @@ async function loadFinancePhotosInBackground() {
 // background prefetch above to finish. Cheap: one single-record fetch via
 // the same GET /{regNo}?schoolId=... endpoint Manage Students' "View"
 // already uses, not the whole roster.
+const _photoAskedFor = new Set();   // students whose record was already fetched for a photo
 async function ensureStudentPhotoLoaded(student) {
-    await _finEnsureMediaToken(); // a stored-file photo needs the token to render
-    if (!student || student.photo) return; // already have something usable
+    if (!student || getVoucherQrImage()) return;   // the QR code is printed instead of the photo
+    if (student.photo) {
+        if (/^(photos|bforms)\//.test(student.photo)) await _finEnsureMediaToken();   // a stored file needs the token
+        return;
+    }
     const regNo = student.regNo || student.id;
-    if (!regNo) return;
+    // No photo on record, or already looked: the whole record is not downloaded again for nothing.
+    if (!regNo || student.hasPhoto === false || _photoAskedFor.has(String(regNo))) return;
     try {
+        await _finEnsureMediaToken();
         const full = await _backendGet(STUDENTS_API_BASE, `/${encodeURIComponent(regNo)}`);
+        if (full) _photoAskedFor.add(String(regNo));
         if (full && full.photo) student.photo = full.photo;
     } catch (e) {
         // Best-effort — the voucher still opens, just with the placeholder icon.
     }
+}
+
+/** Voucher footer rows for a bill paid (fully or partly) from an advance. `parts` = one entry
+ *  per child: { student, total }. Empty when no advance was used, so other vouchers are unchanged. */
+function buildAdvanceVoucherRows(parts) {
+    const monthKey = getCurrentFeeMonthKey();
+    let used = 0, toPay = 0;
+    const left = [];
+    parts.forEach(({ student, total }) => {
+        const u = getAdvanceUsedInMonth(student, monthKey);
+        used += u;
+        toPay += feeRemaining(total, u);
+        const balance = getFeeAdvanceBalance(student);
+        if (balance > 0) {
+            const c = getAdvanceCoverage(student, balance);
+            left.push(`${parts.length > 1 ? escapeHtml(student.fullName || '') + ': ' : ''}Rs. ${balance.toLocaleString()} (${escapeHtml(describeAdvanceCoverage(c))})`);
+        }
+    });
+    if (used <= 0) return '';
+    return `
+                    <tr class="voucher-advance-row">
+                        <td colspan="2"><i class="fas fa-piggy-bank"></i> Paid from Advance Fees</td>
+                        <td>- Rs. ${used.toLocaleString()}</td>
+                    </tr>
+                    <tr class="voucher-advance-row voucher-advance-due">
+                        <td colspan="2">REMAINING TO PAY</td>
+                        <td>Rs. ${toPay.toLocaleString()}</td>
+                    </tr>
+                    <tr class="voucher-advance-row">
+                        <td colspan="3">${left.length ? 'Advance left: ' + left.join('; ') : 'Advance is finished. Regular fees apply from next month.'}</td>
+                    </tr>`;
 }
 
 function buildVoucherHTML(s) {
@@ -4732,27 +4881,19 @@ function buildVoucherHTML(s) {
             </tr>`;
     }
 
+    const advanceRows = buildAdvanceVoucherRows([{ student: s, total: f.voucherTotal }]);
+    // Fully covered by the advance: a late-payment line would only confuse the parent.
+    const paidByAdvance = !!advanceRows
+        && feeRemaining(f.voucherTotal, getAdvanceUsedInMonth(s, getCurrentFeeMonthKey())) <= 0;
     const copyNames = getVoucherCopyNames();
     const copy = (label, role) => `
         <div class="voucher-copy">
             <div class="voucher-copy-tag ${role === 'school' ? 'tag-blue' : 'tag-green'}">${SSX.esc(label)}</div>
-            <div class="voucher-header">
-                <div class="voucher-school-info">
-                    ${voucherLogoHtml()}
-                    <div>
-                        <h2>${escapeHtml(getSchoolIdentity().name)}</h2>
-                    </div>
-                </div>
-                ${photoSrc
-                    ? `<img src="${escapeHtml(photoSrc)}" class="v-photo" onerror="window.financeVoucherPhotoFallback(this)">`
-                    : `<div class="v-photo v-photo-placeholder"><i class="fas fa-user"></i></div>`}
-            </div>
-
-            <div class="voucher-meta-row">
+            ${voucherTopHtml(`<div class="voucher-meta-row">
                 <div><span>Challan No.</span><strong>${challanNo}</strong></div>
                 <div><span>Issue Date</span><strong>${dateStr}</strong></div>
                 <div><span>Due Date</span><strong>${SSX.esc(f.dueDateStr)}</strong></div>
-            </div>
+            </div>`, voucherMediaHtml(photoSrc || ''))}
 
             <div class="voucher-divider"></div>
 
@@ -4772,11 +4913,12 @@ function buildVoucherHTML(s) {
                         <td colspan="2"><i class="fas fa-wallet"></i> NET PAYABLE (on or before ${SSX.esc(f.dueDateStr)})</td>
                         <td>Rs. ${f.voucherTotal.toLocaleString()}</td>
                     </tr>
-                    ${f.lateFineEnabled ? `
+                    ${f.lateFineEnabled && !paidByAdvance ? `
                     <tr class="voucher-total-row voucher-total-late">
                         <td colspan="2"><i class="fas fa-exclamation-triangle"></i> Payable After Due Date (incl. late fine Rs. ${f.lateFeeSurcharge.toLocaleString()})</td>
                         <td>Rs. ${f.totalAfterDueDate.toLocaleString()}</td>
                     </tr>` : ''}
+                    ${advanceRows}
                 </tfoot>
             </table>
             ${buildRepeatFineNoteHTML([f])}
@@ -5049,8 +5191,9 @@ async function getFeeRowFinance(student, monthKey, localOnly) {
     // expired — see computeFeeBreakdown) instead of the pre-fine
     // voucherTotal, or a student who blows past the due date is never
     // actually charged the fine anywhere real money is tracked.
-    const remainingBalance = Math.max(0, f.payableNow - paidAmount);
-    const paymentStatus = remainingBalance <= 0 ? 'Paid' : (paidAmount > 0 ? 'Partial' : 'Pending');
+    const spotDiscount = finance ? _spotDiscountFromLedger(finance, student.regNo || student.id, monthKey) : 0;
+    const remainingBalance = feeRemaining(f.payableNow, paidAmount + spotDiscount);
+    const paymentStatus = feeStatusFor(remainingBalance, paidAmount + spotDiscount);
 
     return {
         regNo: f.regNo,
@@ -5058,6 +5201,7 @@ async function getFeeRowFinance(student, monthKey, localOnly) {
         guardianName: student.guardianName,
         remainingBalance,
         paidAmount,
+        spotDiscount,
         billed: f.payableNow,
         // FEATURE — carried-over arrears portion of `billed`, straight from
         // the same breakdown engine (see _splitFeeAndArrears usage below).
@@ -5097,11 +5241,16 @@ function _feeRowHtml(s, res, monthKey, isAllView) {
         const isPaid = finance.paymentStatus === "Paid";
         const hasUnpaidFine = finance.fineAmount > 0 && !isMonthlyFeePaid(finance);
 
-        const statusClass = isPaid ? 'fee-paid' : (finance.paidAmount > 0 ? 'fee-pending' : 'fee-overdue');
+        const statusClass = isPaid ? 'fee-paid' : (finance.paymentStatus === 'Partial' ? 'fee-pending' : 'fee-overdue');
 
         const billable = isStudentBillable(s);
         const voucherRec = getVoucherRecord(studentIdentifier, monthKey);
 
+        // Paid, or not billed yet: nothing to "Pay Bill" for, but an advance can be taken.
+        const advanceBtn = `
+                <button class="btn-tiny btn-pay-advance" onclick="openAddFeesModal('${escapeForAttr(studentIdentifier)}', '${escapeForAttr(s.fullName)}', true)">
+                    <i class="fas fa-piggy-bank"></i> Pay Advance
+                </button>`;
         let actionsHtml;
         if (!billable) {
             actionsHtml = `<span class="fee-status-badge fee-inactive"><i class="fas fa-ban"></i> ${escapeHtml(studentStatusLabel(s))}</span>`;
@@ -5109,7 +5258,7 @@ function _feeRowHtml(s, res, monthKey, isAllView) {
             actionsHtml = `
                 <button class="btn-tiny btn-generate-voucher" onclick="handleGenerateSingleVoucher('${escapeForAttr(studentIdentifier)}', '${escapeForAttr(s.fullName)}')">
                     <i class="fas fa-file-invoice"></i> Generate Voucher
-                </button>`;
+                </button>${advanceBtn}`;
         } else {
             actionsHtml = `
                 <button class="btn-tiny" onclick="viewVoucher('${SSX.jsStr(finance.regNo)}', '${escapeForAttr(finance.studentName)}', ${SSX.jsArg(isPaid)})">
@@ -5119,10 +5268,10 @@ function _feeRowHtml(s, res, monthKey, isAllView) {
                     <button class="btn-tiny btn-add-fees" onclick="openAddFeesModal('${SSX.jsStr(finance.regNo)}', '${escapeForAttr(finance.studentName)}')">
                         <i class="fas fa-money-bill-wave"></i> Pay Bill
                     </button>
-                ` : ''}`;
+                ` : advanceBtn}`;
         }
 
-        const rowStatus = !voucherRec ? 'notgenerated' : (isPaid ? 'paid' : (finance.paidAmount > 0 ? 'partial' : 'pending'));
+        const rowStatus = !voucherRec ? 'notgenerated' : String(finance.paymentStatus).toLowerCase();
         return `
             <tr data-fee-status="${rowStatus}">
                 <td><span class="hrk-id-badge">${SSX.esc(finance.regNo)}</span></td>
@@ -5139,7 +5288,9 @@ function _feeRowHtml(s, res, monthKey, isAllView) {
                         ${isPaid
                             ? `<strong style="color:#27ae60">0</strong>`
                             : `<strong style="color:#c2410c">Rs. ${finance.remainingBalance.toLocaleString()}</strong>
-                               ${finance.paidAmount > 0 ? `<span class="fee-paid-so-far">Paid: Rs. ${Number(finance.paidAmount).toLocaleString()}</span>` : ''}`}
+                               ${finance.paidAmount > 0 ? `<span class="fee-paid-so-far">Paid: Rs. ${Number(finance.paidAmount).toLocaleString()}</span>` : ''}
+                               ${finance.spotDiscount > 0 ? `<span class="fee-paid-so-far">Discount: Rs. ${Number(finance.spotDiscount).toLocaleString()}</span>` : ''}`}
+                        ${_advanceLineHtml(s)}
                     </div>
                 </td>
                 <td>
@@ -5165,6 +5316,41 @@ function _feeRowHtml(s, res, monthKey, isAllView) {
             </tr>`;
     }
 }
+
+// What the open fee table currently shows, so it can be updated in place.
+let _feeTableView = null;   // { token, monthKey, isAllView, regNos, html }
+
+/** Updates the rows of the open fee table that no longer match the latest data — e.g. a bill
+ *  paid on another device or tab — without redrawing the table (search, filter and scroll
+ *  stay as they are). Without this such a row kept saying Pending, with a Pay Bill button
+ *  that opened on Rs. 0. Only students with a server ledger row are touched. */
+async function refreshOpenFeeRows() {
+    const view = _feeTableView;
+    const tbody = document.getElementById('fee-table-body');
+    if (!view || !tbody || !tbody.offsetParent || view.token !== _feeRenderToken
+        || view.monthKey !== getCurrentFeeMonthKey()) return;
+    const byReg = new Map(getRealStudents().map(s => [String(s.regNo || s.id), s]));
+    let changed = false;
+    for (let i = 0; i < view.regNos.length; i++) {
+        const student = byReg.get(view.regNos[i]);
+        if (!view.html[i] || !student || !_studentFeeStatusCache[view.regNos[i]]) continue;
+        let html;
+        try {
+            const value = await getFeeRowFinance(student, view.monthKey, true);
+            html = _tagFeeRow(_feeRowHtml(student, { ok: true, value }, view.monthKey, view.isAllView), i);
+        } catch (e) { continue; }
+        if (view.token !== _feeRenderToken) return;
+        if (html === view.html[i]) continue;
+        const row = tbody.querySelector(`tr[data-fee-idx="${i}"]`);
+        if (!row) continue;
+        view.html[i] = html;
+        row.outerHTML = html;
+        changed = true;
+    }
+    if (changed) { filterFeeTable(); updateClassFeeStats(currentFeeClassName); }
+}
+
+function _tagFeeRow(html, idx) { return html.replace('<tr', `<tr data-fee-idx="${idx}"`); }
 
 async function renderFees(className) {
     updateClassFeeStats(className);
@@ -5196,11 +5382,15 @@ async function renderFees(className) {
     }
 
     const stale = () => myToken !== _feeRenderToken;
-    const tag = (html, idx) => html.replace('<tr', `<tr data-fee-idx="${idx}"`);
+    const tag = _tagFeeRow;
 
     // ---- PHASE 1: draw rows INSTANTLY from local data (no network wait) ----
     // First 25 appear at once, the rest follow 25 per animation frame.
     const rowHtmlCache = new Array(filtered.length);
+    _feeTableView = {
+        token: myToken, monthKey, isAllView, html: rowHtmlCache,
+        regNos: filtered.map(s => String(s.regNo || s.id))
+    };
     for (let from = 0; from < filtered.length; from += FEE_TABLE_PAGE_SIZE) {
         const to = Math.min(from + FEE_TABLE_PAGE_SIZE, filtered.length);
         const parts = new Array(to - from);
@@ -5590,7 +5780,6 @@ async function resetFeesForNextMonth() {
     // and class cards don't show the previous month's numbers.
     try { await refreshStudentFeeStatusCache(); } catch (e) { /* best-effort */ }
     showFinanceToast(`Fee cycle moved to ${nextLabel}. You can now generate next month's vouchers.`, 'success');
-    renderSessionBanner();
     renderClassCardGrid();
     updateFeeStatsHeader();
     if (currentFeeClassName) renderFees(currentFeeClassName);
@@ -5655,12 +5844,12 @@ function getLinkedSiblings(student) {
  *  a saved waiver already excluded) — the same figure their own Pay Bill shows. */
 function studentPendingThisMonth(student, monthKey) {
     const f = computeFeeBreakdown(student);
-    return Math.max(0, f.payableNow - getPaidThisMonthAuthoritative(student, monthKey || getCurrentFeeMonthKey()));
+    return feeRemaining(f.payableNow, getSettledThisMonth(student, monthKey || getCurrentFeeMonthKey()));
 }
 
 /** Rebuilds afmSiblingRows for the opened student, keeping earlier ticks. */
 function refreshAfmSiblingRows() {
-    if (!siblingCombinedPayEnabled() || !afmCurrentStudent) { afmSiblingRows = []; return; }
+    if (!siblingCombinedPayEnabled() || !afmCurrentStudent || afmAdvanceOnly) { afmSiblingRows = []; return; }
     const monthKey = getCurrentFeeMonthKey();
     const ticked = new Map(afmSiblingRows.map(r => [r.student, r.checked]));
     afmSiblingRows = getLinkedSiblings(afmCurrentStudent).map(s => {
@@ -5746,12 +5935,17 @@ function renderAfmSplitBox(rows) {
 // table use) before showing the numbers, so Pay Bill and View Voucher always
 // agree — regardless of which one was opened first, and never relying on
 // localStorage/browser cache as the source of truth.
-async function openAddFeesModal(studentId, fullName) {
+// `advanceOnly` (Pay Advance button): this month's bill is left alone, everything typed is advance.
+let afmAdvanceOnly = false;
+async function openAddFeesModal(studentId, fullName, advanceOnly = false) {
     const students = getRealStudents();
     const student = findStudentExact(students, studentId, fullName);
     if (!student) { showFinanceToast('Student not found.', 'error'); return; }
     afmCurrentStudent = student;
+    afmAdvanceOnly = advanceOnly === true;
     afmWaiveLateFine = false;
+    const _discPanel = document.querySelector('#add-fees-modal .afm-discount-panel');
+    if (_discPanel) _discPanel.style.display = afmAdvanceOnly ? 'none' : '';
     const _wvReason = document.getElementById('afm-waive-reason');
     if (_wvReason) _wvReason.value = '';
 
@@ -5803,6 +5997,13 @@ async function openAddFeesModal(studentId, fullName) {
     // student while the fetch above was in flight.
     if (afmCurrentStudent === student && document.getElementById('add-fees-modal').style.display !== 'none') {
         renderAddFeesModal(student);
+        // The row was out of date: this bill is already settled (and no sibling owes
+        // anything either). Say so and correct the row instead of asking for Rs. 0.
+        if (!afmAdvanceOnly && afmCurrentPendingAmount <= 0 && !afmSiblingRows.some(r => r.pending > 0)) {
+            closeAddFeesModal();
+            showFinanceToast(`${student.fullName || 'This student'}'s bill is already fully paid.`, 'success');
+            refreshOpenFeeRows();
+        }
     }
 }
 
@@ -5827,6 +6028,7 @@ function renderAddFeesModal(student) {
     const f = computeFeeBreakdown(student);
     const currentMonthKey = getCurrentFeeMonthKey();
     const thisMonthPaid = getPaidThisMonthAuthoritative(student, currentMonthKey);
+    const thisMonthDiscount = getSpotDiscountThisMonth(student, currentMonthKey);
 
     // Left panel: show ONE copy of the voucher (Student Copy) only.
     let voucherHTML = buildVoucherHTML(student);
@@ -5845,7 +6047,7 @@ function renderAddFeesModal(student) {
     // computeFeeBreakdown's isPastDue/payableNow BUGFIX.
     // FEATURE — "Fine Waived Off": when the box is ticked, take the late fine
     // off what is due (a saved waiver is already excluded from payableNow).
-    const lateFineWaivable = !!(f.isPastDue && f.lateFeeSurcharge > 0);
+    const lateFineWaivable = !afmAdvanceOnly && !!(f.isPastDue && f.lateFeeSurcharge > 0);
     if (!lateFineWaivable) afmWaiveLateFine = false;
     const waivingNow = lateFineWaivable && afmWaiveLateFine;
     const amountDueNow = waivingNow ? Math.max(0, f.payableNow - f.lateFeeSurcharge) : f.payableNow;
@@ -5862,7 +6064,8 @@ function renderAddFeesModal(student) {
                 ${waivingNow ? `<div><span>Late Fine</span><strong style="color:#16a34a;">Waived</strong></div>` : ''}
                 ${f.lateFineWaived ? `<div><span>Late Fine</span><strong style="color:#16a34a;">Waived</strong></div>` : ''}
                 <div><span>Paid This Month</span><strong style="color:#16a34a;">Rs. ${thisMonthPaid.toLocaleString()}</strong></div>
-                <div><span>Remaining</span><strong style="color:#c2410c;">Rs. ${Math.max(0, amountDueNow - thisMonthPaid).toLocaleString()}</strong></div>
+                ${thisMonthDiscount > 0 ? `<div><span>Discount Given</span><strong style="color:#16a34a;">Rs. ${thisMonthDiscount.toLocaleString()}</strong></div>` : ''}
+                <div><span>Remaining</span><strong style="color:#c2410c;">Rs. ${feeRemaining(amountDueNow, thisMonthPaid + thisMonthDiscount).toLocaleString()}</strong></div>
             </div>`;
     }
 
@@ -5873,15 +6076,16 @@ function renderAddFeesModal(student) {
     if (history) history.style.display = 'none';
 
     // Right panel summary
-    const pendingAmount = Math.max(0, amountDueNow - thisMonthPaid);
-    afmCurrentPendingAmount = pendingAmount;
+    const pendingAmount = feeRemaining(amountDueNow, thisMonthPaid + thisMonthDiscount);
+    // A paid bill has nothing pending anyway; a month with no voucher yet is not billed yet.
+    afmCurrentPendingAmount = afmAdvanceOnly ? 0 : pendingAmount;
 
     refreshAfmSiblingRows();
     renderAfmSiblingPanel();
 
     const payableEl = document.getElementById('afm-t-payable');
     if (payableEl) {
-        payableEl.textContent = `Rs. ${pendingAmount.toLocaleString()}`;
+        payableEl.textContent = `Rs. ${afmCurrentPendingAmount.toLocaleString()}`;
     }
 
     recalcSimpleAFTotal();
@@ -5954,6 +6158,7 @@ function recalcSimpleAFTotal() {
         : null);
     const netPayable = Math.max(0, gross - discount);
     const remaining = Math.max(0, netPayable - paid);
+    renderAfmAdvanceBox(_afmAdvancePart(paid, netPayable));
 
     const set = (id, txt, color) => {
         const el = document.getElementById(id);
@@ -5964,6 +6169,33 @@ function recalcSimpleAFTotal() {
     set('afm-t-payable',   `Rs. ${netPayable.toLocaleString()}`);
     set('afm-t-paid-sum',  `Rs. ${paid.toLocaleString()}`, '#16a34a');
     set('afm-t-remaining', `Rs. ${remaining.toLocaleString()}`, remaining > 0 ? '#c2410c' : '#16a34a');
+}
+
+/** The part of the typed amount that is more than the bill. Under one rupee is rounding, not an advance. */
+function _afmAdvancePart(paid, netPayable) {
+    const extra = Math.round((paid - netPayable) * 100) / 100;
+    return extra >= 1 ? extra : 0;
+}
+
+/** Live box in Pay Bill: what the extra money will cover, before anything is saved. */
+function renderAfmAdvanceBox(extra) {
+    const box = document.getElementById('afm-advance-box');
+    if (!box) return;
+    const student = afmCurrentStudent;
+    const current = student ? getFeeAdvanceBalance(student) : 0;
+    if (!student || (!extra && !current && !afmAdvanceOnly)) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const total = current + extra;
+    const row = (label, value, cls = '') => `<div class="afm-adv-row ${cls}"><span>${label}</span><strong>${value}</strong></div>`;
+    box.style.display = 'block';
+    box.innerHTML = `
+        <div class="afm-adv-title"><i class="fas fa-piggy-bank"></i> Advance Fees</div>
+        ${row('Monthly fee', `Rs. ${getRegularMonthlyFee(student).toLocaleString()}`)}
+        ${current ? row('Advance now', _advanceMoney(current)) : ''}
+        ${extra ? row('Added by this payment', _advanceMoney(extra)) : ''}
+        ${total ? row('Advance balance', _advanceMoney(total), 'afm-adv-total') : ''}
+        <p class="afm-adv-text">${total
+            ? `Covers <b>${escapeHtml(describeAdvanceCoverage(getAdvanceCoverage(student, total)))}</b>. Each month is paid automatically when its voucher is generated.`
+            : 'Type an amount to see how many months it covers.'}</p>`;
 }
 
 /**
@@ -5995,14 +6227,14 @@ async function autoSettleFinesIfFullyPaid(student, monthKey) {
     try { f = computeFeeBreakdown(student); } catch (e) { return; }
     if (!f || !(f.fineAmount > 0)) return; // no fine currently on file — nothing to do
 
-    const paidSoFar = getPaidThisMonthAuthoritative(student, monthKey);
+    const paidSoFar = getSettledThisMonth(student, monthKey);
     // BUGFIX — "late fee fine not working": measure "fully paid" against
     // payableNow (includes the late-fee surcharge once overdue — see
     // computeFeeBreakdown's isPastDue/payableNow BUGFIX), not the pre-fine
     // voucherTotal, or a student who's only covered the base fee (but not
     // yet the late fee they now actually owe) would have their fine
     // auto-cleared as if the bill were fully settled.
-    const isFullyPaid = (f.payableNow - paidSoFar) <= 0.01;
+    const isFullyPaid = feeRemaining(f.payableNow, paidSoFar) <= 0;
     if (!isFullyPaid) return;
 
     try {
@@ -6154,10 +6386,10 @@ function _frBuildRecord(student, months, maps) {
         const discount = led ? _frNum(led.totalDiscountApplied) : (snap ? _frNum(snap.totalDiscounts) : null);
 
         let status;
-        if (payable > 0 && balance <= 0.01) status = 'Paid';
+        if (payable > 0 && balance < 0.5) status = 'Paid';
         else if (paid > 0) status = 'Partial';
         else status = 'Pending';
-        if (payable <= 0 && balance <= 0.01 && paid <= 0) status = 'Paid';
+        if (payable <= 0 && balance < 0.5) status = 'Paid';
 
         rows.push({
             monthKey, label: feeMonthDisplayLabel(monthKey, 'en-US', 'short'),
@@ -6274,7 +6506,7 @@ function _frRenderList() {
                 <td>${r.rows.length}</td>
                 <td>${_frMoney(r.charged)}</td>
                 <td style="color:#16a34a;font-weight:700;">${_frMoney(r.paidTotal)}</td>
-                <td style="color:${r.outstanding > 0.01 ? '#c2410c' : '#16a34a'};font-weight:700;">${_frMoney(r.outstanding)}</td>
+                <td style="color:${r.outstanding >= 0.5 ? '#c2410c' : '#16a34a'};font-weight:700;">${_frMoney(r.outstanding)}${_advanceLineHtml(s) ? `<br>${_advanceLineHtml(s)}` : ''}</td>
                 <td>${r.lastPaid ? _frDateLabel(new Date(r.lastPaid)) : '—'}</td>
                 <td><button class="btn-tiny" onclick="openFeeRecordDetail('${idAttr}')"><i class="fas fa-eye"></i> View</button></td>
             </tr>`;
@@ -6354,7 +6586,11 @@ function _frRenderDetail(rec) {
         { label: 'Total Charged', value: _frMoney(rec.charged) },
         { label: 'Total Paid', value: _frMoney(rec.paidTotal), cls: 'fr-good' },
         { label: 'Outstanding', value: _frMoney(rec.outstanding), cls: rec.outstanding > 0.01 ? 'fr-bad' : 'fr-good' }
-    ]);
+    ].concat(_advanceRecord(s) ? [
+        { label: 'Advance Balance', value: _advanceMoney(getFeeAdvanceBalance(s)), cls: 'fr-good' },
+        { label: 'Advance Left For', value: getFeeAdvanceBalance(s)
+            ? describeAdvanceCoverage(getAdvanceCoverage(s, getFeeAdvanceBalance(s))) : 'Finished' }
+    ] : []));
 
     const dash = v => (v === null || v === undefined) ? '—' : _frMoney(v);
     const zero = v => (v === null || v === undefined) ? '—' : (_frNum(v) > 0 ? _frMoney(v) : '—');
@@ -6368,7 +6604,7 @@ function _frRenderDetail(rec) {
                 <td>${zero(r.discount)}</td>
                 <td><strong>${_frMoney(r.payable)}</strong></td>
                 <td style="color:#16a34a;font-weight:700;">${_frMoney(r.paid)}</td>
-                <td style="color:${r.balance > 0.01 ? '#c2410c' : '#16a34a'};font-weight:700;">${_frMoney(r.balance)}</td>
+                <td style="color:${r.balance >= 0.5 ? '#c2410c' : '#16a34a'};font-weight:700;">${_frMoney(r.balance)}</td>
                 <td>${_frStatusBadge(r.status)}</td>
                 <td>${escapeHtml(r.paidOn)}</td>
             </tr>`).join('')
@@ -6394,7 +6630,13 @@ function _frRenderDetail(rec) {
         const localSum = allLocal
             .filter(p => p.monthKey === r.monthKey && p.method !== 'discount')
             .reduce((t, p) => t + _frNum(p.amount), 0);
-        const gap = r.paid - localSum;
+        const fromAdvance = getAdvanceUsedInMonth(s, r.monthKey);
+        if (fromAdvance > 0) {
+            const e = _advanceRecord(s).entries.find(x => x.monthKey === r.monthKey && x.kind === 'Used');
+            fromLedger.push({ date: (e && e.date) || '', monthKey: r.monthKey, amount: fromAdvance,
+                feeType: 'Paid from Advance', method: '', notes: 'Taken from the advance automatically' });
+        }
+        const gap = r.paid - localSum - fromAdvance;
         if (gap > 0.5) {
             fromLedger.push({
                 date: r.paidTs ? new Date(r.paidTs).toISOString() : '',
@@ -6404,7 +6646,11 @@ function _frRenderDetail(rec) {
         }
     });
 
-    const pays = allLocal.filter(inWindow).concat(fromLedger)
+    // Advance money received. Its months are listed separately as "Paid from Advance".
+    const deposits = ((_advanceRecord(s) || {}).entries || []).filter(e => e.kind === 'Deposit').map(e => ({
+        date: e.date || '', monthKey: e.monthKey, amount: e.amount, feeType: 'Advance Received', method: '', notes: e.note || ''
+    }));
+    const pays = allLocal.concat(deposits).filter(inWindow).concat(fromLedger)
         .sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0));
     document.getElementById('fr-payments-body').innerHTML = pays.length
         ? pays.map(p => {
@@ -6487,7 +6733,14 @@ function buildPaidStampHTML(dateLabel) {
     return `<div class="paid-stamp-overlay"><span class="paid-stamp-word">PAID</span>${dateLine}</div>`;
 }
 
+let _feePaymentSaving = false;
 async function saveSimpleStudentFeePayment() {
+    if (_feePaymentSaving) return;      // a double click must not record the money twice
+    _feePaymentSaving = true;
+    try { await _saveSimpleStudentFeePayment(); } finally { _feePaymentSaving = false; }
+}
+
+async function _saveSimpleStudentFeePayment() {
     const studentId = document.getElementById('add-fees-student-id').value;
     const totalPaid = parseFloat(document.getElementById('afm-pay-amount').value) || 0;
     const discountInput = document.getElementById('afm-pay-discount');
@@ -6499,8 +6752,12 @@ async function saveSimpleStudentFeePayment() {
         ? allocateSiblingPayment(afmCurrentStudent, afmCurrentPendingAmount, tickedSiblings, totalPaid, totalDiscount)
         : [{ student: afmCurrentStudent, isMain: true, paid: totalPaid, discount: totalDiscount }];
     const siblingShares = split.filter(r => !r.isMain && (r.paid > 0 || r.discount > 0));
-    const paid = split[0].paid;
     const discount = split[0].discount;
+    // FEATURE — advance fees: whatever is more than the whole bill (siblings included) belongs
+    // to the opened student's coming months. Only the rest goes on this month's bill.
+    const grossDue = afmCurrentPendingAmount + tickedSiblings.reduce((a, row) => a + row.pending, 0);
+    const advance = _afmAdvancePart(totalPaid, Math.max(0, grossDue - totalDiscount));
+    const paid = Math.round((split[0].paid - advance) * 100) / 100;
     const notesInput = document.getElementById('af-fee-notes');
     const notes = notesInput ? notesInput.value.trim() : '';
     const dateInput = document.getElementById('afm-pay-date');
@@ -6521,6 +6778,22 @@ async function saveSimpleStudentFeePayment() {
     }
 
     const monthKey = getCurrentFeeMonthKey();
+
+    if (advance > 0) {
+        if (!_feeAdvanceSupported) await refreshFeeAdvanceCache();
+        if (!_feeAdvanceSupported) {
+            showFinanceToast('Advance fees could not be saved: the server did not answer or has not been updated yet. Nothing was recorded.', 'error');
+            return;
+        }
+        const c = getAdvanceCoverage(afmCurrentStudent, getFeeAdvanceBalance(afmCurrentStudent) + advance);
+        const ok = await ssConfirm(
+            `${totalPaid - advance > 0 ? `Rs. ${(Math.round((totalPaid - advance) * 100) / 100).toLocaleString()} pays the current bill.\n` : ''}`
+            + `Rs. ${advance.toLocaleString()} will be saved as advance fees for ${afmCurrentStudent.fullName || 'this student'}.\n\n`
+            + `The advance covers ${describeAdvanceCoverage(c)}.`,
+            { title: 'Save Advance Fees', confirmLabel: 'Save Advance', cancelLabel: 'Go Back', danger: false }
+        );
+        if (!ok) return;
+    }
 
     // Record the waiver BEFORE anything is saved, so every total below
     // (remaining balance, auto-settle of fines) is calculated without the fine.
@@ -6565,7 +6838,19 @@ async function saveSimpleStudentFeePayment() {
     // before we re-render, so the very next /status GET reflects it.
     // The opened student's share is only sent when there is one: with sibling
     // payment the whole amount can go to the siblings (this bill already paid).
-    if (paid > 0 || discount > 0 || siblingShares.length === 0) {
+    if (advance > 0) {
+        // Bill and advance are saved together. Unlike a plain payment there is no local
+        // copy to fall back on, so if the server did not save it, say so and keep the
+        // window open with everything still typed in.
+        const saved = await apiRequest("/pay", "POST", {
+            regNo: studentId, monthKey, amount: paid, discount, advance, paymentDate: paymentDateIso, notes
+        });
+        if (!saved) {
+            await refreshStudentFeeStatusCache();
+            showFinanceToast('The server did not confirm this payment. Check the student\'s Fee Record before trying again.', 'error');
+            return;
+        }
+    } else if (paid > 0 || discount > 0 || siblingShares.length === 0) {
         try {
             await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso });
         } catch (e) {
@@ -6647,8 +6932,12 @@ async function saveSimpleStudentFeePayment() {
 
     afmWaiveLateFine = false;
     afmSiblingRows = [];
+    const mainStudentForToast = student;
     const childCount = 1 + siblingShares.length - ((paid > 0 || discount > 0) ? 0 : 1);
-    showFeeSuccessToast(siblingShares.length
+    showFeeSuccessToast(advance > 0
+        ? `Payment saved. Advance balance ${_advanceMoney(getFeeAdvanceBalance(mainStudentForToast))}, covers `
+            + describeAdvanceCoverage(getAdvanceCoverage(mainStudentForToast, getFeeAdvanceBalance(mainStudentForToast)))
+        : siblingShares.length
         ? `Payment of Rs. ${totalPaid.toLocaleString()} recorded for ${childCount} children` + (waivedAmount > 0 ? ` (late fine Rs. ${waivedAmount} waived)` : '')
         : paid > 0
         ? `Payment of Rs. ${paid} recorded successfully` + (waivedAmount > 0 ? ` (late fine Rs. ${waivedAmount} waived)` : '')
@@ -8408,6 +8697,10 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
     if (!student) return;
 
     const f = computeFeeBreakdown(student);
+    // Read before the snapshot below is replaced: a discount already given in Pay Bill
+    // must survive a later voucher edit.
+    const spotDiscount = getSpotDiscountThisMonth(student, monthKey);
+    const hasAdvance = getFeeAdvanceBalance(student) > 0 || getAdvanceUsedInMonth(student, monthKey) > 0;
     list[recIdx].snapshot = {
         tuitionFee: f.tuitionFee,
         transportFee: f.transportFee,
@@ -8430,12 +8723,17 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
         _backendSave(API_BASE, '/generate-voucher', 'POST', {
             regNo: studentId,
             monthKey,
-            baseTuitionFee: Number(f.tuitionFee) || 0,
-            transportFee: Number(f.transportFee) || 0,
-            otherCharges: (Number(f.arrears) || 0) + (Number(f.otherFee) || 0),
-            totalDiscountApplied: Number(f.totalDiscounts) || 0,
+            // An edited voucher bills its own rows INSTEAD of tuition/transport/other. Send
+            // those, or the server's total (and what it takes from an advance) would differ
+            // from the voucher.
+            baseTuitionFee: f.isCustom
+                ? f.customRows.reduce((t, row) => t + (Number(row.amount) || 0), 0)
+                : (Number(f.tuitionFee) || 0),
+            transportFee: f.isCustom ? 0 : (Number(f.transportFee) || 0),
+            otherCharges: (Number(f.arrears) || 0) + (f.isCustom ? 0 : (Number(f.otherFee) || 0)),
+            totalDiscountApplied: (Number(f.totalDiscounts) || 0) + spotDiscount,
             totalFineCharged: (Number(f.fineAmount) || 0) + (Number(f.monthlyFineTotal) || 0)
-        });
+        }).then(rec => _onVoucherSavedOnServer(hasAdvance, rec));
     } catch (e) { /* never block the voucher edit if the sync fails */ }
     // ===== ADD UNTIL HERE =====
 }
@@ -8563,6 +8861,7 @@ function recordVoucherGeneration(student, source = 'individual', importPrevious 
     // the backend persist THIS total instead of guessing its own — so the
     // Dashboard, Manage Finance, and next month's carried-forward balance
     // all agree with the one real voucher that was generated.
+    const hadAdvance = getFeeAdvanceBalance(freshStudent) > 0;
     _backendSave(API_BASE, '/generate-voucher', 'POST', {
         regNo: studentId,
         monthKey,
@@ -8574,7 +8873,7 @@ function recordVoucherGeneration(student, source = 'individual', importPrevious 
         otherCharges: (Number(f.arrears) || 0) + (Number(f.otherFee) || 0),
         totalDiscountApplied: Number(f.totalDiscounts) || 0,
         totalFineCharged: (Number(f.fineAmount) || 0) + (Number(f.monthlyFineTotal) || 0)
-    });
+    }).then(rec => _onVoucherSavedOnServer(hadAdvance, rec));
 
     return { created: true, record };
 }
@@ -8862,8 +9161,22 @@ window.closeVoucherPreviewModal = closeVoucherPreviewModal;
    PRINT VOUCHERS FLOW
    ============================================================================ */
 
+/** "Include siblings" tick for the individual print jobs (All / Class / Section). The box is
+ *  shown on both the first screen and the class picker; the two always match. Every opening
+ *  of the Print Vouchers window starts with it off. */
+let _pvIncludeSiblings = false;
+let _pvPickerOnlyClass = null;   // the class the picker is limited to, if any
+
+function setPvIncludeSiblings(on) {
+    _pvIncludeSiblings = !!on;
+    document.querySelectorAll('.pv-include-siblings').forEach(cb => { cb.checked = _pvIncludeSiblings; });
+    // The class picker's counts depend on the tick.
+    if (document.getElementById('pv-class-picker').style.display === 'block') showPrintClassPicker(_pvPickerOnlyClass);
+}
+
 function openPrintVouchersModal() {
     backToPrintModeSelect();
+    setPvIncludeSiblings(false);
     document.getElementById('print-vouchers-modal').style.display = 'flex';
 }
 function closePrintVouchersModal() {
@@ -8876,9 +9189,11 @@ function backToPrintModeSelect() {
 }
 
 /** Class / section picker. Every class shows "Whole class" plus one button per section;
- *  all of them print individual (single-student) vouchers. `onlyClass` limits the list
+ *  all of them print individual (single-student) vouchers. Siblings are left out of the
+ *  print and the counts unless "Include siblings" is ticked. `onlyClass` limits the list
  *  to one class (the Print Vouchers button on a class page). */
 function showPrintClassPicker(onlyClass) {
+    _pvPickerOnlyClass = onlyClass || null;
     document.getElementById('pv-mode-select').style.display = 'none';
     document.getElementById('pv-class-picker').style.display = 'block';
     document.getElementById('pv-student-search').style.display = 'none';
@@ -8890,7 +9205,7 @@ function showPrintClassPicker(onlyClass) {
     list.innerHTML = classes.map(name => {
         // Only billable (active) students — dropped-out/graduated/suspended
         // students never get a voucher printed, so they aren't counted.
-        const inClass = getRealStudents().filter(s => s.studentClass === name);
+        const { singles: inClass, siblings } = splitOutSiblings(getRealStudents().filter(s => s.studentClass === name));
         const sections = getClassSections(name);
         const noSection = inClass.filter(s => !String(s.section || '').trim()).length;
         const chips = sections.map(sec => {
@@ -8900,12 +9215,15 @@ function showPrintClassPicker(onlyClass) {
                         Section ${escapeHtml(sec)} <span>${n}</span>
                     </button>`;
         }).join('');
+        const notes = [];
+        if (noSection && sections.length) notes.push(`${plural(noSection)} without a section print with the whole class`);
+        if (siblings.length) notes.push(`${siblings.length} sibling${siblings.length === 1 ? '' : 's'} not included — tick the box above, or use Print Family Vouchers`);
         return `<div class="pv-class-block">
                     <button type="button" class="pv-list-item" ${inClass.length ? '' : 'disabled'} onclick="printClassVouchers('${escapeForAttr(name)}')">
                         <span><i class="fas fa-layer-group"></i> ${escapeHtml(name)} <span class="pv-list-item-sub">— whole class</span></span>
                         <span class="pv-list-item-count">${plural(inClass.length)}</span>
                     </button>
-                    ${chips || noSection ? `<div class="pv-section-row">${chips}${noSection && sections.length ? `<span class="pv-section-note">${plural(noSection)} without a section print with the whole class</span>` : ''}</div>` : ''}
+                    ${chips || notes.length ? `<div class="pv-section-row">${chips}${notes.map(n => `<span class="pv-section-note">${n}</span>`).join('')}</div>` : ''}
                 </div>`;
     }).join('') || '<p class="pv-empty">No classes configured yet.</p>';
     if (onlyClass) document.getElementById('print-vouchers-modal').style.display = 'flex';
@@ -8915,6 +9233,7 @@ function showPrintClassPicker(onlyClass) {
 function openPrintVouchersForClass() {
     const name = currentFeeClassName;
     backToPrintModeSelect();
+    setPvIncludeSiblings(false);
     document.getElementById('print-vouchers-modal').style.display = 'flex';
     if (name && getAllClassNames().includes(name)) showPrintClassPicker(name);
 }
@@ -9004,6 +9323,22 @@ function getFamilyUnits() {
     const students = getRealStudents().slice()
         .sort((a, b) => (a.studentClass || '').localeCompare(b.studentClass || '') || (a.fullName || '').localeCompare(b.fullName || ''));
     return groupStudentsForPrinting(students, true).filter(u => u.type === 'family' && u.students.length > 1);
+}
+
+/** Splits students for the individual (All / Class / Section) print jobs. With "Include
+ *  siblings" ticked everyone is a single. Otherwise anyone on a Family Voucher is left out,
+ *  so nobody is printed twice. Families are worked out over the WHOLE
+ *  school, so a child whose brother or sister is in another class is still left out here.
+ *  Uses getFamilyUnits(), the same list "Print Family Vouchers" prints, so every student is
+ *  on exactly one of the two. */
+function splitOutSiblings(students) {
+    if (_pvIncludeSiblings) return { singles: students.slice(), siblings: [] };
+    const inFamily = new Set();
+    getFamilyUnits().forEach(u => u.students.forEach(s => inFamily.add(s)));
+    return {
+        singles: students.filter(s => !inFamily.has(s)),
+        siblings: students.filter(s => inFamily.has(s))
+    };
 }
 
 /** Groups a flat student list into print "units" — each unit is either
@@ -9128,20 +9463,11 @@ function buildFamilyVoucherHTML(studentsGroup) {
         <div class="voucher-copy voucher-copy-family">
             <div class="voucher-copy-tag ${role === 'school' ? 'tag-blue' : 'tag-green'}">${escapeHtml(label)}</div>
             <div class="voucher-family-badge"><i class="fas fa-users"></i> Family Voucher &middot; ${studentsGroup.length} Children</div>
-            <div class="voucher-header">
-                <div class="voucher-school-info">
-                    ${voucherLogoHtml()}
-                    <div>
-                        <h2>${escapeHtml(getSchoolIdentity().name)}</h2>
-                    </div>
-                </div>
-            </div>
-
-            <div class="voucher-meta-row">
+            ${voucherTopHtml(`<div class="voucher-meta-row">
                 <div><span>Challan No.</span><strong>${challanNo}</strong></div>
                 <div><span>Issue Date</span><strong>${dateStr}</strong></div>
                 <div><span>Due Date</span><strong>${dueDateStr}</strong></div>
-            </div>
+            </div>`, voucherMediaHtml())}
 
             <div class="voucher-divider"></div>
 
@@ -9165,6 +9491,7 @@ function buildFamilyVoucherHTML(studentsGroup) {
                         <td colspan="2"><i class="fas fa-exclamation-triangle"></i> Payable After Due Date</td>
                         <td>Rs. ${grandTotalLate.toLocaleString()}</td>
                     </tr>` : ''}
+                    ${buildAdvanceVoucherRows(breakdowns.map(b => ({ student: b.student, total: b.f.voucherTotal })))}
                 </tfoot>
             </table>
             ${buildRepeatFineNoteHTML(breakdowns.map(b => b.f))}
@@ -9325,6 +9652,9 @@ async function printStudentsSequentially(students, emptyMessage, combineSiblings
         printArea.innerHTML = units
             .map(u => (u.type === 'family' && u.students.length > 1) ? buildFamilyVoucherHTML(u.students) : buildVoucherHTML(u.students[0]))
             .join('<div class="print-page-break"></div>');
+        // Two students on one page: only a batch of single vouchers, never Family Vouchers.
+        const paired = isTwoStudentsPerPage() && units.length > 1 && units.every(u => u.students.length === 1);
+        if (paired) printArea.querySelectorAll('.voucher-sheet').forEach(sheet => { sheet.dataset.pvPair = '1'; });
         closePrintVouchersModal();
 
         const familyCount = units.filter(u => u.type === 'family' && u.students.length > 1).length;
@@ -9332,6 +9662,7 @@ async function printStudentsSequentially(students, emptyMessage, combineSiblings
         let msg = familyCount > 0
             ? `Preparing ${singleCount} voucher${singleCount === 1 ? '' : 's'} + ${familyCount} family voucher${familyCount === 1 ? '' : 's'} for print…`
             : `Preparing ${units.length} voucher${units.length === 1 ? '' : 's'} for print…`;
+        if (paired) msg += ' 2 students on each page.';
         if (check.skippedFamilies > 0) {
             msg += ` Skipped ${check.skippedFamilies} already-printed family voucher${check.skippedFamilies === 1 ? '' : 's'}.`;
         }
@@ -9361,19 +9692,53 @@ async function printStudentsSequentially(students, emptyMessage, combineSiblings
 }
 
 /* The print buttons:
- *   Print All Students' Vouchers / Class / Section / Student → individual vouchers only
+ *   Print All / Class / Section → individual vouchers of students who are NOT siblings
+ *     (every student, siblings too, when "Include siblings" is ticked)
+ *   Print Student Voucher → that one student's own voucher (a sibling's too, picked by name)
  *   Print Family Vouchers → only the combined Family Vouchers (every sibling, 0 fee too) */
+/** Settings > Voucher Management > Print Order: { key, classWise }. key '' = Random. */
+function getVoucherSortSettings() {
+    const cfg = _latefeeConfigCache || {};
+    let key = String(cfg.voucherSortBy || '');
+    if (key.indexOf('custom_') === 0) {
+        const def = getVoucherCustomFieldDefs()[key];
+        if (!def || def.type !== 'number') key = '';      // the field was deleted or changed type
+    } else if (key !== 'regNo' && key !== 'rollNo') key = '';
+    return { key, classWise: cfg.voucherSortClassWise !== false };
+}
+
+function _voucherSortValue(s, key) {
+    if (key.indexOf('custom_') !== 0) return String((key === 'regNo' ? (s.regNo || s.id) : s[key]) ?? '').trim();
+    let vals = s.customFields;
+    if (typeof vals === 'string') { try { vals = JSON.parse(vals); } catch (e) { vals = null; } }
+    return String((vals && vals[key]) ?? '').trim();
+}
+
+/** Puts students in the chosen print order, always ascending. Numbers inside text count as numbers
+ *  (2 before 10, STU-9 before STU-10), a missing number goes last, equal numbers go by name.
+ *  Random = the order the students are stored in. Returns a new list. */
 function _sortForPrint(students) {
-    // Sequential by class, then section, then name, for a predictable print order.
-    return students.sort((a, b) =>
-        (a.studentClass || '').localeCompare(b.studentClass || '', undefined, { numeric: true })
-        || (a.section || '').localeCompare(b.section || '', undefined, { numeric: true })
-        || (a.fullName || '').localeCompare(b.fullName || ''));
+    const { key, classWise } = getVoucherSortSettings();
+    const text = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+    const classRank = new Map(getAllClassNames().map((name, i) => [name, i]));
+    const rank = s => classRank.has(String(s.studentClass || '').trim()) ? classRank.get(String(s.studentClass || '').trim()) : Infinity;
+    return students.map(s => ({ s, rank: rank(s), v: key ? _voucherSortValue(s, key) : '' })).sort((a, b) => {
+        if (classWise) {
+            if (a.rank !== b.rank) return a.rank - b.rank;
+            const c = text(a.s.studentClass, b.s.studentClass) || text(a.s.section, b.s.section);
+            if (c) return c;
+        }
+        if (!key) return 0;
+        if (!a.v !== !b.v) return a.v ? -1 : 1;
+        return text(a.v, b.v) || text(a.s.fullName, b.s.fullName);
+    }).map(x => x.s);
 }
 
 function printAllVouchers() {
-    const students = _sortForPrint(getRealStudents().filter(isStudentBillable));
-    printStudentsSequentially(students, 'No active students found to print.', false);
+    const { singles, siblings } = splitOutSiblings(getRealStudents());
+    printStudentsSequentially(_sortForPrint(singles), siblings.length
+        ? 'Every active student has a sibling — tick "Include siblings", or use Print Family Vouchers.'
+        : 'No active students found to print.', false);
 }
 
 function printFamilyVouchers() {
@@ -9384,19 +9749,22 @@ function printFamilyVouchers() {
     }
     // Every member of every family (fee 0 included) — printStudentsSequentially groups them back
     // into one Family Voucher each.
-    const members = [];
-    families.forEach(u => u.students.forEach(s => members.push(s)));
+    // Families follow the chosen print order too: each one stands where its first child would.
+    const place = new Map(_sortForPrint(families.flatMap(u => u.students)).map((s, i) => [s, i]));
+    const first = u => Math.min(...u.students.map(s => place.get(s)));
+    const members = families.slice().sort((a, b) => first(a) - first(b)).flatMap(u => u.students);
     printStudentsSequentially(members, 'No Family Vouchers to print.', true);
 }
 
 function printClassVouchers(className, section) {
     const sec = String(section || '').trim().toLowerCase();
-    const students = _sortForPrint(getRealStudents()
+    const { singles, siblings } = splitOutSiblings(getRealStudents()
         .filter(s => s.studentClass === className)
-        .filter(s => !sec || String(s.section || '').trim().toLowerCase() === sec)
-        .filter(isStudentBillable));
+        .filter(s => !sec || String(s.section || '').trim().toLowerCase() === sec));
     const where = sec ? `${className} — Section ${section}` : className;
-    printStudentsSequentially(students, `No active students found in ${where}.`, false);
+    printStudentsSequentially(_sortForPrint(singles), siblings.length
+        ? `Every active student in ${where} has a sibling — tick "Include siblings", or use Print Family Vouchers.`
+        : `No active students found in ${where}.`, false);
 }
 
 function printStudentVoucher(studentId, fullName) {
@@ -9433,6 +9801,7 @@ window.backToPrintModeSelect = backToPrintModeSelect;
 window.showPrintClassPicker = showPrintClassPicker;
 window.showPrintStudentSearch = showPrintStudentSearch;
 window.filterPrintStudentResults = filterPrintStudentResults;
+window.setPvIncludeSiblings = setPvIncludeSiblings;
 window.printAllVouchers = printAllVouchers;
 window.printClassVouchers = printClassVouchers;
 window.printFamilyVouchers = printFamilyVouchers;
@@ -9549,7 +9918,13 @@ function _getHistoricalMonthFinance(student, monthKey) {
         })
         .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
 
-    const remainingBalance = Math.max(0, billed - paidAmount);
+    let remainingBalance = feeRemaining(billed, paidAmount);
+    // The local payment list is empty after a reload and never holds a month paid from an
+    // advance. The server's row for that month, when loaded, knows what is really unpaid.
+    const ledgerRow = _priorMonthLedgerCache[monthKey] && _priorMonthLedgerCache[monthKey][studentId];
+    if (ledgerRow && ledgerRow.remainingBalance != null) {
+        remainingBalance = Math.min(remainingBalance, feeRemaining(ledgerRow.remainingBalance, 0));
+    }
 
     // FEATURE — arrears/current-fee split for the Fee Defaulters breakdown
     // (see _splitFeeAndArrears below). The voucher snapshot already records
@@ -10022,19 +10397,13 @@ function _buildCustomFeeVoucherHTML(fee, rec) {
     const copy = (label, role) => `
         <div class="voucher-copy">
             <div class="voucher-copy-tag ${role === 'school' ? 'tag-blue' : 'tag-green'}">${_escHtml(label)}</div>
-            <div class="voucher-header">
-                <div class="voucher-school-info">
-                    ${voucherLogoHtml()}
-                    <div><h2>${_escHtml(getSchoolIdentity().name)}</h2></div>
-                </div>
-            </div>
-            <div class="voucher-meta-row" style="grid-template-columns: repeat(${dueDateRow ? 4 : 3}, 1fr);">
+            ${voucherTopHtml(`<div class="voucher-meta-row" style="grid-template-columns: repeat(${getVoucherQrImage() ? 3 : (dueDateRow ? 4 : 3)}, 1fr);">
                 <div><span>Challan No.</span><strong>${_escHtml(challanNo)}</strong></div>
                 <div><span>Issue Date</span><strong>${dateStr}</strong></div>
                 <div><span>Month</span><strong>${_escHtml(fee.monthKey)}</strong></div>
                 ${dueDateRow}
                 <div><span>Fee Type</span><strong style="color:#f59e0b;">Custom</strong></div>
-            </div>
+            </div>`, voucherMediaHtml())}
             <div class="voucher-divider"></div>
             <div class="voucher-student-grid">
                 ${voucherStudentGridHTML(gridStudent)}
@@ -10058,7 +10427,11 @@ function _buildCustomFeeVoucherHTML(fee, rec) {
 function printCustomFeeVouchers(feeId) {
     const fee = getCustomFees().find(f => f.id === feeId);
     if (!fee) return;
-    const html = fee.records.map(r => _buildCustomFeeVoucherHTML(fee, r)).join('<div style="page-break-after:always;"></div>');
+    const byReg = new Map(_studentsCache.map(s => [String(s.regNo || s.id || ''), s]));
+    const recordOf = new Map(fee.records.map(rec => [Object.assign({}, byReg.get(String(rec.studentId)), {
+        regNo: rec.studentId, fullName: rec.studentName, studentClass: rec.studentClass
+    }), rec]));
+    const html = _sortForPrint([...recordOf.keys()]).map(s => _buildCustomFeeVoucherHTML(fee, recordOf.get(s))).join('<div style="page-break-after:always;"></div>');
     const printArea = document.getElementById('voucher-print-area');
     if (printArea) { printArea.innerHTML = html; preparePrintLayout(); window.print(); }
 }
@@ -10212,7 +10585,7 @@ async function loadFeeDefaulters() {
                 } catch(e) { feeTotal = Number(s.standardFee || 0); }
                 const payments = (s.feePayments || []).filter(p => p.monthKey === effectiveMonthKey);
                 const paidAmount = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
-                const remaining = Math.max(0, feeTotal - paidAmount);
+                const remaining = feeRemaining(feeTotal, paidAmount);
                 finance = { remainingBalance: remaining, paidAmount, billed: feeTotal, arrearsDue: arrearsPortion, paymentStatus: remaining <= 0 ? 'Paid' : (paidAmount > 0 ? 'Partial' : 'Pending'), studentName: s.fullName || s.name, guardianName: s.guardianName };
             }
         }
@@ -10261,7 +10634,8 @@ async function loadFeeDefaulters() {
         // `billed` safely defaults to the full billed amount and
         // `arrearsDue` to 0 (nothing to split — the whole amount is
         // treated as current-period charges, never invented).
-        const collectedThisMonth = Number(finance.paidAmount) || 0;
+        // On-the-spot discount counts as settled here, or a discounted bill stays a "defaulter".
+        const collectedThisMonth = (Number(finance.paidAmount) || 0) + (Number(finance.spotDiscount) || 0);
         const fullBilled = finance.remainingBalance + collectedThisMonth;
         const billedTotal = Number(finance.billed) || fullBilled;
         const arrearsDue = Math.max(0, Math.min(billedTotal, Number(finance.arrearsDue) || 0));
@@ -10279,13 +10653,13 @@ async function loadFeeDefaulters() {
         // specific bill can be paid.
         const pendingTotal = payableElsewhere ? split.arrearsDue : fullBilled;
         const paidAmount = payableElsewhere ? split.arrearsCollected : collectedThisMonth;
-        const remainingBalance = payableElsewhere ? split.arrearsRemaining : finance.remainingBalance;
+        const remainingBalance = payableElsewhere ? feeRemaining(split.arrearsRemaining, 0) : finance.remainingBalance;
         const paymentStatus = remainingBalance <= 0 ? 'Paid' : (paidAmount > 0 ? 'Partial' : 'Pending');
 
         // A row only belongs on THIS list while it still owes money under
         // whichever definition applies to it above — matching the
         // Pending/Remaining definitions chosen just above for each case.
-        const stillOwesAsDefaulter = payableElsewhere ? split.arrearsRemaining > 0 : finance.remainingBalance > 0;
+        const stillOwesAsDefaulter = remainingBalance > 0;
 
         if (stillOwesAsDefaulter) {
             const pendingMonths = _computePendingMonths(s);

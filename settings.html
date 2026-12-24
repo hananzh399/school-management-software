@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261224a"></script>
-<link rel="stylesheet" href="settings.css?v=20261221e">
+<script src="admin-i18n.js?v=20261224g"></script>
+<link rel="stylesheet" href="settings.css?v=20261224g">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -25,7 +25,7 @@
     <script src="school-mode.js"></script>
     <script src="auto-refresh.js"></script>
     <script src="local-db.js"></script>
-    <script src="local-api.js?v=20261224a"></script>
+    <script src="local-api.js?v=20261224g"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -401,6 +401,19 @@
           </div>
         </div>
 
+        <!-- Two students on one A4 page. Only possible with 2 copies (settings.js: syncTwoPerPage). -->
+        <div class="latefee-toggle-bar" id="voucher-two-bar">
+          <div>
+            <div class="toggle-label" data-i18n="set.twoPerPage">Print 2 Students on 1 Page</div>
+            <div class="toggle-sub" data-i18n="set.twoPerPageSub">For printing all students, a class or a section: both copies of two students fit on one A4 page, with a cutting line between the students. Family Vouchers and single vouchers are not affected.</div>
+            <div class="toggle-sub vt-need" id="voucher-two-need" data-i18n="set.twoPerPageNeed">Only available when Copies of Each Voucher is 2.</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="voucher-two-per-page" aria-label="Print 2 Students on 1 Page">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
         <!-- Copy names: one box per copy; only the boxes for the chosen number of copies show. -->
         <div class="vc-names">
           <div class="vc-names-title" data-i18n="set.copyNames">Copy Names</div>
@@ -423,6 +436,75 @@
           <button type="button" class="btn-outline" onclick="openVoucherSample()">
             <i class="fas fa-eye"></i> <span data-i18n="set.viewSample">View Sample Voucher</span>
           </button>
+        </div>
+      </div>
+
+      <!-- Order in which vouchers are printed. Read by manage-finance.js (_sortForPrint). -->
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-arrow-down-1-9"></i> <span data-i18n="set.voucherSort">Print Order</span></h2>
+            <p data-i18n="set.voucherSortSub">The order in which vouchers come out of the printer.</p>
+          </div>
+        </div>
+        <div class="variables-panel" style="padding: 24px 24px 8px;">
+          <div class="var-item">
+            <label for="voucher-sort-by" data-i18n="set.sortBy">Sort Vouchers By</label>
+            <select id="voucher-sort-by" class="var-input"></select>
+            <div class="var-hint" data-i18n="set.sortByHint">Smallest number first: 1, 2, 3… Students without a number print last. Your own admission fields appear here when their type is Number (whole number).</div>
+          </div>
+        </div>
+        <div class="latefee-toggle-bar">
+          <div>
+            <div class="toggle-label" data-i18n="set.sortClassWise">Class Wise</div>
+            <div class="toggle-sub" data-i18n="set.sortClassWiseSub">On: the first class prints first, then the next, section by section, and the order above is used inside each section. Classes follow your Classes &amp; Fees list.</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="voucher-sort-classwise" checked aria-label="Class Wise">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Picture box on the voucher: the student's photo (default) or the school's payment QR code. -->
+      <div class="section-card">
+        <div class="section-header">
+          <div class="section-header-info">
+            <h2><i class="fas fa-qrcode"></i> <span data-i18n="set.voucherPic">Picture on Voucher</span></h2>
+            <p data-i18n="set.voucherPicSub">Choose what is printed in the picture box of every voucher.</p>
+          </div>
+        </div>
+        <div class="vq-wrap">
+          <div class="vq-options" role="radiogroup" aria-label="Picture on Voucher">
+            <label class="vq-option">
+              <input type="radio" name="voucher-picture" id="voucher-pic-photo" value="photo" checked>
+              <span class="vq-icon"><i class="fas fa-user"></i></span>
+              <span class="vq-text"><strong data-i18n="set.vqPhoto">Student Photo</strong>
+                <small data-i18n="set.vqPhotoSub">Each voucher shows the student's own picture.</small></span>
+            </label>
+            <label class="vq-option">
+              <input type="radio" name="voucher-picture" id="voucher-pic-qr" value="qr">
+              <span class="vq-icon"><i class="fas fa-qrcode"></i></span>
+              <span class="vq-text"><strong data-i18n="set.vqQr">Payment QR Code</strong>
+                <small data-i18n="set.vqQrSub">Your QR code with "Scan to Pay". A Family Voucher shows it once.</small></span>
+            </label>
+          </div>
+          <div class="vq-panel" id="vq-panel" hidden>
+            <div class="vq-preview" id="vq-preview"></div>
+            <div class="vq-side">
+              <div class="vq-buttons">
+                <button type="button" class="btn-outline" onclick="document.getElementById('vq-file').click()">
+                  <i class="fas fa-upload"></i> <span id="vq-upload-label"></span>
+                </button>
+                <button type="button" class="btn-outline vq-remove" id="vq-remove" onclick="removeVoucherQr()">
+                  <i class="fas fa-trash"></i> <span data-i18n="set.vqRemove">Remove</span>
+                </button>
+              </div>
+              <input type="file" id="vq-file" accept="image/png,image/jpeg,image/webp" hidden>
+              <div class="var-hint" data-i18n="set.vqHint">Use a clear PNG or JPG that shows only the QR code. Crop out posters and text around it, then scan the sample with your phone to check it.</div>
+              <div class="vq-warn" id="vq-warn"><i class="fas fa-triangle-exclamation"></i> <span data-i18n="set.vqMissing">No QR code uploaded yet. Vouchers keep showing the student photo until you upload one.</span></div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2047,7 +2129,7 @@
 
 <script src="shared-data.js?v=20261217b"></script>
 <script src="portal-catalog.js?v=20261218e"></script>
-<script src="settings.js?v=20261224a"></script>
+<script src="settings.js?v=20261224g"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>
