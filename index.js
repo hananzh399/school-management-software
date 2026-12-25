@@ -1737,7 +1737,7 @@ if (navToggle && mainNav) {
     }
 
     showPage(pageId || "page-main");
-    document.title = TITLES[hash] || "School Management Software in Pakistan | Soft School";
+    document.title = TITLES[hash] || "SoftSchool | School Management Software in Pakistan";
 
     if (
       isLegal ||

@@ -22,3 +22,4 @@ h2{font-size:1.5rem;line-height:1.25;margin-bottom:10px}
 .more{padding-bottom:56px}.links{display:flex;flex-wrap:wrap;gap:10px 26px;font-weight:600}
 footer{background:#0B2B28;color:#BFE3DD;padding:30px 0;font-size:.93rem}footer a{color:#fff;margin-right:18px;display:inline-block}
 @media(max-width:700px){.row{grid-template-columns:1fr;gap:14px;padding:32px 0}}
+.faq .ur{text-align:right;max-width:62ch;font-family:"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Noto Naskh Arabic",Tahoma,sans-serif;line-height:2.1}
