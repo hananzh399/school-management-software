@@ -1,0 +1,24 @@
+/* Public feature pages (school-fee-management-software.html and the others). Colours match index.css. */
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:17px/1.65 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0B2B28;background:#FAF8F3}
+.wrap{max-width:1040px;margin:0 auto;padding:0 22px}
+a{color:#135750}
+a:focus-visible{outline:3px solid #E0922B;outline-offset:3px}
+header{background:#fff;border-bottom:1px solid #E3E0D6}
+.bar{display:flex;align-items:center;justify-content:space-between;min-height:70px;gap:16px}
+.brand{display:flex;align-items:center;font-size:1.25rem;color:#0B2B28;text-decoration:none}
+.brand img{margin-right:10px}.brand strong{color:#17716A}
+.btn{display:inline-block;background:#E0922B;color:#0B2B28;font-weight:600;text-decoration:none;padding:13px 24px;border-radius:10px}
+.btn:hover{background:#eba445}.btn.small{padding:9px 16px;font-size:.92rem}
+.hero{background:#0C3531;color:#fff;padding:32px 0 60px}
+.crumbs{font-size:.9rem;color:#BFE3DD;margin-bottom:34px}.crumbs a{color:#BFE3DD}
+h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.15;max-width:18ch;text-wrap:balance}
+.intro{font-size:1.13rem;max-width:58ch;margin:18px 0 28px;color:#E2F3F0}
+h2{font-size:1.5rem;line-height:1.25;margin-bottom:10px}
+.row{display:grid;grid-template-columns:3fr 2fr;gap:40px;padding:42px 0;border-bottom:1px solid #E3E0D6}
+.row p{max-width:58ch;color:#44615D}
+.row ul{padding-left:20px;align-self:center}.row li{margin:6px 0}.row li::marker{color:#E0922B}
+.faq,.more{padding:42px 0 6px}.faq h3{font-size:1.08rem;margin-top:18px}.faq p{color:#44615D;max-width:62ch}
+.more{padding-bottom:56px}.links{display:flex;flex-wrap:wrap;gap:10px 26px;font-weight:600}
+footer{background:#0B2B28;color:#BFE3DD;padding:30px 0;font-size:.93rem}footer a{color:#fff;margin-right:18px;display:inline-block}
+@media(max-width:700px){.row{grid-template-columns:1fr;gap:14px;padding:32px 0}}

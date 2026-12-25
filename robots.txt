@@ -1,0 +1,5 @@
+# App pages carry a noindex tag, so they must stay crawlable: do not Disallow them here.
+User-agent: *
+Allow: /
+
+Sitemap: https://thesoftschool.com/sitemap.xml
