@@ -662,10 +662,8 @@ document.getElementById("btnPrintAllPlans").addEventListener("click", () => prin
    field, and the super admin can't set or view one. Login is by
    School ID (the auto-generated public ID, e.g. SS_77_12) plus:
      • a 7-character security code (0-9, a-z) used as the password
-   The code is PERMANENT — it never expires or gets regenerated.
-   It's shown once right after creation in a copy-friendly modal,
-   and can also be viewed any time afterwards from that school's
-   details page (Manage school → Login credentials). See
+   The code works ONCE and has no time limit. It's shown once, right
+   after it is generated, and can't be viewed again. See
    generateSecurityCode in SuperAdminController.java for the
    generation logic.
    ═════════════════════════════════════════════════════════ */
@@ -1193,7 +1191,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
   const customStaffLimit = values.staffLimit;
 
   // No username is generated or set here — schools log in with their
-  // School ID + the auto-generated ONE-TIME security code (valid 15 minutes).
+  // School ID + the auto-generated ONE-TIME security code (valid until used).
 
   const plan = getPlan(currentPlanId);
   const locks = planLocks(plan).filter(k => ADDON_KEYS.indexOf(k) === -1);   // add-ons have their own switches
@@ -1216,8 +1214,7 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
     openCredentialsModal(
       created.name, created.password,
       `${created.name} added as ${created.schoolId}.`,
-      created.schoolId,
-      created.expiresAt
+      created.schoolId
     );
   } catch (err) {
     saToast("Couldn't add school: " + err.message, "error");
@@ -1228,10 +1225,8 @@ document.getElementById("saveNewSchool").addEventListener("click", async functio
 
 /* ── NEW SCHOOL CREDENTIALS MODAL ────────────────────────────
    Shown right after a school is created. Displays the School ID
-   and the permanent security code, with copy buttons. There's no
-   username — login is School ID + security code. This code isn't
-   one-time either — it can also be viewed later from that school's
-   "Manage school" page.
+   and the one-time security code, with copy buttons. The school
+   uses them once to register and choose its own username.
    ═══════════════════════════════════════════════════════════ */
 /* One-time code countdown: paints mm:ss into `el` until `expiresAt`, then marks it expired. */
 let codeTimers = [];
@@ -1252,16 +1247,12 @@ function startCodeCountdown(wrapEl, expiresAt) {
 }
 function stopCodeTimers() { codeTimers.forEach(clearInterval); codeTimers = []; }
 
-function openCredentialsModal(schoolName, code, toastMsg, schoolId, expiresAt) {
+function openCredentialsModal(schoolName, code, toastMsg, schoolId) {
   document.getElementById("credSchoolName").textContent = schoolName;
   document.getElementById("credSchoolId").textContent = schoolId || "—";
   document.getElementById("credSecurityCode").textContent = code;
   document.getElementById("credentialsOverlay").classList.add("open");
   stopCodeTimers();
-  const timer = document.getElementById("credTimer");
-  timer.className = "sa-code-timer";
-  timer.innerHTML = '<i class="fas fa-hourglass-half"></i> <span>15:00</span> left';
-  startCodeCountdown(timer, expiresAt);
   if (toastMsg) saToast(toastMsg, "success");
 }
 function closeCredentialsModal() {
@@ -1407,6 +1398,20 @@ function usageStackCell(s) {
          row("fa-chalkboard-user", "Staff", usageInfo(s.staffCount, s.staffLimit));
 }
 
+/* Has the school registered on the home page, and how often / when did it last sign in? */
+function signInCell(s) {
+  if (!s.username) {
+    return '<span class="sa-badge sa-badge-pro"><i class="fas fa-user-clock"></i> Not registered</span>';
+  }
+  const count = s.loginCount || 0;
+  const last = s.lastLoginAt
+    ? new Date(s.lastLoginAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true })
+    : "not recorded yet";
+  return `<span class="sa-badge sa-badge-active"><i class="fas fa-user-check"></i> Registered</span>
+    <div class="sa-school-meta">Sign-ins: <b>${count}</b></div>
+    <div class="sa-school-meta">Last: ${SSValidate.escapeHtml(last)}</div>`;
+}
+
 function renderSchoolsTable(filterText) {
   const wrap = document.getElementById("schoolsTableWrap");
   let schools = cachedSchools;
@@ -1427,11 +1432,11 @@ function renderSchoolsTable(filterText) {
   wrap.innerHTML = `
     <table class="sa-table sa-table-fit">
       <colgroup>
-        <col class="c-school"><col class="c-plan"><col class="c-usage"><col class="c-status"><col class="c-pay"><col class="c-added"><col class="c-exp">
+        <col class="c-school"><col class="c-plan"><col class="c-usage"><col class="c-status"><col class="c-signin"><col class="c-pay"><col class="c-added"><col class="c-exp">
       </colgroup>
       <thead>
         <tr>
-          <th>School</th><th>Plan &amp; price</th><th>Students / Staff</th><th>Status</th><th>Payment</th><th>Date added</th><th>Expires</th>
+          <th>School</th><th>Plan &amp; price</th><th>Students / Staff</th><th>Status</th><th>Registration &amp; sign-ins</th><th>Payment</th><th>Date added</th><th>Expires</th>
         </tr>
       </thead>
       <tbody>
@@ -1454,6 +1459,7 @@ function renderSchoolsTable(filterText) {
             <td data-label="Plan & price">${planPriceCell(s)}</td>
             <td data-label="Students / Staff">${usageStackCell(s)}</td>
             <td data-label="Status"><span class="sa-badge ${blocked ? "sa-badge-blocked" : "sa-badge-active"}"><i class="fas ${blocked ? "fa-ban" : "fa-circle-check"}"></i> ${blocked ? "Blocked" : "Active"}</span></td>
+            <td data-label="Registration &amp; sign-ins">${signInCell(s)}</td>
             <td data-label="Payment">${paymentCell(s)}</td>
             <td data-label="Date added"><div class="sa-cell-date">${fmtDate(s.registeredAt)}</div></td>
             <td data-label="Expires">
@@ -1732,7 +1738,7 @@ function openManageSchool(id) {
 
     <div class="sa-limits-box" style="margin-top:18px;">
       <h4><i class="fas fa-key"></i> Login credentials</h4>
-      <p class="sa-hint" style="margin-top:0;margin-bottom:10px;">The school activates (or resets its password) with its School ID and a <b>one-time security code that expires after 15 minutes</b>. Codes can't be viewed later — generate a new one whenever the school needs it.</p>
+      <p class="sa-hint" style="margin-top:0;margin-bottom:10px;">The school activates (or resets its password) with its School ID and a <b>one-time security code</b>. It stays valid until the school uses it. Codes can't be viewed later — generate a new one whenever the school needs it.</p>
       <div class="sa-cred-item">
         <label>School ID</label>
         <div class="sa-cred-value">
@@ -1747,7 +1753,6 @@ function openManageSchool(id) {
           <span class="sa-cred-code" id="mgCredCode">—</span>
           <button type="button" class="sa-cred-copy-btn" id="mgCopyCode" title="Copy security code"><i class="fas fa-copy"></i></button>
         </div>
-        <div class="sa-code-timer" id="mgCodeTimer" hidden><i class="fas fa-hourglass-half"></i> <span>15:00</span> left</div>
       </div>
       <button type="button" class="sa-btn-add sa-cred-copy-all" id="mgGenCode"><i class="fas fa-rotate"></i> Generate new one-time code</button>
       <button type="button" class="sa-btn-secondary sa-cred-copy-all" id="mgCopyCredAll" hidden><i class="fas fa-copy"></i> Copy School ID &amp; code together</button>
@@ -1865,34 +1870,29 @@ function openManageSchool(id) {
   });
 
   // Status of the code on file (the code itself is never sent back to the browser)
-  const paintCodeStatus = expiresAt => {
+  const paintCodeStatus = active => {
     const st = document.getElementById("mgCodeStatus");
-    const active = expiresAt && new Date(expiresAt).getTime() > Date.now();
     st.className = "sa-code-status " + (active ? "active" : "none");
     st.innerHTML = active
       ? '<i class="fas fa-circle-check"></i> A code is active — it is hidden for security'
-      : '<i class="fas fa-circle-minus"></i> No active code (none yet, already used, or expired)';
+      : '<i class="fas fa-circle-minus"></i> No active code (none yet, or already used)';
   };
   stopCodeTimers();
-  paintCodeStatus(school.securityCodeExpiry);
+  paintCodeStatus(school.securityCodeActive);
   document.getElementById("mgGenCode").addEventListener("click", async function () {
     const btn = this;
-    const active = school.securityCodeExpiry && new Date(school.securityCodeExpiry).getTime() > Date.now();
+    const active = school.securityCodeActive;
     if (active && !confirm("A code is already active. Generating a new one cancels it immediately. Continue?")) return;
     btn.disabled = true;
     try {
       const res = await apiGenerateSecurityCode(school.id);
-      school.securityCodeExpiry = res.expiresAt;
+      school.securityCodeActive = true;
       document.getElementById("mgCredCode").textContent = res.password;
       document.getElementById("mgCodeBox").hidden = false;
       document.getElementById("mgCopyCredAll").hidden = false;
-      const timer = document.getElementById("mgCodeTimer");
-      timer.hidden = false; timer.className = "sa-code-timer";
-      timer.innerHTML = '<i class="fas fa-hourglass-half"></i> <span>15:00</span> left';
       stopCodeTimers();
-      startCodeCountdown(timer, res.expiresAt);
-      paintCodeStatus(res.expiresAt);
-      saToast("New one-time code generated — valid for 15 minutes.", "success");
+      paintCodeStatus(true);
+      saToast("New one-time code generated — valid until the school uses it.", "success");
     } catch (err) {
       saToast("Couldn't generate a code: " + err.message, "error");
     } finally {

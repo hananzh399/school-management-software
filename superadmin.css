@@ -800,13 +800,14 @@ table.sa-table { width: 100%; border-collapse: collapse; }
 .sa-stats { grid-template-columns: repeat(6, 1fr); gap: 14px; }
 .sa-stat .num { font-size: 1.45rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.sa-table-fit { table-layout: fixed; width: 100%; }
-.sa-table-fit col.c-school { width: 27%; }
-.sa-table-fit col.c-plan   { width: 16%; }
-.sa-table-fit col.c-usage  { width: 15%; }
+.sa-table-fit col.c-school { width: 23%; }
+.sa-table-fit col.c-plan   { width: 14%; }
+.sa-table-fit col.c-usage  { width: 13%; }
 .sa-table-fit col.c-status { width: 9%; }
-.sa-table-fit col.c-pay    { width: 11%; }
-.sa-table-fit col.c-added  { width: 9%; }
-.sa-table-fit col.c-exp    { width: 13%; }
+.sa-table-fit col.c-signin { width: 13%; }
+.sa-table-fit col.c-pay    { width: 10%; }
+.sa-table-fit col.c-added  { width: 8%; }
+.sa-table-fit col.c-exp    { width: 10%; }
 .sa-table-fit thead th { padding: 12px 14px; font-size: 0.7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sa-table-fit tbody td { padding: 14px; vertical-align: top; overflow: hidden; }
 .sa-table-fit tbody tr.is-blocked { background: #FDF6F6; }
@@ -871,3 +872,6 @@ table.sa-table-fit { table-layout: fixed; width: 100%; }
 .sa-mf-current { background: var(--teal-100); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; text-align: center; }
 .sa-mf-current small { color: var(--ink-soft); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; font-size: .72rem; }
 .sa-mf-amount { font-family: "Space Grotesk", Inter, sans-serif; font-size: 1.9rem; font-weight: 700; color: var(--teal-700); margin-top: 4px; }
+
+/* sign-in column: let the date wrap instead of cutting it off */
+.sa-table-fit td[data-label="Registration & sign-ins"] .sa-school-meta { white-space: normal; }
