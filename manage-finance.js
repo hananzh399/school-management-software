@@ -9273,26 +9273,19 @@ function filterPrintStudentResults() {
 /* ============================================================
    SIBLING DETECTION & FAMILY VOUCHER
    ------------------------------------------------------------
-   Whenever two or more billable students share the same guardian,
+   Whenever two or more billable students share the same Family Code,
    they can be printed as ONE combined "Family Voucher" instead of
    one voucher per child. This is an option (see the "Combine
    siblings" toggle in the Print Vouchers modal) — students without
    a matching sibling always print exactly as before.
    ============================================================ */
 
-/** Normalizes a student's guardian name into a comparable key. Returns
- *  null when there's no usable guardian name (so that student is never
- *  grouped with anyone by accident). */
+/** Family key of a student: the Family Code (siblingGroupId) saved by Student
+ *  Management. Finance does no sibling detection of its own, so a student who
+ *  is not marked as a sibling there returns null and prints individually. */
 function _familyKey(s) {
-    // Siblings linked in Student Management share a Family Code (siblingGroupId) — that
-    // link is the reliable one (it can match on father CNIC, phone…, so the guardian name
-    // may be spelled differently between siblings). Guardian name is only the fallback
-    // for students who were never linked.
     const code = String((s && s.siblingGroupId) || '').trim().toLowerCase();
-    if (code) return 'family-code:' + code;
-    const name = (s.guardianName || '').trim().toLowerCase();
-    if (!name || name === '-' || name === 'n/a' || name === 'na') return null;
-    return name;
+    return code ? 'family-code:' + code : null;
 }
 
 /** Whether the "Combine siblings into one Family Voucher" toggle is on.
@@ -9343,7 +9336,7 @@ function splitOutSiblings(students) {
 
 /** Groups a flat student list into print "units" — each unit is either
  *  { type: 'single', students: [s] } or, when 2+ students share a
- *  guardian AND combineSiblings is true, { type: 'family', students: [...] }.
+ *  Family Code AND combineSiblings is true, { type: 'family', students: [...] }.
  *  Order is preserved: a family unit sits at the position of the first
  *  sibling encountered. */
 function groupStudentsForPrinting(students, combineSiblings) {
