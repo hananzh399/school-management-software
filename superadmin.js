@@ -1371,7 +1371,27 @@ function schoolTypeBadge(s) {
   if (s.whatsappDual && s.whatsappAutomation && t !== "offline") {
     html += `<span class="sa-tag dual" title="Dual WhatsApp is enabled"><i class="fab fa-whatsapp"></i> Dual</span>`;
   }
+  const wa = s.whatsappAutomation ? waStatus[s.schoolId] : null;
+  if (wa === "linked" || wa === "not_linked") {
+    html += `<span class="sa-tag wa-${wa}"><i class="fab fa-whatsapp"></i> ${wa === "linked" ? "Linked" : "Not linked"}</span>`;
+  }
   return html;
+}
+
+/* WhatsApp link state per school, filled in after the table is on screen. */
+let waStatus = {};
+async function loadWhatsAppStatus() {
+  try {
+    waStatus = await apiRequest("/whatsapp-status");
+    renderSchoolsTable(document.getElementById("schoolSearch").value);
+  } catch (e) { console.warn("WhatsApp status:", e.message); }
+}
+
+function matchesFilter(s, f) {
+  if (f === "unregistered") return !s.username;
+  if (f === "blocked") return s.status === "blocked";
+  if (f === "linked" || f === "not_linked") return !!s.whatsappAutomation && waStatus[s.schoolId] === f;
+  return !f || paymentState(s) === f;   // free | paid | pending
 }
 
 /** Plan name + yearly total (+ per-student rate / WhatsApp) for the table. */
@@ -1420,7 +1440,8 @@ function signInCell(s) {
 
 function renderSchoolsTable(filterText) {
   const wrap = document.getElementById("schoolsTableWrap");
-  let schools = cachedSchools;
+  const filter = document.getElementById("schoolFilter").value;
+  let schools = cachedSchools.filter(s => matchesFilter(s, filter));
   if (filterText) {
     const q = filterText.toLowerCase().trim();
     schools = schools.filter(s =>
@@ -1509,7 +1530,7 @@ function paymentCell(s) {
   }
   return state === "paid"
     ? `<div class="sa-pay-cell">
-         <span class="sa-badge sa-badge-active"><i class="fas fa-circle-check"></i> Paid</span>
+         <span class="sa-badge sa-badge-active"><i class="fas fa-circle-check"></i> Received</span>
          <button type="button" class="sa-pay-btn" data-pay-view="${id}"><i class="fas fa-image"></i> View</button>
        </div>`
     : `<div class="sa-pay-cell">
@@ -1542,7 +1563,7 @@ document.getElementById("paymentFileInput").addEventListener("change", async fun
     await apiUploadPayment(id, image);
     closePaymentViewer();
     await renderAll();
-    saToast("Payment screenshot uploaded — marked as Paid.", "success");
+    saToast("Payment screenshot uploaded — marked as Received.", "success");
   } catch (err) {
     saToast("Couldn't upload the screenshot: " + err.message, "error");
   }
@@ -1599,6 +1620,12 @@ function renderStats() {
     return sum + schoolPriceValue(s);
   }, 0);
   document.getElementById("statRevenue").textContent = "Rs " + revenue.toLocaleString();
+  // same schools as Annual Value, so Received + Remaining always adds up to it
+  const sumOf = state => schools
+    .filter(s => s.status !== "blocked" && paymentState(s) === state)
+    .reduce((sum, s) => sum + schoolPriceValue(s), 0);
+  document.getElementById("statReceived").textContent = "Rs " + sumOf("paid").toLocaleString();
+  document.getElementById("statRemaining").textContent = "Rs " + sumOf("pending").toLocaleString();
 }
 
 /** Fetches the latest schools from the server, then repaints the table + stats. */
@@ -1610,6 +1637,7 @@ async function renderAll() {
     renderStats();
     renderSchoolsTable(document.getElementById("schoolSearch").value);
     renderLimitAlerts();
+    loadWhatsAppStatus();   // not awaited: the table must not wait for it
   } catch (error) {
     console.error("Backend Error:", error);
     saToast("Could not load schools. Is the Java server running?", "error");
@@ -1623,6 +1651,32 @@ async function renderAll() {
 
 document.getElementById("schoolSearch").addEventListener("input", function () {
   renderSchoolsTable(this.value);
+});
+
+document.getElementById("schoolFilter").addEventListener("change", () =>
+  renderSchoolsTable(document.getElementById("schoolSearch").value));
+
+/* ── DELETED SCHOOLS (name, logo and plan only) ───────────── */
+const deletedOverlay = document.getElementById("deletedOverlay");
+document.getElementById("btnDeletedSchools").addEventListener("click", async () => {
+  const body = document.getElementById("deletedBody");
+  body.innerHTML = '<div class="sa-empty">Loading…</div>';
+  deletedOverlay.classList.add("open");
+  try {
+    const list = await apiRequest("/deleted-schools");
+    const origin = new URL(API_BASE_URL).origin;
+    body.innerHTML = list.length ? list.map(d => {
+      if (d.logo && d.logo.startsWith("/api/public/logos/")) d.logo = origin + d.logo;
+      return `<div class="sa-deleted-row">${schoolLogoCell(d)}
+        <b>${SSX.esc(d.name)}</b>
+        <span class="sa-badge sa-badge-basic">${SSX.esc(getPlan(d.planId).label)}</span></div>`;
+    }).join("") : '<div class="sa-empty">No deleted schools yet.</div>';
+  } catch (err) {
+    body.innerHTML = `<div class="sa-empty">${SSX.esc(err.message)}</div>`;
+  }
+});
+deletedOverlay.addEventListener("click", e => {
+  if (e.target === deletedOverlay || e.target.closest(".sa-modal-close")) deletedOverlay.classList.remove("open");
 });
 
 /* ── MANAGE SCHOOL MODAL ──────────────────────────────────── */
