@@ -1806,13 +1806,14 @@ document.querySelectorAll(".faq-item").forEach((item) => {
 
 /* ── STAT COUNTER ANIMATION ── */
 function animateCount(el) {
-  const target = parseFloat(el.dataset.count);
-  const suffix = el.dataset.suffix || "";
-  const isDecimal = target % 1 !== 0;
   const duration = 1600;
   const start = performance.now();
 
   function tick(now) {
+    // read every frame: the live number may arrive while the animation runs
+    const target = parseFloat(el.dataset.count);
+    const suffix = el.dataset.suffix || "";
+    const isDecimal = target % 1 !== 0;
     const progress = Math.min((now - start) / duration, 1);
     const eased = 1 - Math.pow(1 - progress, 3);
     const current = target * eased;
@@ -1843,6 +1844,29 @@ if (countEls.length) {
   );
   countEls.forEach((el) => countObserver.observe(el));
 }
+
+/* ── LIVE SCHOOL / STUDENT TOTALS ──
+   If the server can't be reached, the numbers written in the page stay. */
+async function loadLiveStats() {
+  try {
+    const res = await fetch("https://thesoftschool.com/api/public/stats", { cache: "no-store" });
+    if (!res.ok) return;
+    const stats = await res.json();
+    document.querySelectorAll("[data-live]").forEach((el) => {
+      const value = stats[el.dataset.live];
+      if (!(value > 0)) return;
+      if (el.dataset.count !== undefined) {
+        el.dataset.count = value;
+        el.dataset.suffix = "";
+        // not scrolled to yet: the count-up animation will show it
+        if (!el.dataset.done) return;
+      }
+      el.textContent = value.toLocaleString();
+    });
+  } catch (e) { /* offline: keep what is on the page */ }
+}
+loadLiveStats();
+setInterval(() => { if (!document.hidden) loadLiveStats(); }, 60000);
 
 /* ── SCROLL-REVEAL: every line / card appears once, as you scroll to it ── */
 (function () {
