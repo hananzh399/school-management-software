@@ -2634,7 +2634,7 @@ function getVoucherCustomFieldDefs() {
     const out = {};
     (cfg && Array.isArray(cfg.custom) ? cfg.custom : []).forEach(f => {
         if (f && /^custom_[a-z0-9_]{1,50}$/.test(f.key || '') && String(f.label || '').trim()) {
-            out[f.key] = { label: String(f.label).trim().slice(0, 40), type: f.type || 'string' };
+            out[f.key] = { label: String(f.label).trim().slice(0, 40), type: f.type || 'string', config: f.config || {} };
         }
     });
     return out;
@@ -2666,6 +2666,54 @@ function getVoucherStudentFields() {
     return saved
         .filter(f => f && nameOf(f.key))          // a custom field deleted from the form drops out
         .map(f => ({ key: f.key, label: String(f.label || '').trim().slice(0, 40) || nameOf(f.key) }));
+}
+
+// ── Admission-form fee fields on the voucher ──────────────────────────
+/** A number field is a charge when ticked in Edit Admission Form. Fields saved
+ *  before that tick existed count if their name says "fee" or "charges". */
+function isVoucherFeeField(def) {
+    if (!def || (def.type !== 'number' && def.type !== 'decimal')) return false;
+    const flag = def.config && def.config.voucherFee;
+    return typeof flag === 'boolean' ? flag : /\b(fees?|charges?)\b/i.test(def.label);
+}
+
+/** Lines to add to this month's voucher: [{ key, label, amount }].
+ *  Each amount is billed ONCE. Later vouchers only bill an increase; the unpaid
+ *  part travels on as Previous Arrears, so it must not be charged again. */
+function getVoucherCustomCharges(s) {
+    const studentId = s.regNo || s.id;
+    const monthKey = getCurrentFeeMonthKey();
+    const current = getVoucherRecord(studentId, monthKey);
+    // An issued voucher shows exactly what was issued.
+    if (current) return (current.snapshot && current.snapshot.customCharges) || [];
+    // Without the voucher history we cannot know what was already billed.
+    if (!_generatedVouchersLoaded) return [];
+
+    let vals = s.customFields;
+    if (typeof vals === 'string') { try { vals = JSON.parse(vals); } catch (e) { vals = null; } }
+    if (!vals || typeof vals !== 'object') return [];
+
+    const billed = {};
+    getGeneratedVouchers()
+        .filter(r => String(r.studentId) === String(studentId)
+                  && (!r.studentName || r.studentName === s.fullName))
+        .forEach(r => ((r.snapshot && r.snapshot.customCharges) || []).forEach(c => {
+            billed[c.key] = (billed[c.key] || 0) + (Number(c.amount) || 0);
+        }));
+
+    return Object.entries(getVoucherCustomFieldDefs())
+        .filter(([, def]) => isVoucherFeeField(def))
+        .map(([key, def]) => ({ key, label: def.label, amount: (Number(vals[key]) || 0) - (billed[key] || 0) }))
+        .filter(c => c.amount > 0);
+}
+
+function customChargeRowsHTML(f) {
+    return (f.customCharges || []).map(c =>
+        `<tr><td>${SSX.esc(c.label)}</td><td>One-time</td><td>Rs. ${Number(c.amount).toLocaleString()}</td></tr>`).join('');
+}
+
+function customChargeTotal(list) {
+    return (list || []).reduce((t, c) => t + (Number(c.amount) || 0), 0);
 }
 
 function _voucherFieldValue(st, key) {
@@ -4507,9 +4555,12 @@ function computeFeeBreakdown(s) {
         if (sibDisc > 0) activeDiscounts.push({ label: 'Sibling Discount', amount: sibDisc });
     }
 
+    // An edited voucher already lists these among its own rows.
+    const customCharges = isCustom ? [] : getVoucherCustomCharges(s);
+
     const baseCharges   = isCustom
         ? customRows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0)
-        : (tuitionFee + transportFee + otherFee);
+        : (tuitionFee + transportFee + otherFee + customChargeTotal(customCharges));
     const baseDiscounts = isCustom
         ? customRows.reduce((sum, r) => sum + (Number(r.discount) || 0), 0)
         : (tDisc + trDisc + sibDisc);
@@ -4643,7 +4694,7 @@ function computeFeeBreakdown(s) {
 
     return {
         regNo, monthLabel, 
-        tuitionFee, transportFee, otherFee, arrears,
+        tuitionFee, transportFee, otherFee, arrears, customCharges,
         fineAmount: fineFromBackend,
         fineReason: fineReasonFromBackend,
         activeDiscounts, // Pass the array of individual discounts
@@ -4845,6 +4896,7 @@ function buildVoucherHTML(s) {
             ${f.tuitionFee > 0 ? `<tr><td>Tuition Fee</td><td>${SSX.esc(f.monthLabel)}</td><td>Rs. ${f.tuitionFee.toLocaleString()}</td></tr>` : ''}
             ${f.transportFee > 0 ? `<tr><td>Transportation Fee</td><td>${SSX.esc(f.monthLabel)}</td><td>Rs. ${f.transportFee.toLocaleString()}</td></tr>` : ''}
             ${f.otherFee > 0 ? `<tr><td>Other Charges</td><td>-</td><td>Rs. ${f.otherFee.toLocaleString()}</td></tr>` : ''}
+            ${customChargeRowsHTML(f)}
         `;
     }
     rowsHTML += `${f.fineAmount > 0 ? `<tr style="color:#dc2626;"><td><strong>Fine / Penalty</strong></td><td>${SSX.esc(f.fineReason || 'Disciplinary')}</td><td>Rs. ${f.fineAmount.toLocaleString()}</td></tr>` : ''}`;
@@ -6381,7 +6433,7 @@ function _frBuildRecord(student, months, maps) {
         const paid = led ? _frNum(led.paidAmount) : 0;
         const balance = led ? _frNum(led.remainingBalance) : Math.max(0, payable - paid);
         const arrears = snap ? _frNum(snap.arrears) : (rows.length ? prevBalance : 0);
-        const fee = snap ? _frNum(snap.tuitionFee) + _frNum(snap.transportFee) + _frNum(snap.otherFee) : null;
+        const fee = snap ? _frNum(snap.tuitionFee) + _frNum(snap.transportFee) + _frNum(snap.otherFee) + customChargeTotal(snap.customCharges) : null;
         const fine = led ? _frNum(led.totalFineCharged) || _frNum(led.fineAmount) : (snap ? _frNum(snap.fineAmount) : null);
         const discount = led ? _frNum(led.totalDiscountApplied) : (snap ? _frNum(snap.totalDiscounts) : null);
 
@@ -7847,6 +7899,7 @@ function openInlineVoucherEditor(studentId, fullName) {
         if (f.tuitionFee   > 0) rows.push({ description: 'Tuition Fee',        period: f.monthLabel, amount: f.tuitionFee,   discount: tuitionRowDiscount });
         if (f.transportFee > 0) rows.push({ description: 'Transportation Fee', period: f.monthLabel, amount: f.transportFee, discount: Number(student.transportDiscount) || 0 });
         if (f.otherFee     > 0) rows.push({ description: 'Other Charges',      period: '-',          amount: f.otherFee,     discount: 0 });
+        (f.customCharges || []).forEach(c => rows.push({ description: c.label, period: 'One-time', amount: c.amount, discount: 0 }));
     }
     if (rows.length === 0) rows.push({ description: '', period: '', amount: 0, discount: 0 });
 
@@ -8701,7 +8754,9 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
     // must survive a later voucher edit.
     const spotDiscount = getSpotDiscountThisMonth(student, monthKey);
     const hasAdvance = getFeeAdvanceBalance(student) > 0 || getAdvanceUsedInMonth(student, monthKey) > 0;
+    const billedCharges = (list[recIdx].snapshot && list[recIdx].snapshot.customCharges) || [];
     list[recIdx].snapshot = {
+        customCharges: billedCharges,
         tuitionFee: f.tuitionFee,
         transportFee: f.transportFee,
         otherFee: f.otherFee,
@@ -8730,7 +8785,7 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
                 ? f.customRows.reduce((t, row) => t + (Number(row.amount) || 0), 0)
                 : (Number(f.tuitionFee) || 0),
             transportFee: f.isCustom ? 0 : (Number(f.transportFee) || 0),
-            otherCharges: (Number(f.arrears) || 0) + (f.isCustom ? 0 : (Number(f.otherFee) || 0)),
+            otherCharges: (Number(f.arrears) || 0) + (f.isCustom ? 0 : (Number(f.otherFee) || 0) + customChargeTotal(f.customCharges)),
             totalDiscountApplied: (Number(f.totalDiscounts) || 0) + spotDiscount,
             totalFineCharged: (Number(f.fineAmount) || 0) + (Number(f.monthlyFineTotal) || 0)
         }).then(rec => _onVoucherSavedOnServer(hasAdvance, rec));
@@ -8817,6 +8872,7 @@ function recordVoucherGeneration(student, source = 'individual', importPrevious 
         generatedAt,
         source,
         snapshot: {
+            customCharges: f.customCharges,
             tuitionFee: f.tuitionFee,
             transportFee: f.transportFee,
             otherFee: f.otherFee,
@@ -8870,7 +8926,7 @@ function recordVoucherGeneration(student, source = 'individual', importPrevious 
         // Rolled-over arrears + any one-time custom fee rows, combined —
         // matches how Finance#calculateNetPayable treats `otherCharges` on
         // the backend (see its field doc: "includes rolled-over arrears").
-        otherCharges: (Number(f.arrears) || 0) + (Number(f.otherFee) || 0),
+        otherCharges: (Number(f.arrears) || 0) + (Number(f.otherFee) || 0) + customChargeTotal(f.customCharges),
         totalDiscountApplied: Number(f.totalDiscounts) || 0,
         totalFineCharged: (Number(f.fineAmount) || 0) + (Number(f.monthlyFineTotal) || 0)
     }).then(rec => _onVoucherSavedOnServer(hadAdvance, rec));
@@ -9409,6 +9465,7 @@ function buildFamilyVoucherHTML(studentsGroup) {
                 ${f.tuitionFee > 0 ? `<tr><td>Tuition Fee</td><td>${SSX.esc(f.monthLabel)}</td><td>Rs. ${f.tuitionFee.toLocaleString()}</td></tr>` : ''}
                 ${f.transportFee > 0 ? `<tr><td>Transportation Fee</td><td>${SSX.esc(f.monthLabel)}</td><td>Rs. ${f.transportFee.toLocaleString()}</td></tr>` : ''}
                 ${f.otherFee > 0 ? `<tr><td>Other Charges</td><td>-</td><td>Rs. ${f.otherFee.toLocaleString()}</td></tr>` : ''}
+                ${customChargeRowsHTML(f)}
             `;
         }
 

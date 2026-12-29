@@ -454,6 +454,8 @@ function _admsCleanConfig(type, cfg) {
         if (mx != null) out.max = mx;
         // Whole-number fields only: pre-fill new admissions with the last added student's value + 1.
         if (type === 'number' && cfg.autoIncrement === true) out.autoIncrement = true;
+        // Charge this amount on the fee voucher (false must be kept: it overrides the name rule).
+        if (typeof cfg.voucherFee === 'boolean') out.voucherFee = cfg.voucherFee;
     } else if (type === 'date') {
         if (cfg.noFuture === true) out.noFuture = true;
     }

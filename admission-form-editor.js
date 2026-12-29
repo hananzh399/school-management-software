@@ -766,10 +766,12 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
     if (g('adm-ed-max'))     draft.max = g('adm-ed-max').value;
     if (g('adm-ed-nofut'))   draft.noFuture  = g('adm-ed-nofut').checked;
     if (g('adm-ed-autoinc')) draft.autoIncrement = g('adm-ed-autoinc').checked;
+    if (g('adm-ed-vfee'))    draft.voucherFee = g('adm-ed-vfee').checked;
   }
 
   // Is the field in the open dialog mandatory right now? (Set by openFieldDialog.)
   let dlgIsRequired = () => false;
+  let dlgIsCustom = false;
   /** Auto increment is offered only for MANDATORY whole-number fields. */
   function syncAutoIncAvailability() {
     const cb = document.getElementById('adm-ed-autoinc');
@@ -807,7 +809,8 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
             <input type="number" id="adm-ed-max" class="adm-ed-input" step="${step}" placeholder="None" value="${v(draft.max)}"></div>
         </div>` + (type === 'number' ? `
         <label class="adm-ed-check"><input type="checkbox" id="adm-ed-autoinc" ${draft.autoIncrement ? 'checked' : ''}> <span>Auto increment (+1 from the last added student)</span></label>
-        <div class="adm-ed-hint" id="adm-ed-autoinc-note"></div>` : '');
+        <div class="adm-ed-hint" id="adm-ed-autoinc-note"></div>` : '') + (dlgIsCustom ? `
+        <label class="adm-ed-check"><input type="checkbox" id="adm-ed-vfee" ${(typeof draft.voucherFee === 'boolean' ? draft.voucherFee : /\b(fees?|charges?)\b/i.test(document.getElementById('adm-ed-label').value)) ? 'checked' : ''}> <span>Add this amount to the fee voucher (charged once)</span></label>` : '');
     } else if (type === 'date') {
       html = `<label class="adm-ed-check"><input type="checkbox" id="adm-ed-nofut" ${draft.noFuture ? 'checked' : ''}> <span>Do not allow future dates</span></label>`;
     } else {
@@ -890,6 +893,7 @@ textarea.adm-ed-input{resize:vertical;min-height:100px;}
     reqEl.value = (!isAdd && c.required) ? 'mandatory' : 'optional';
     errEl.textContent = '';
     draft = isAdd ? {} : Object.assign({}, c.config);
+    dlgIsCustom = isCustom;
     dlgIsRequired = () => (isCustom ? reqEl.value === 'mandatory' : !!c.required);
     if (!reqEl.dataset.bound) {
       reqEl.dataset.bound = '1';
