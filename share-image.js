@@ -9,7 +9,7 @@
  *
  * WHATSAPP: in the Android app, images go straight to WhatsApp (no chooser, no saving) when the small native
  *   plugin SoftSchoolWhatsApp is installed (see android-plugin/README). Without it the Android share sheet is
- *   used, where WhatsApp is one tap away. Pass {whatsapp:false} to always use the normal share sheet.
+ *   used, where WhatsApp is one tap away. Other files (PDF) do the same with {whatsapp:true}. Pass {whatsapp:false} to always use the normal share sheet.
  *
  * API  (window.SoftSchoolShare)
  *   shareBlob(blob, filename, {title, text})  -> 'shared' | 'cancelled' | 'saved' | 'shown'
@@ -98,7 +98,7 @@
           var msg = d.createElement('p');
           msg.style.cssText = 'margin:12px 8px;font-size:14px;line-height:1.5';
           msg.textContent = canTapShare
-            ? 'Image is ready. Tap the green button to send it (choose WhatsApp).'
+            ? (isImg ? 'Image' : 'File') + ' is ready. Tap the green button to send it (choose WhatsApp).'
             : (isImg ? 'Press and hold the image, then choose Share or Download.' : 'Tap the link to open the file.');
           var row = d.createElement('div');
           var done = false;
@@ -112,12 +112,12 @@
                 var file = new win.File([blob], filename, { type: blob.type || 'application/octet-stream' });
                 win.navigator.share({ files: [file], title: opts.title || '', text: opts.text || '' })
                   .then(function () { finish('shared'); })
-                  .catch(function (e) { if (isCancel(e)) finish('cancelled'); else { msg.textContent = 'Sharing was blocked. Use Save image, then send it from your gallery.'; } });
-              } catch (e) { msg.textContent = 'Sharing is not available here. Use Save image.'; }
+                  .catch(function (e) { if (isCancel(e)) finish('cancelled'); else { msg.textContent = isImg ? 'Sharing was blocked. Use Save image, then send it from your gallery.' : 'Sharing was blocked. Use Save file, then attach it in WhatsApp.'; } });
+              } catch (e) { msg.textContent = 'Sharing is not available here. Use Save ' + (isImg ? 'image.' : 'file.'); }
             };
             row.appendChild(go);
           }
-          var save = btn(d, 'Save image', false);
+          var save = btn(d, isImg ? 'Save image' : 'Save file', false);
           save.onclick = function () { try { browserDownload(blob, filename); } catch (e) { /* ignore */ } finish('saved'); };
           var close = btn(d, 'Close', false);
           close.onclick = function () { finish(canTapShare ? 'cancelled' : 'shown'); };
@@ -151,7 +151,7 @@
       opts = opts || {};
       filename = safeName(filename);
       var title = opts.title || '', text = opts.text || '';
-      var wantWhatsApp = opts.whatsapp !== false && /^image\//.test(blob.type || '');
+      var wantWhatsApp = opts.whatsapp === true || (opts.whatsapp !== false && /^image\//.test(blob.type || ''));
 
       // 1) Native app: straight to WhatsApp if the plugin is there, otherwise the Android share sheet
       var Share = plugin('Share'), FS = plugin('Filesystem'), WA = wantWhatsApp ? plugin('SoftSchoolWhatsApp') : null;

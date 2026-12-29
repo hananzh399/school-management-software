@@ -228,6 +228,7 @@ function csvEscape(str) {
 let _reportsDataCache = {
     feePayments: [],
     otherExpenses: [],
+    otherIncome: [],
     staffBonus: [],
     studentFines: [],
     staffFines: [],
@@ -477,7 +478,8 @@ async function loadReportsDataFromBackend() {
         attendanceData,
         vouchersData,
         statusResponses,
-        fineResponses
+        fineResponses,
+        otherIncomeData
     ] = await Promise.all([
         _reportsGet('/api/students', []),
         _reportsGet('/api/staff', []),
@@ -500,7 +502,8 @@ async function loadReportsDataFromBackend() {
         )),
         Promise.all(months.map(month =>
             _reportsGet(`/api/finance/all-fines/${encodeURIComponent(month)}`, [])
-        ))
+        )),
+        _reportsGet('/api/finance/other-income', [])
     ]);
 
     const students = _reportsArray(studentsData).filter(_reportsIsActiveStudent);
@@ -571,6 +574,9 @@ async function loadReportsDataFromBackend() {
         otherExpenses: _reportsArray(expensesData).filter(_reportsIsPaidRecord).map(item =>
             _reportsEvent(item, item.monthKey || _reportsMonthKey(), 'Operational expense')
         ),
+        otherIncome: _reportsArray(otherIncomeData).map(item =>
+            _reportsEvent(item, item.monthKey || _reportsMonthKey(), 'Other income')
+        ),
         staffBonus: _reportsArray(staffBonusData).filter(_reportsIsPaidRecord).map(item =>
             _reportsEvent(item, item.monthKey || _reportsMonthKey(), 'Bonus')
         ),
@@ -604,6 +610,7 @@ async function loadReportsDataFromBackend() {
         staffBonusRaw: staffBonusData,
         staffFinesRaw: staffFinesData,
         expensesRaw: expensesData,
+        otherIncomeRaw: otherIncomeData,
         salaryRecordsRaw: salaryRecordsData,
         staffAdvancesRaw: staffAdvancesData
     };
@@ -753,7 +760,8 @@ async function _computeExactDashboardTotals(monthKey, moneyStudents, staff, raw,
     const customFeesTotal = _rdCustomFeesCollected(raw.customFeesRaw, monthKey);
 
     const totalRevenue = collected + studentFinesTotal + staffFineTotal
-        + teacherAbsenceTotal + admissionFeesTotal + customFeesTotal;
+        + teacherAbsenceTotal + admissionFeesTotal + customFeesTotal
+        + _rdMonthFilteredAmount(raw.otherIncomeRaw, monthKey);
 
     const paidSalaries = _rdSalaryPaid(raw.salaryRecordsRaw, raw.staffAdvancesRaw, monthKey);
     const staffBonusTotal = _rdMonthFilteredAmount(raw.staffBonusRaw, monthKey);
@@ -772,6 +780,12 @@ function getAllFeePayments() {
 function getAllOtherExpenses() {
     return (_reportsDataCache.otherExpenses || []).map(e => ({
         date: new Date(e.date), amount: Number(e.amount) || 0, label: e.label || 'Operational expense'
+    })).filter(e => !isNaN(e.date));
+}
+
+function getAllOtherIncome() {
+    return (_reportsDataCache.otherIncome || []).map(e => ({
+        date: new Date(e.date), amount: Number(e.amount) || 0, label: e.label || 'Other income'
     })).filter(e => !isNaN(e.date));
 }
 
@@ -986,6 +1000,7 @@ function renderReports() {
 
     const feePayments = getAllFeePayments();
     const otherExpenses = getAllOtherExpenses();
+    const otherIncome = getAllOtherIncome();
     const staffBonus = getAllStaffBonus();
     const studentFines = getAllStudentFines();
     const staffFines = getAllStaffFines();
@@ -1019,6 +1034,7 @@ function renderReports() {
     // not month totals.
     const revenueSeries = buckets.map(b =>
         sumInRange(feePayments, b.start, b.end) +
+        sumInRange(otherIncome, b.start, b.end) +
         sumInRange(studentFines, b.start, b.end) +
         sumInRange(staffFines, b.start, b.end)
     );
@@ -1178,7 +1194,7 @@ function renderReports() {
     renderQuickLinks(students);
 
     // ---------- Transactions table ----------
-    renderTransactions(feePayments, otherExpenses, staffBonus, studentFines, staffFines, salaryEvents, periodStart, periodEnd);
+    renderTransactions(feePayments, otherExpenses, staffBonus, studentFines, staffFines, salaryEvents, periodStart, periodEnd, otherIncome);
 }
 
 /* ============================================
@@ -1909,12 +1925,13 @@ document.addEventListener('click', e => {
 /* ============================================
    RECENT TRANSACTIONS TABLE
    ============================================ */
-function renderTransactions(feePayments, otherExpenses, staffBonus, studentFines, staffFines, salaryEvents, periodStart, periodEnd) {
+function renderTransactions(feePayments, otherExpenses, staffBonus, studentFines, staffFines, salaryEvents, periodStart, periodEnd, otherIncome) {
     const rows = [];
 
     feePayments.forEach(e => rows.push({ date: e.date, type: 'fee', typeLabel: 'Fee Payment', desc: e.label, amount: e.amount, direction: 'in' }));
     studentFines.forEach(e => rows.push({ date: e.date, type: 'fine-in', typeLabel: 'Fine Collected', desc: e.label, amount: e.amount, direction: 'in' }));
     staffFines.forEach(e => rows.push({ date: e.date, type: 'fine-in', typeLabel: 'Fine Collected', desc: e.label, amount: e.amount, direction: 'in' }));
+    otherIncome.forEach(e => rows.push({ date: e.date, type: 'income', typeLabel: 'Other Income', desc: e.label, amount: e.amount, direction: 'in' }));
     otherExpenses.forEach(e => rows.push({ date: e.date, type: 'expense', typeLabel: 'Expense', desc: e.label, amount: e.amount, direction: 'out' }));
     staffBonus.forEach(e => rows.push({ date: e.date, type: 'bonus', typeLabel: 'Bonus Paid', desc: e.label, amount: e.amount, direction: 'out' }));
     salaryEvents.forEach(e => rows.push({ date: e.date, type: 'salary', typeLabel: 'Salary Paid', desc: e.label, amount: e.amount, direction: 'out' }));

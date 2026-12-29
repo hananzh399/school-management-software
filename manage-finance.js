@@ -102,13 +102,14 @@ function getSchoolIdentity() {
     return { name: 'YOUR SCHOOL NAME HERE', logo: '' };
 }
 
-// Renders the little logo box used on every voucher copy — the school's
-// actual uploaded logo when one exists, otherwise the same generic
-// graduation-cap icon that was always shown before.
+// The logo on every voucher copy: the school's own logo is shown directly, with no
+// box, colour or cropping (as on the student certificates). Without one, the
+// graduation-cap badge. Sized with max-width/height, not object-fit, because the
+// "Share" image maker (html2canvas) ignores object-fit and would stretch it.
 function voucherLogoHtml() {
     const logo = getSchoolIdentity().logo;
     if (logo) {
-        return `<div class="voucher-logo"><img src="${escapeHtml(logo)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;"></div>`;
+        return `<div class="voucher-logo has-logo"><img src="${escapeHtml(logo)}" alt=""></div>`;
     }
     return `<div class="voucher-logo"><i class="fas fa-graduation-cap"></i></div>`;
 }
@@ -456,6 +457,7 @@ const ENDPOINTS = {
     staffBonus:    '/staff-bonus',
     staffFines:    '/staff-fines',
     expenses:      '/expenses',
+    otherIncome:   '/other-income',
     staffAdvances: '/staff-advances',
     salaryRecords: '/salary/records',
     vouchers:      '/vouchers',
@@ -501,6 +503,7 @@ let _customFeesCache = [];
 let _staffBonusCache = [];
 let _staffFinesCache = [];
 let _expensesCache = [];
+let _otherIncomeCache = [];
 let _staffAdvancesCache = [];
 // Authoritative salary payments from Finance.TYPE_SALARY. Staff records do
 // not own salaryHistory, so paid/pending status must come from this cache.
@@ -719,6 +722,10 @@ async function refreshStaffFinesCache() {
 async function refreshExpensesCache() {
     const data = await _backendGet(API_BASE, ENDPOINTS.expenses);
     if (Array.isArray(data)) _expensesCache = data;
+}
+async function refreshOtherIncomeCache() {
+    const data = await _backendGet(API_BASE, ENDPOINTS.otherIncome);
+    if (Array.isArray(data)) _otherIncomeCache = data;
 }
 async function refreshStaffAdvancesCache() {
     const data = await _backendGet(API_BASE, ENDPOINTS.staffAdvances);
@@ -1190,6 +1197,7 @@ async function refreshAllFinanceCaches() {
         refreshStaffBonusCache(),
         refreshStaffFinesCache(),
         refreshExpensesCache(),
+        refreshOtherIncomeCache(),
         refreshStaffAdvancesCache(),
         refreshSalaryRecordsCache(),
         vouchersLoaded,
@@ -1238,6 +1246,7 @@ async function refreshFinanceCachesPhase2() {
         refreshStaffBonusCache(),
         refreshStaffFinesCache(),
         refreshExpensesCache(),
+        refreshOtherIncomeCache(),
         refreshStaffAdvancesCache(),
         refreshSalaryRecordsCache(),
         vouchersLoaded,
@@ -1261,7 +1270,8 @@ function refreshCurrentFinanceView() {
     const SAFE_LIVE_PAGES = {
         'page-main':              renderClassCardGrid,
         'page-fine-records':      initFineRecordsHub,
-        'page-view-expenses':     renderExpensesTable,
+        'page-view-expenses':     () => renderExpensesTable('expense'),
+        'page-view-income':       () => renderExpensesTable('income'),
         'page-salary-teaching':   renderTeachingSalaries,
         'page-salary-non-teaching': renderNonTeachingSalaries,
         'page-salary-records':    renderSalaryRecordsTable,
@@ -1408,6 +1418,9 @@ const ALL_PAGES = [
     'page-student-fees',
     'page-student-fine',
     'page-fine-records',
+    'page-other-money',
+    'page-income-hub',
+    'page-view-income',
     'page-expense-hub',
     'page-add-expense',
     'page-view-expenses',
@@ -1433,11 +1446,13 @@ function showPage(pageId) {
     if (pageId === 'page-student-fees') { renderClassCardGrid(); if (typeof backToClassSelection === 'function') backToClassSelection(); }
     if (pageId === 'page-student-fine') initFinesHub();
     if (pageId === 'page-fine-records') initFineRecordsHub();
-    if (pageId === 'page-view-expenses') renderExpensesTable();
+    if (pageId === 'page-view-expenses') renderExpensesTable('expense');
+    if (pageId === 'page-view-income') renderExpensesTable('income');
     if (pageId === 'page-salary-teaching') initTeachingSalaryPage();
     if (pageId === 'page-salary-non-teaching') initNonTeachingSalaryPage();
     if (pageId === 'page-salary-records') initSalaryRecordsPage();
-    if (pageId === 'page-expense-hub') initExpenseHub();
+    if (pageId === 'page-expense-hub') initExpenseHub('expense');
+    if (pageId === 'page-income-hub') initExpenseHub('income');
     if (pageId === 'page-add-expense') setExpenseDateInput('exp-date');
     if (pageId === 'page-custom-fee')          initCfWorkspace();
     if (pageId === 'page-custom-fee-generate') initCustomFeeGeneratePage();
@@ -2366,8 +2381,39 @@ function saveStaffBonusData(arr) {
 }
 
 /* ============================================
-   OTHER EXPENSES
+   OTHER INCOME & OTHER EXPENSES
+   Both work the same way and share the functions below; `kind` is 'expense' or
+   'income'. Each is its own list on the server, so income can never be counted
+   as an expense (or the other way round).
    ============================================ */
+const OTHER_MONEY = {
+    expense: {
+        endpoint: 'expenses', list: () => _expensesCache, keep: v => { _expensesCache = v; },
+        form: 'hub-exp-', view: 'expense-', tbody: 'expenses-tbody', name: 'Expense', daily: false
+    },
+    income: {
+        endpoint: 'otherIncome', list: () => _otherIncomeCache, keep: v => { _otherIncomeCache = v; },
+        form: 'hub-inc-', view: 'income-', tbody: 'income-tbody', name: 'Income', daily: false
+    }
+};
+/** Translated text, or the English one when the page has no translation. */
+function _otherMoneyText(key, english) {
+    try { if (window.AdminI18n && window.AdminI18n.has(key)) return window.AdminI18n.t(key); } catch (e) { /* use English */ }
+    return english;
+}
+
+/** Adds one record. A save replaces the whole list on the server, so the newest list is read first:
+ *  otherwise a page that had not loaded it (or an entry just made on another device) would wipe records.
+ *  Resolves to false, with nothing changed, when the server did not confirm the save. */
+async function addOtherMoneyRecord(kind, record) {
+    const m = OTHER_MONEY[kind];
+    const latest = await _backendGet(API_BASE, ENDPOINTS[m.endpoint]);
+    if (!Array.isArray(latest)) return false;
+    const saved = await _backendSave(API_BASE, ENDPOINTS[m.endpoint], 'PUT', { items: latest.concat(record) });
+    if (!Array.isArray(saved)) return false;
+    m.keep(saved);
+    return true;
+}
 function getExpensesData() {
     return _expensesCache;
 }
@@ -2446,53 +2492,51 @@ function handleExpenseSubmitNew() {
     showPage('page-expense-hub');
 }
 
-function renderExpensesTable() {
-    const tbody = document.getElementById('expenses-tbody');
+function renderExpensesTable(kind = 'expense') {
+    const m = OTHER_MONEY[kind];
+    const tbody = document.getElementById(m.tbody);
     if (!tbody) return;
-    const allList = getExpensesData();
-    const labelEl = document.getElementById('expense-records-toolbar-label');
-    const countEl = document.getElementById('expense-records-count');
-    const totalLabelEl = document.getElementById('expense-total-label');
-    const totalValueEl = document.getElementById('expense-total-value');
+    const el = id => document.getElementById(m.view + id);
+    const isIncome = kind === 'income';
+    const allList = m.list();
 
     let list;
-    if (expenseDailyViewActive) {
-        const dateInput = document.getElementById('expense-daily-date');
-        const isoDate = (dateInput && dateInput.value) ? dateInput.value : todayIsoDate();
-        const targetDateStr = isoToEnUSDate(isoDate);
+    if (m.daily) {
+        const dateInput = el('daily-date');
+        const targetDateStr = isoToEnUSDate((dateInput && dateInput.value) ? dateInput.value : todayIsoDate());
         list = allList.filter(e => e.date === targetDateStr);
-        if (labelEl) labelEl.innerHTML = `<i class="fas fa-calendar-day"></i> Daily Expenses`;
-        if (totalLabelEl) totalLabelEl.textContent = 'Total Expenses (Daily)';
     } else {
         const currentMonthKey = getCurrentMonthKey();
         list = allList.filter(e => !e.monthKey || e.monthKey === currentMonthKey);
-        if (labelEl) labelEl.innerHTML = `<i class="fas fa-list-ul"></i> Monthly Expenses`;
-        if (totalLabelEl) totalLabelEl.textContent = 'Total Expenses (Monthly)';
     }
 
-    if (countEl) countEl.textContent = list.length ? `(${list.length})` : '';
-
-    const total = list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    if (totalValueEl) totalValueEl.textContent = _fmtStatMoney(total);
+    const period = m.daily ? 'Daily' : 'Monthly';
+    const plural = isIncome ? 'Income' : 'Expenses';
+    const labelEl = el('records-toolbar-label'), totalLabelEl = el('total-label'), totalValueEl = el('total-value');
+    if (labelEl) {
+        labelEl.innerHTML = `<i class="fas ${m.daily ? 'fa-calendar-day' : 'fa-list-ul'}"></i>
+            ${SSX.esc(_otherMoneyText(`fin.${period.toLowerCase()}${plural}`, `${period} ${plural}`))}
+            <span>${list.length ? `(${list.length})` : ''}</span>`;
+    }
+    if (totalLabelEl) totalLabelEl.textContent = _otherMoneyText(`fin.total${plural}${period}`, `Total ${plural} (${period})`);
+    if (totalValueEl) totalValueEl.textContent = _fmtStatMoney(list.reduce((sum, e) => sum + (Number(e.amount) || 0), 0));
 
     if (list.length === 0) {
-        const msg = expenseDailyViewActive ? 'No expenses recorded on this date.' : 'No expenses recorded this month.';
-        tbody.innerHTML = `<tr><td colspan="4" class="empty-row">${msg}</td></tr>`;
+        const what = isIncome ? 'income' : 'expenses';
+        tbody.innerHTML = `<tr><td colspan="4" class="empty-row">${m.daily ? `No ${what} recorded on this date.` : `No ${what} recorded this month.`}</td></tr>`;
         return;
     }
     tbody.innerHTML = list.map(e => `
         <tr>
-            <td>${e.date || '—'}</td>
-            <td><span style="font-size:0.85rem;color:var(--text-secondary);">${e.time || '—'}</span></td>
+            <td>${SSX.esc(e.date || '—')}</td>
+            <td><span class="other-money-time">${SSX.esc(e.time || '—')}</span></td>
             <td>${SSX.esc(e.description)}</td>
-            <td>RS ${Number(e.amount).toLocaleString()}</td>
+            <td>${isIncome ? '+ ' : ''}RS ${Number(e.amount).toLocaleString()}</td>
         </tr>
     `).join('');
 }
 
 /* ---- View Records: switch between "Monthly" (this month) and "Daily" (pick a date) ---- */
-let expenseDailyViewActive = false;
-
 function todayIsoDate() {
     const now = new Date();
     const y = now.getFullYear();
@@ -2505,25 +2549,19 @@ function isoToEnUSDate(iso) {
     return `${m}/${d}/${y}`;
 }
 
-function setExpenseView(view, btnEl) {
-    expenseDailyViewActive = (view === 'daily');
+function setExpenseView(view, btnEl, kind = 'expense') {
+    const m = OTHER_MONEY[kind];
+    m.daily = (view === 'daily');
 
-    const switcher = document.getElementById('expense-view-switcher');
-    if (switcher) {
-        switcher.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
-    }
+    const switcher = document.getElementById(m.view + 'view-switcher');
+    if (switcher) switcher.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
     if (btnEl) btnEl.classList.add('active');
 
-    const filterRow = document.getElementById('expense-daily-filter-row');
-    const dateInput = document.getElementById('expense-daily-date');
-
-    if (expenseDailyViewActive) {
-        if (dateInput && !dateInput.value) dateInput.value = todayIsoDate();
-        if (filterRow) filterRow.classList.remove('d-none');
-    } else {
-        if (filterRow) filterRow.classList.add('d-none');
-    }
-    renderExpensesTable();
+    const filterRow = document.getElementById(m.view + 'daily-filter-row');
+    const dateInput = document.getElementById(m.view + 'daily-date');
+    if (m.daily && dateInput && !dateInput.value) dateInput.value = todayIsoDate();
+    if (filterRow) filterRow.classList.toggle('d-none', !m.daily);
+    renderExpensesTable(kind);
 }
 
 
@@ -3496,7 +3534,9 @@ async function viewVoucher(studentId, fullName, isPaidBill = false) {
                     ${buildPaidStampHTML(familyGroup ? _familyPaidDateLabel(familyGroup, monthKey) : getFeePaidDateLabel(student, monthKey))}
                 </div>`;
         }
-        if (html !== shownHtml && target) { target.innerHTML = html; shownHtml = html; }
+        const { voucherCopies } = getVoucherPrintSettings();
+        const shown = voucherCopies + '|' + html;
+        if (shown !== shownHtml && target) { target.innerHTML = html; showVoucherCopies(target); shownHtml = shown; }
         if (editBtn) {
             // The editor works on one student, and a paid bill cannot be edited.
             editBtn.style.display = (familyGroup || paid) ? 'none' : 'inline-flex';
@@ -3529,6 +3569,9 @@ async function viewVoucher(studentId, fullName, isPaidBill = false) {
 
         const redraw = () => { if (stillOpen()) { try { draw(); } catch (e) { console.error('Voucher redraw failed:', e); } } };
         status.then(redraw);
+        // Voucher Management may have been changed on another tab or device since the last refresh.
+        _settingsFetchPromise = null;
+        refreshLatefeeConfigCache().then(redraw);
         if (!familyGroup) ensureStudentPhotoLoaded(student).then(redraw);
     } catch (err) {
         console.error("Voucher Rendering Error:", err);
@@ -3541,6 +3584,18 @@ async function viewVoucher(studentId, fullName, isPaidBill = false) {
         }
         setButtons(false);
     }
+}
+
+/** The voucher window shows the copies chosen in Settings > Voucher Management (1-4, with their
+ *  names, Student copy first). Builders always make a School + Student copy; see pvExpandCopies(). */
+function showVoucherCopies(target) {
+    const { voucherCopies } = getVoucherPrintSettings();
+    target.querySelectorAll('.voucher-sheet').forEach(sheet => {
+        const list = pvExpandCopies(sheet, voucherCopies);
+        const stamp = sheet.querySelector(':scope > .paid-stamp-overlay');
+        sheet.replaceChildren(...list);
+        if (stamp) sheet.appendChild(stamp);
+    });
 }
 
 function openVoucherEditModal() {
@@ -3591,8 +3646,10 @@ function shareVoucherOnline() {
         if (!target) { _showShareToast('Voucher not found.'); return; }
 
         // Capture only the Student Copy
-        const copies = target.querySelectorAll('.voucher-copy');
-        if (copies[0]) copies[0].style.display = 'none';
+        const allCopies = Array.from(target.querySelectorAll('.voucher-copy'));
+        const studentCopy = allCopies.find(c => c.querySelector('.voucher-copy-tag.tag-green')) || allCopies[0];
+        const hidden = allCopies.filter(c => c !== studentCopy);
+        hidden.forEach(c => { c.style.display = 'none'; });
 
         // BUGFIX (Family Voucher edit): the per-child pencil icon is a screen-only
         // control (see .voucher-child-edit-btn) — @media print hides it for actual
@@ -3607,7 +3664,7 @@ function shareVoucherOnline() {
             backgroundColor: '#ffffff',
             logging: false
         }).then(canvas => {
-            if (copies[0]) copies[0].style.display = '';
+            hidden.forEach(c => { c.style.display = ''; });
             editBtns.forEach(b => b.style.display = '');
 
             const students = getRealStudents();
@@ -3653,7 +3710,7 @@ function shareVoucherOnline() {
                 _showShareToast('<i class="fas fa-check"></i> Voucher image downloaded!');
             }, 'image/png');
         }).catch(() => {
-            if (copies[0]) copies[0].style.display = '';
+            hidden.forEach(c => { c.style.display = ''; });
             editBtns.forEach(b => b.style.display = '');
             _showShareToast('Image capture failed. Try Print instead.');
         });
@@ -4255,6 +4312,8 @@ function printVoucherFromModal() {
     const content = document.getElementById('voucher-render-target').innerHTML;
     const printArea = document.getElementById('voucher-print-area');
     printArea.innerHTML = content;
+    // The print layout makes the extra copies itself.
+    printArea.querySelectorAll('.voucher-copy[data-pv-clone]').forEach(c => c.remove());
     preparePrintLayout();
     window.print();
 }
@@ -8757,6 +8816,11 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
     const billedCharges = (list[recIdx].snapshot && list[recIdx].snapshot.customCharges) || [];
     list[recIdx].snapshot = {
         customCharges: billedCharges,
+        // What the edited voucher charged, line by line: next month the live rows are cleared,
+        // and the Pending Fees List (fee-list.js) names the arrears from these.
+        ...(f.isCustom ? { editedRows: f.customRows.map(r => ({
+            description: r.description || '', amount: Number(r.amount) || 0, discount: Number(r.discount) || 0
+        })) } : {}),
         tuitionFee: f.tuitionFee,
         transportFee: f.transportFee,
         otherFee: f.otherFee,
@@ -10405,7 +10469,7 @@ function viewCustomFeeVoucher(feeId, studentId) {
     const target = document.getElementById('voucher-render-target');
     const overlay = document.getElementById('voucher-modal-overlay');
     const editBtn = document.getElementById('edit-voucher-btn');
-    if (target) target.innerHTML = html;
+    if (target) { target.innerHTML = html; showVoucherCopies(target); }
     if (overlay) overlay.style.display = 'flex';
     if (editBtn) editBtn.style.display = 'none';
 }
@@ -11560,71 +11624,66 @@ function renderSalaryRecordsTable() {
 }
 
 /* ============================================
-   EXPENSE HUB — inline form handlers
+   INCOME / EXPENSE HUB — inline form handlers (`kind`: see OTHER_MONEY)
    ============================================ */
-function initExpenseHub() {
-    // Hub is now self-contained; just ensure form is clear on each visit
-    const amtEl = document.getElementById('hub-exp-amount');
-    const descEl = document.getElementById('hub-exp-desc');
-    if (amtEl) amtEl.value = '';
-    if (descEl) descEl.value = '';
-    setExpenseDateInput('hub-exp-date');
+function _otherMoneyField(kind, name) { return document.getElementById(OTHER_MONEY[kind].form + name); }
+
+function initExpenseHub(kind = 'expense') { clearExpenseHubForm(kind); }
+
+function clearExpenseHubForm(kind = 'expense') {
+    ['amount', 'desc'].forEach(name => { const el = _otherMoneyField(kind, name); if (el) el.value = ''; });
+    setExpenseDateInput(OTHER_MONEY[kind].form + 'date');
 }
 
-function clearExpenseHubForm() {
-    const amtEl = document.getElementById('hub-exp-amount');
-    const descEl = document.getElementById('hub-exp-desc');
-    if (amtEl) amtEl.value = '';
-    if (descEl) descEl.value = '';
-    setExpenseDateInput('hub-exp-date');
-}
-
-/* Quick-amount chips on the expense form */
-function setExpenseQuickAmount(val) {
-    const amtEl = document.getElementById('hub-exp-amount');
+/* Quick-amount chips on the form */
+function setExpenseQuickAmount(val, kind = 'expense') {
+    const amtEl = _otherMoneyField(kind, 'amount');
     if (!amtEl) return;
     amtEl.value = val > 0 ? val : '';
     amtEl.focus();
 }
-function addExpenseQuickAmount(val) {
-    const amtEl = document.getElementById('hub-exp-amount');
+function addExpenseQuickAmount(val, kind = 'expense') {
+    const amtEl = _otherMoneyField(kind, 'amount');
     if (!amtEl) return;
-    const current = Number(amtEl.value) || 0;
-    amtEl.value = current + val;
+    amtEl.value = (Number(amtEl.value) || 0) + val;
     amtEl.focus();
 }
 
 /* SECURITY: schema-validated amount/description (see handleAddStudentFine above). */
-function handleExpenseSubmitHub() {
-    const expCheck = SSValidate.validate(
+let _otherMoneySaving = false;
+async function handleExpenseSubmitHub(kind = 'expense') {
+    if (_otherMoneySaving) return;      // a double click must not record the money twice
+    const name = OTHER_MONEY[kind].name;
+    const check = SSValidate.validate(
         {
-            amount: document.getElementById('hub-exp-amount').value,
-            description: document.getElementById('hub-exp-desc').value,
+            amount: _otherMoneyField(kind, 'amount').value,
+            description: _otherMoneyField(kind, 'desc').value,
         },
         {
-            amount: SSValidate.rules.money({ required: true, min: 1, max: 10000000, label: "Expense amount" }),
-            description: SSValidate.rules.note({ required: true, maxLength: 300, label: "Expense description" }),
+            amount: SSValidate.rules.money({ required: true, min: 1, max: 10000000, label: `${name} amount` }),
+            description: SSValidate.rules.note({ required: true, maxLength: 300, label: `${name} description` }),
         }
     );
-    if (!expCheck.ok) {
-        const firstError = Object.values(expCheck.errors).find(Boolean);
-        showFinanceToast(firstError, 'error');
+    if (!check.ok) {
+        showFinanceToast(Object.values(check.errors).find(Boolean), 'error');
         return;
     }
-    const amount = expCheck.values.amount;
-    const desc = expCheck.values.description;
-
-    const dateInfo = readExpenseDate('hub-exp-date');
+    const { amount, description } = check.values;
+    const dateInfo = readExpenseDate(OTHER_MONEY[kind].form + 'date');
     if (!dateInfo) {
-        showFinanceToast('Please enter a valid expense date.', 'error');
+        showFinanceToast(`Please enter a valid ${name.toLowerCase()} date.`, 'error');
         return;
     }
 
-    const list = getExpensesData();
-    list.push(buildExpenseRecord(desc, amount, dateInfo));
-    saveExpensesData(list);
-
-    // Show success toast and clear the form — user stays on hub
-    showFeeSuccessToast(`Expense of RS ${amount.toLocaleString()} logged successfully.`);
-    clearExpenseHubForm();
+    _otherMoneySaving = true;
+    try {
+        if (!await addOtherMoneyRecord(kind, buildExpenseRecord(description, amount, dateInfo))) {
+            // The form keeps what was typed, so it can be tried again.
+            showFinanceToast(`${name} was not saved: the server did not accept it. Check the internet connection and try again.`, 'error');
+            return;
+        }
+        // Show success toast and clear the form — user stays on hub
+        showFeeSuccessToast(`${name} of RS ${amount.toLocaleString()} logged successfully.`);
+        clearExpenseHubForm(kind);
+    } finally { _otherMoneySaving = false; }
 }

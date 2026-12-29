@@ -496,6 +496,7 @@
 
 .txn-type-badge.fee { background: rgba(59, 130, 246, 0.12); color: #3b82f6; }
 .txn-type-badge.fine-in { background: rgba(16, 185, 129, 0.12); color: #10b981; }
+.txn-type-badge.income { background: rgba(16, 185, 129, 0.12); color: #10b981; }
 .txn-type-badge.expense { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
 .txn-type-badge.bonus { background: rgba(245, 158, 11, 0.12); color: #f59e0b; }
 .txn-type-badge.salary { background: rgba(99, 102, 241, 0.12); color: #6366f1; }

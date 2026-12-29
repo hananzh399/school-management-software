@@ -759,7 +759,7 @@
 
   // ───────────── finance: the simple whole-list stores (custom fees, bonuses, fines, expenses, vouchers, advances) ─────────────
   // The server keeps each of these as ONE list per school: GET returns it, PUT replaces it.
-  var FIN_LISTS = { 'custom-fees': 1, 'staff-bonus': 1, 'staff-fines': 1, 'expenses': 1, 'vouchers': 1, 'staff-advances': 1 };
+  var FIN_LISTS = { 'custom-fees': 1, 'staff-bonus': 1, 'staff-fines': 1, 'expenses': 1, 'other-income': 1, 'vouchers': 1, 'staff-advances': 1 };
   async function finList(db, name) { var v = await metaGet(db, 'fin:' + name); var a = v == null ? [] : parse2(v); return Array.isArray(a) ? a : []; }
   function parse2(s) { try { return JSON.parse(s); } catch (e) { return []; } }
   async function finGet(c) {
@@ -1766,8 +1766,8 @@
     { m: 'PUT',    re: /^\/api\/exams\/grading$/,                    fn: exGradePut,   body: true, log: true },
     { m: 'DELETE', re: /^\/api\/exams\/grading$/,                    fn: exGradeDel,   log: true },
     { m: 'POST',   re: /^\/api\/exams\/import$/,                     fn: exImport,     body: true, log: true },
-    { m: 'GET',    re: /^\/api\/finance\/(custom-fees|staff-bonus|staff-fines|expenses|vouchers)$/, fn: finGet, school: true },
-    { m: 'PUT',    re: /^\/api\/finance\/(custom-fees|staff-bonus|staff-fines|expenses|vouchers)$/, fn: finPut, body: true },
+    { m: 'GET',    re: /^\/api\/finance\/(custom-fees|staff-bonus|staff-fines|expenses|other-income|vouchers)$/, fn: finGet, school: true },
+    { m: 'PUT',    re: /^\/api\/finance\/(custom-fees|staff-bonus|staff-fines|expenses|other-income|vouchers)$/, fn: finPut, body: true },
     { m: 'GET',    re: /^\/api\/finance\/staff-advances$/,               fn: advancesGet, school: true },
     { m: 'PUT',    re: /^\/api\/finance\/(staff-advances)$/,           fn: advPut, body: true, log: true },
     { m: 'GET',    re: /^\/api\/finance\/status\/([^/]+)\/([^/]+)$/,        fn: finStatus,        school: true },
@@ -2283,7 +2283,7 @@
 
   // ───────────── finance lists + sessions ─────────────
   function parse2(s) { try { return JSON.parse(s); } catch (e) { return []; } }
-  var BLOBS = ['custom-fees', 'staff-bonus', 'staff-fines', 'expenses', 'vouchers'];   // staff-advances stays on the server in hybrid
+  var BLOBS = ['custom-fees', 'staff-bonus', 'staff-fines', 'expenses', 'other-income', 'vouchers'];   // staff-advances stays on the server in hybrid
   function sameItem(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   async function doBlobs(db, sc) {
     for (var i = 0; i < BLOBS.length; i++) {

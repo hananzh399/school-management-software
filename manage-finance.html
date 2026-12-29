@@ -9,22 +9,22 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=20261216g"></script>
+<script src="admin-i18n.js?v=20261229d"></script>
 <link rel="stylesheet" href="manage-staff.css">
-    <link rel="stylesheet" href="manage-finance.css?v=20261224g">
+    <link rel="stylesheet" href="manage-finance.css?v=20261229d">
     <link rel="stylesheet" href="mobile-ui.css?v=3">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
 
-<script src="share-image.js?v=2"></script>
+<script src="share-image.js?v=3"></script>
     <script src="xss-safe.js"></script>
     <script>(function(){const s=localStorage.getItem('eduflow-theme');const t=(s==='light'||s==='dark')?s:'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
     <script src="input-validation.js"></script>
 <script src="access-control.js?v=20261222a"></script>
-<script src="portal-guard.js?v=20261218i"></script>
+<script src="portal-guard.js?v=20261229d"></script>
 <script src="school-mode.js"></script>
 <script src="auto-refresh.js"></script>
 <script src="local-db.js"></script>
-<script src="local-api.js?v=20261224g"></script>
+<script src="local-api.js?v=20261229d"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -115,11 +115,11 @@
                     <p class="card-description" data-i18n="fin.salariesSub">Process payroll and view payment history.</p>
                 </div>
 
-                <div class="finance-card expense-theme" onclick="showPage('page-expense-hub')">
+                <div class="finance-card expense-theme" onclick="showPage('page-other-money')">
                     <div class="card-glow"></div>
-                    <div class="icon-wrapper"><i class="fas fa-tools"></i></div>
-                    <h3 class="card-title" data-i18n="fin.otherExpenses">Other Expenses</h3>
-                    <p class="card-description">Other institue expesne</p>
+                    <div class="icon-wrapper"><i class="fas fa-scale-balanced"></i></div>
+                    <h3 class="card-title" data-i18n="fin.otherIncomeExpenses">Other Income &amp; Expenses</h3>
+                    <p class="card-description" data-i18n="fin.otherIncomeExpensesSub">Record other income and expenses of the institute.</p>
                 </div>
             </section>
         </div>
@@ -178,6 +178,9 @@
                         </button>
                         <button type="button" class="btn-global-action btn-print-global" id="btn-print-vouchers-global" onclick="openPrintVouchersModal()">
                             <i class="fas fa-print"></i> <span data-i18n="fin.printVouchers">Print Vouchers</span>
+                        </button>
+                        <button type="button" class="btn-global-action btn-feelist" id="btn-fee-list-global" onclick="openFeeListModal()">
+                            <i class="fas fa-clipboard-list"></i> <span data-i18n="fin.printFeeList">Print Fees List</span>
                         </button>
                         <button type="button" class="btn-global-action btn-customfee-global" onclick="showPage('page-custom-fee')">
                             <i class="fas fa-tags"></i> <span data-i18n="fin.customFee">Custom Fee</span>
@@ -240,6 +243,9 @@
                         </button>
                         <button type="button" class="btn-global-action btn-print-class" id="btn-print-class" onclick="openPrintVouchersForClass()">
                             <i class="fas fa-print"></i> <span data-i18n="fin.printVouchers">Print Vouchers</span>
+                        </button>
+                        <button type="button" class="btn-global-action btn-feelist" id="btn-fee-list-class" onclick="openFeeListModal(currentFeeClassName)">
+                            <i class="fas fa-clipboard-list"></i> <span data-i18n="fin.printFeeList">Print Fees List</span>
                         </button>
                         <button type="button" class="btn-global-action btn-generate-class" id="btn-generate-class" onclick="handleGenerateClassClick()">
                             <i class="fas fa-file-invoice"></i> <span data-i18n="fin.generateMonthlyFee">Generate Monthly Fee</span>
@@ -468,10 +474,151 @@
                 </div>
         </div>
 
+        <!-- ===================== PAGE: OTHER INCOME & EXPENSES (choose one) ===================== -->
+        <div id="page-other-money" class="sub-page d-none">
+            <section class="page-title-section sub-title-section">
+                <button class="back-btn" onclick="showPage('page-main')"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
+                <h2 class="page-title" data-i18n="fin.otherIncomeExpenses">Other Income &amp; Expenses</h2>
+                <p class="page-description" data-i18n="fin.chooseIncomeExpense">Choose what you want to record or view.</p>
+                <div class="title-divider"></div>
+            </section>
+            <section class="finance-cards-container sub-cards">
+                <div class="finance-card income-theme" onclick="showPage('page-income-hub')">
+                    <div class="card-glow"></div>
+                    <div class="icon-wrapper"><i class="fas fa-hand-holding-dollar"></i></div>
+                    <h3 class="card-title" data-i18n="fin.otherIncome">Other Income</h3>
+                    <p class="card-description" data-i18n="fin.otherIncomeSub">Donations, rent, canteen and any other money received.</p>
+                </div>
+                <div class="finance-card expense-theme" onclick="showPage('page-expense-hub')">
+                    <div class="card-glow"></div>
+                    <div class="icon-wrapper"><i class="fas fa-tools"></i></div>
+                    <h3 class="card-title" data-i18n="fin.otherExpenses">Other Expenses</h3>
+                    <p class="card-description" data-i18n="fin.otherExpensesSub">Utilities, maintenance, supplies and any other cost.</p>
+                </div>
+            </section>
+        </div>
+
+        <!-- ===================== PAGE: INCOME HUB ===================== -->
+        <div id="page-income-hub" class="sub-page d-none income-page">
+            <section class="page-title-section sub-title-section header-with-action">
+                <button class="back-btn" onclick="showPage('page-other-money')"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
+                <button type="button" class="btn-global-action btn-view-records header-action-btn" onclick="showPage('page-view-income')">
+                    <i class="fas fa-list-alt"></i> <span data-i18n="fin.viewRecords">View Records</span>
+                </button>
+                <h2 class="page-title" data-i18n="fin.otherIncome">Other Income</h2>
+                <p class="page-description" data-i18n="fin.logIncome">Record money received other than student fees — donations, rent, canteen and more.</p>
+                <div class="title-divider"></div>
+            </section>
+
+            <!-- Expense hub: entry form now spans the full width of the page -->
+            <div class="expense-hub-layout expense-hub-layout-full">
+
+                <!-- Add-expense form, full width -->
+                <div class="expense-hub-form-wrap">
+                    <div class="expense-hub-form-card">
+                        <div class="expense-hub-form-header">
+                            <div class="expense-hub-icon-wrap">
+                                <i class="fas fa-hand-holding-dollar"></i>
+                            </div>
+                            <div>
+                                <h3 class="expense-hub-form-title" data-i18n="fin.recordNewIncome">Record New Income</h3>
+                                <p class="expense-hub-form-sub" data-i18n="fin.fillDetailsIncome">Fill in the details below to log an income entry.</p>
+                            </div>
+                        </div>
+                        <div class="expense-hub-fields">
+                            <div class="form-group">
+                                <label><span data-i18n="fin.incomeAmount">Income Amount</span> <span class="field-currency">(RS)</span></label>
+                                <div class="expense-amount-input-wrap">
+                                    <span class="expense-rs-prefix">RS</span>
+                                    <input type="number" id="hub-inc-amount" min="1" placeholder="0" class="expense-amount-input">
+                                </div>
+                                <div class="expense-quick-chips">
+                                    <button type="button" class="expense-chip" onclick="addExpenseQuickAmount(500, 'income')">+500</button>
+                                    <button type="button" class="expense-chip" onclick="addExpenseQuickAmount(1000, 'income')">+1,000</button>
+                                    <button type="button" class="expense-chip" onclick="addExpenseQuickAmount(5000, 'income')">+5,000</button>
+                                    <button type="button" class="expense-chip expense-chip-clear" onclick="setExpenseQuickAmount(0, 'income')" data-i18n="fin.reset">Reset</button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label data-i18n="fin.description">Description</label>
+                                <input type="text" id="hub-inc-desc" placeholder="e.g. Donation, canteen rent, hall booking…" data-i18n-placeholder="fin.incomeDescPh">
+                            </div>
+                            <div class="form-group">
+                                <label for="hub-inc-date" data-i18n="fin.incomeDate">Income Date</label>
+                                <input type="date" id="hub-inc-date" class="expense-date-input">
+                            </div>
+                        </div>
+                        <div class="expense-hub-actions">
+                            <button type="button" class="btn btn-cancel" onclick="clearExpenseHubForm('income')">
+                                <i class="fas fa-times"></i> <span data-i18n="fin.clear">Clear</span>
+                            </button>
+                            <button type="button" class="btn btn-primary expense-log-btn" onclick="handleExpenseSubmitHub('income')">
+                                <i class="fas fa-plus-circle"></i> <span data-i18n="fin.logIncomeBtn">Log Income</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ===================== PAGE: VIEW INCOME ===================== -->
+        <div id="page-view-income" class="sub-page d-none income-page">
+            <section class="page-title-section sub-title-section stats-header-section">
+                <button class="back-btn" onclick="showPage('page-income-hub')"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
+                <div class="fee-stats-row-compact" id="income-summary-row">
+                    <div class="fee-stat-card fee-stat-collected">
+                        <div class="fee-stat-icon"><i class="fas fa-wallet"></i></div>
+                        <div class="fee-stat-info">
+                            <span class="fee-stat-label" id="income-total-label" data-i18n="fin.totalIncomeMonthly">Total Income (Monthly)</span>
+                            <span class="fee-stat-value" id="income-total-value">Rs. 0</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div class="table-container centered-block">
+                <!-- Toolbar sits above the table: title on the left, daily/monthly switcher on the right -->
+                <div class="expense-records-toolbar">
+                    <div class="expense-records-toolbar-label" id="income-records-toolbar-label">
+                        <i class="fas fa-list-ul"></i> <span data-i18n="fin.monthlyIncome">Monthly Income</span> <span id="income-records-count"></span>
+                    </div>
+                    <div class="segemented-control expense-view-switcher" id="income-view-switcher">
+                        <button type="button" class="seg-btn active" data-view="monthly" onclick="setExpenseView('monthly', this, 'income')">
+                            <i class="fas fa-calendar-alt"></i> <span data-i18n="fin.monthly">Monthly</span>
+                        </button>
+                        <button type="button" class="seg-btn" data-view="daily" onclick="setExpenseView('daily', this, 'income')">
+                            <i class="fas fa-calendar-day"></i> <span data-i18n="fin.daily">Daily</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Date picker row, shown only in daily mode -->
+                <div class="expense-daily-filter-row d-none" id="income-daily-filter-row">
+                    <label for="income-daily-date"><i class="fas fa-calendar-alt"></i> <span data-i18n="fin.date">Date</span></label>
+                    <input type="date" id="income-daily-date" onchange="renderExpensesTable('income')">
+                </div>
+
+                <table class="finance-table">
+                    <thead>
+                        <tr>
+                            <th data-i18n="fin.date">Date</th>
+                            <th data-i18n="fin.time">Time</th>
+                            <th data-i18n="fin.incomeOf">Income from</th>
+                            <th data-i18n="fin.incomeAmountRs">Income Amount (RS)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="income-tbody">
+                        <tr><td colspan="4" class="empty-row" data-i18n="fin.noIncome">No income recorded yet.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- ===================== PAGE: EXPENSE HUB ===================== -->
         <div id="page-expense-hub" class="sub-page d-none">
             <section class="page-title-section sub-title-section header-with-action">
-                <button class="back-btn" onclick="showPage('page-main')"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
+                <button class="back-btn" onclick="showPage('page-other-money')"><i class="fas fa-arrow-left"></i> <span data-i18n="fin.back">Back</span></button>
                 <button type="button" class="btn-global-action btn-view-records header-action-btn" onclick="showPage('page-view-expenses')">
                     <i class="fas fa-list-alt"></i> <span data-i18n="fin.viewRecords">View Records</span>
                 </button>
@@ -1270,6 +1417,55 @@
             </div>
         </div>
 
+        <!-- Pending Fees List (fee-list.js) -->
+        <div id="fee-list-modal" class="voucher-modal-overlay" style="display:none;">
+            <div class="voucher-modal-box pv-box">
+                <div class="voucher-modal-header afm-header">
+                    <div class="afm-header-left">
+                        <div class="afm-header-icon"><i class="fas fa-clipboard-list"></i></div>
+                        <div>
+                            <h3 data-i18n="fin.printFeeList">Print Fees List</h3>
+                            <p>Students with pending fees — <span id="fl-month"></span></p>
+                        </div>
+                    </div>
+                    <button class="afm-close-btn" onclick="closeFeeListModal()"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="voucher-modal-scroll pv-scroll">
+                    <p class="pv-step-label">Choose all classes, one class, or one section</p>
+                    <label class="pv-sibling-toggle" for="fl-include-custom">
+                        <input type="checkbox" id="fl-include-custom" checked onchange="refreshFeeList()">
+                        <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
+                        <span class="pv-sibling-toggle-text">
+                            <strong><i class="fas fa-tags"></i> Include unpaid fees from the Custom Fee page</strong>
+                            <span>This month's are shown in their own column, older ones in Arrears. Both are added to Net Payable.</span>
+                        </span>
+                    </label>
+                    <div class="pv-class-list" id="fl-choices"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="fl-preview" class="voucher-modal-overlay" style="display:none;">
+            <div class="voucher-modal-box fl-preview-box">
+                <div class="voucher-modal-header">
+                    <h3><i class="fas fa-clipboard-list"></i> <span id="fl-preview-title"></span></h3>
+                    <span id="fl-status" aria-live="polite"></span>
+                    <div class="fl-actions">
+                        <button type="button" id="fl-edit-btn" onclick="toggleFeeListEdit()"><i class="fas fa-pen"></i> Edit</button>
+                        <button type="button" onclick="printFeeList()"><i class="fas fa-print"></i> Print</button>
+                        <button type="button" onclick="sendFeeList('download')"><i class="fas fa-file-pdf"></i> Download PDF</button>
+                        <button type="button" class="fl-wa" onclick="sendFeeList('whatsapp')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+                        <button type="button" onclick="sendFeeList('share')"><i class="fas fa-share-alt"></i> Share</button>
+                    </div>
+                    <button type="button" class="afm-close-btn fl-close" onclick="closeFeeListPreview()" aria-label="Close"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="fl-preview-body">
+                    <div id="fl-edit-panel" style="display:none;"></div>
+                    <div id="fl-pages"></div>
+                </div>
+            </div>
+        </div>
+
         <div id="print-vouchers-modal" class="voucher-modal-overlay" style="display:none;">
             <div class="voucher-modal-box pv-box">
                 <div class="voucher-modal-header afm-header">
@@ -1902,7 +2098,8 @@
 </div>
 
     <script src="shared-data.js"></script>
-    <script src="manage-finance.js?v=20261229a"></script>
+    <script src="manage-finance.js?v=20261229d"></script>
+    <script src="fee-list.js?v=20261229c"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=3"></script>
 <script src="mobile-ui.js?v=3"></script>

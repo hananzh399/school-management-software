@@ -9288,3 +9288,109 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 @media print {
     .pv-page-wrap, .pv-scale-wrap, .pv-copy-scale-wrap { contain: strict; }
 }
+
+/* ============================================================================
+   PENDING FEES LIST (fee-list.js)
+   ============================================================================ */
+.btn-global-action.btn-feelist { background: linear-gradient(135deg, #0d9488, #0f766e); color: #fff; }
+.btn-global-action.btn-feelist:hover { filter: brightness(1.08); }
+#fl-choices { margin-top: 12px; }
+.pv-list-item.fl-all i { color: #0d9488; margin-right: 6px; }
+
+/* School logo on the voucher: shown on its own, no box, never cropped (same as the certificates) */
+.voucher-logo.has-logo { width: 72px; height: 72px; background: none; border-radius: 0; }
+.voucher-logo.has-logo img { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+.pv-half .voucher-logo.has-logo { width: 60px; height: 60px; }
+@media screen and (max-width: 600px) { .voucher-logo.has-logo { width: 54px; height: 54px; } }
+
+/* Preview window */
+.fl-preview-box { width: min(1240px, 100%); height: 94vh; max-height: 94vh; }
+#fl-status { font-size: 0.82rem; font-weight: 600; color: #0d9488; }
+.fl-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.fl-actions button {
+    border: 1.5px solid var(--border-subtle, #cbd5e1); background: var(--bg-card, #fff); color: var(--text-primary, #0f172a);
+    border-radius: 9px; padding: 8px 13px; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+}
+.fl-actions button:hover, .fl-actions button.active { border-color: #0d9488; color: #0d9488; }
+.fl-actions button.fl-wa { background: #16a34a; border-color: #16a34a; color: #fff; }
+.fl-actions button:disabled { opacity: .5; cursor: default; }
+.voucher-modal-header .fl-close { background: #64748b; flex-shrink: 0; }
+.fl-preview-body { display: flex; flex: 1; min-height: 0; }
+#fl-pages { flex: 1; min-width: 0; overflow: auto; padding: 12px; background: #94a3b8; }
+.fl-paper { margin: 0 auto 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+.fl-paper > .fl-page { transform-origin: top left; }
+#fl-edit-panel { width: 340px; flex-shrink: 0; overflow-y: auto; padding: 14px; border-right: 1px solid var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); font-size: 0.82rem; }
+#fl-edit-panel label { display: block; font-weight: 700; margin-bottom: 10px; }
+#fl-edit-panel h4 { margin: 16px 0 6px; font-size: 0.9rem; }
+#fl-edit-panel p { margin: 4px 0 8px; color: var(--text-secondary, #64748b); font-size: 0.78rem; }
+#fl-edit-panel input, #fl-edit-panel select {
+    width: 100%; box-sizing: border-box; padding: 7px 8px; border-radius: 7px; font: inherit; font-weight: 400;
+    border: 1px solid var(--border-subtle, #cbd5e1); background: transparent; color: var(--text-primary, #0f172a);
+}
+#fl-edit-panel label > input, #fl-edit-panel label > select { margin-top: 4px; }
+#fl-edit-panel select option { color: #0f172a; background: #fff; }
+.fl-edit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 6px; }
+.fl-edit-row > span { color: var(--text-secondary, #64748b); font-size: 0.78rem; }
+#fl-edit-panel .btn-ghost { margin: 8px 0; font-size: 0.8rem; }
+@media screen and (max-width: 760px) {
+    .fl-preview-body { flex-direction: column; }
+    #fl-edit-panel { width: auto; max-height: 45%; border-right: 0; border-bottom: 1px solid var(--border-subtle, #e2e8f0); }
+    .fl-preview-box .voucher-modal-header { flex-wrap: wrap !important; }
+    .fl-preview-box .voucher-modal-header h3 { flex: 1; }
+    .fl-actions { margin-left: 0; order: 3; flex: 0 0 100%; }
+    .fl-actions button { flex: 1 1 auto; }
+}
+
+/* A4 pages (preview, print and PDF are the same pages) */
+.fl-offscreen { position: absolute; left: -20000px; top: 0; }
+.fl-page { position: relative; box-sizing: border-box; padding: 8mm; overflow: hidden; background: #fff; }
+.fl-page-body { color: #000; font-family: Arial, Helvetica, sans-serif; line-height: 1.25; }
+.fl-page-no { position: absolute; right: 8mm; bottom: 5mm; font: 7.5pt Arial, Helvetica, sans-serif; color: #000; }
+.fl-print .fl-page { break-after: page; page-break-after: always; break-inside: avoid; }
+.fl-print .fl-page:last-child { break-after: auto; page-break-after: auto; }
+.fl-head { text-align: center; padding-bottom: 3mm; }
+.fl-brand { display: flex; align-items: center; justify-content: center; gap: 4mm; height: 18mm; }
+.fl-logo { display: block; max-width: 40mm; max-height: 18mm; width: auto; height: auto; }
+.fl-head h2 { font-size: 17pt; margin: 0; color: #000; }
+.fl-head h3 { font-size: 11.5pt; margin: 1mm 0; color: #000; }
+.fl-head p { font-size: 9pt; margin: 0; color: #000; }
+.fl-table.fl-fixed { table-layout: fixed; }
+.fl-table.fl-fixed td, .fl-table.fl-fixed th { overflow-wrap: break-word; }
+.fl-table { width: 100%; border-collapse: collapse; }
+.fl-table tr { break-inside: avoid; page-break-inside: avoid; }
+.fl-table th, .fl-table td { border: 0.2mm solid #64748b; padding: 0.9mm 1.1mm; color: #000; vertical-align: top; text-align: left; }
+.fl-table th { background: #e2e8f0; font-weight: 700; text-align: center; vertical-align: middle; }
+.fl-table .fl-num { text-align: right; }
+.fl-table .fl-sr { text-align: center; }
+.fl-table .fl-id, .fl-table .fl-phone { white-space: nowrap; }
+.fl-table .fl-name, .fl-table .fl-net { font-weight: 700; }
+.fl-types { font-size: 0.86em; font-weight: 400; }
+.fl-group td { background: #f1f5f9; font-weight: 700; }
+.fl-group span { font-weight: 400; }
+.fl-subtotal td { font-weight: 700; background: #f8fafc; }
+.fl-grand td { font-weight: 700; background: #e2e8f0; }
+.fl-foot { font-size: 8pt; margin: 0; padding-top: 2mm; color: #000; }
+.fl-note { font-size: 9pt; font-weight: 700; }
+@media print { .fl-table th, .fl-table td { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* ============================================================================
+   OTHER INCOME (same pages as Other Expenses, in green)
+   ============================================================================ */
+.income-theme {
+    --fc-accent:    #10b981;
+    --fc-icon-bg:   rgba(16,185,129,0.1);
+    --fc-border:    rgba(16,185,129,0.3);
+    --fc-shadow:    rgba(16,185,129,0.14);
+}
+.income-theme .card-glow { background: radial-gradient(ellipse at 0% 0%, rgba(16,185,129,0.07), transparent 65%); }
+.other-money-time { font-size: 0.85rem; color: var(--text-secondary); }
+.income-page { --income-green: #047857; }
+[data-theme="dark"] .income-page { --income-green: #34d399; }
+.income-page .expense-hub-icon-wrap { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 12px -4px rgba(5,150,105,0.5); }
+.income-page .expense-log-btn { background: linear-gradient(135deg, #059669, #047857); border-color: transparent; color: #fff; }
+.income-page .expense-records-toolbar-label i,
+.income-page .expense-rs-prefix,
+.income-page .expense-amount-input,
+.income-page .form-group input[id^="hub-inc-desc"] { color: var(--income-green); }
+#income-tbody td:not(.empty-row), #income-tbody .other-money-time { color: var(--income-green); }
+#income-tbody td:last-child { font-weight: 700; }

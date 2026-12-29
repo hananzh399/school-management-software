@@ -108,7 +108,7 @@ async function loadDashboardFromBackend() {
     // longer reduces Net Expenses / Net Profit on this dashboard.
     const netExp = data.salaries.paid + data.otherExpensesTotal + data.dropoutStaffTotal;
     
-    // Total Revenue = Collected Fees + Admission Fees + Custom Fees.
+    // Total Revenue = Collected Fees + Admission Fees + Custom Fees + Other Income.
     //
     // BUGFIX — Total Revenue was double-counting student fines: a fine
     // that's been paid off (whether via the general "Pay Bill" flow or the
@@ -131,7 +131,8 @@ async function loadDashboardFromBackend() {
     // profit twice, so staff fines were never added here either.
     const totalRev = data.fees.collected
         + data.admissionFees
-        + data.customFeesCollected;
+        + data.customFeesCollected
+        + data.otherIncomeTotal;      // Fees & Finance > Other Income
 
     // Net Profit = Revenue - Expenses (Actual Paid Salaries already nets
     // out staff fines, so they aren't added back in here either).
@@ -159,6 +160,7 @@ async function loadDashboardFromBackend() {
     // 3b-2. CUSTOM FEE COLLECTED
     // (Fees & Finance page) that has actually been marked Paid per student.
     animateCounter('custom-fees-collected', data.customFeesCollected);
+    animateCounter('other-income', data.otherIncomeTotal);
 
     // 3c. TOTAL REVENUE — collected fees + every fine + admission fees + custom fees, all together
     animateCounter('total-revenue', totalRev);
@@ -727,7 +729,7 @@ function _dashboardAdmissionMonthKey(student) {
 
 async function _dashboardSnapshot(
     monthKey, students, staff, statusRows, customFees, staffBonus, staffFines,
-    expenses, salaryRecords, staffAdvances, currentMonthKey
+    expenses, salaryRecords, staffAdvances, currentMonthKey, otherIncome
 ) {
     const activeStudents = students.filter(_dashboardIsActiveStudent);
     // BUGFIX — "delete a student and Collected Fees/Total Revenue drops on
@@ -869,7 +871,8 @@ async function _dashboardSnapshot(
         customFeesCollected: _dashboardCustomFeesCollected(customFees, monthKey, currentMonthKey),
         salaries: { payable, paid, pending, advance },
         staffBonusTotal: _dashboardStaffAmount(staffBonus, monthKey, currentMonthKey),
-        otherExpensesTotal: _dashboardStaffAmount(expenses, monthKey, currentMonthKey)
+        otherExpensesTotal: _dashboardStaffAmount(expenses, monthKey, currentMonthKey),
+        otherIncomeTotal: _dashboardStaffAmount(otherIncome, monthKey, currentMonthKey)
     };
 }
 
@@ -888,7 +891,8 @@ async function calculateFinancials() {
         salaryRecords,
         staffAdvances,
         dropoutStaff,
-        attendance
+        attendance,
+        otherIncome
     ] = await Promise.all([
         // PERFORMANCE FIX — these used to hit plain GET /api/students and
         // GET /api/staff, which pull every student's/staff member's base64
@@ -920,7 +924,8 @@ async function calculateFinancials() {
         // month it "belongs" to, so it must never leak into the previous-
         // month snapshot or it would distort Past Month Profit.
         _dashboardGet('/api/finance/dropout-staff', { total: 0, finesTotal: 0, records: [] }),
-        _dashboardAttendance()
+        _dashboardAttendance(),
+        _dashboardGet('/api/finance/other-income', [])
     ]);
 
     const students = _dashboardArray(studentsData);
@@ -935,11 +940,11 @@ async function calculateFinancials() {
     const [current, previous] = await Promise.all([
         _dashboardSnapshot(
             currentMonth, students, staff, currentStatus, customFees,
-            staffBonus, staffFines, expenses, salaryRecords, staffAdvances, currentMonth
+            staffBonus, staffFines, expenses, salaryRecords, staffAdvances, currentMonth, otherIncome
         ),
         _dashboardSnapshot(
             previousMonth, students, staff, previousStatus, customFees,
-            staffBonus, staffFines, expenses, salaryRecords, staffAdvances, currentMonth
+            staffBonus, staffFines, expenses, salaryRecords, staffAdvances, currentMonth, otherIncome
         )
     ]);
 
@@ -953,7 +958,8 @@ async function calculateFinancials() {
     // This Month's Profit used to.
     const revenue = snapshot => snapshot.fees.collected
         + snapshot.admissionFees
-        + snapshot.customFeesCollected;
+        + snapshot.customFeesCollected
+        + snapshot.otherIncomeTotal;
     // FEATURE — Staff Bonus is excluded from Net Expenses (see the same
     // fix in loadDashboardFromBackend's netExp) so Past Month Profit uses
     // the identical formula as This Month's Profit — otherwise the trend
@@ -1003,7 +1009,8 @@ async function calculateFinancials() {
         snapshot.salaries.paid > 0 ||
         snapshot.salaries.advance > 0 ||
         snapshot.staffBonusTotal > 0 ||
-        snapshot.otherExpensesTotal > 0;
+        snapshot.otherExpensesTotal > 0 ||
+        snapshot.otherIncomeTotal > 0;
 
     const lastMonthProfit = hasRealActivity(previous)
         ? (revenue(previous) - expensesTotal(previous))

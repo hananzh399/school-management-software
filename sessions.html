@@ -592,7 +592,7 @@
         //  Fees     : GET /api/finance/status-all/{YYYY-MM}   (one call per month)
         //  Link     : manage-finance.js reads GET /api/sessions and follows the session marked
         //             current (banner, month pickers, Move to Next Month guard).
-        //  Income / : GET /api/finance/expenses, /salary/records, /staff-advances,
+        //  Income / : GET /api/finance/expenses, /other-income, /salary/records, /staff-advances,
         //  Expense    /custom-fees, /vouchers (current fee month marker)
         // =====================================================================
 
@@ -604,7 +604,7 @@
         var MONTHS_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 
         var sessions = [];                 // explicitly created by the school and loaded from the backend
-        var DB = { students: [], staff: [], expenses: [], salaries: [], advances: [], customFees: [], vouchers: [], sessions: [], removedTotal: 0, nowKey: 0, curFeeKey: 0 };
+        var DB = { students: [], staff: [], expenses: [], otherIncome: [], salaries: [], advances: [], customFees: [], vouchers: [], sessions: [], removedTotal: 0, nowKey: 0, curFeeKey: 0 };
         var loadWarnings = [];
         var feeData = {};                  // idx -> { months, summary }   (resolved)
         var feePromises = {};              // idx -> Promise
@@ -718,7 +718,8 @@
                 optionalGet('/api/finance/staff-advances', [], 'staff advances'),
                 optionalGet('/api/finance/custom-fees', [], 'custom fees'),
                 optionalGet('/api/finance/vouchers', [], 'fee month'),
-                apiGet('/api/sessions')
+                apiGet('/api/sessions'),
+                optionalGet('/api/finance/other-income', [], 'other income')
             ]).then(function (r) {
                 var now = new Date();
                 DB.nowKey = now.getFullYear() * 12 + now.getMonth();
@@ -775,6 +776,7 @@
                 DB.removedTotal = n(rm.total);
 
                 DB.expenses = asArray(r[3]);
+                DB.otherIncome = asArray(r[9]);
                 DB.salaries = asArray(r[4]);
                 DB.advances = asArray(r[5]);
                 DB.customFees = asArray(r[6]);
@@ -997,6 +999,12 @@
                 var paidCount = (Array.isArray(f.records) ? f.records : []).filter(function (r) { return r && r.paid; }).length;
                 var amt = paidCount * n(f.amount);
                 if (amt > 0) list.push(ent(k, 'income', 'Extra Income', (f.feeName || f.name || 'Custom fee') + ' (' + paidCount + ' paid)', amt));
+            });
+            // 3b) Other income logged in Manage Finance
+            DB.otherIncome.forEach(function (e) {
+                var k = keyOrCurrent(e.monthKey); if (!inSession(k)) return;
+                var amt = n(e.amount);
+                if (amt > 0) list.push(ent(k, 'income', 'Other Income', e.description || 'Other income', amt));
             });
             // 4) Salaries paid + advances not yet settled
             var sal = {}, adv = {};
