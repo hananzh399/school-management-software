@@ -7356,7 +7356,7 @@ function renderTeachingSalaries(filterText = '') {
     );
 
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="empty-row">No teaching staff found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-row">No teaching staff found.</td></tr>';
         return;
     }
 
@@ -7386,6 +7386,7 @@ function renderTeachingSalaries(filterText = '') {
                         ${isPaid ? 'Paid' : 'Pending'}
                     </span>
                 </td>
+                <td>${salarySlipButton(t.id)}</td>
             </tr>
         `;
     }).join('');
@@ -7417,7 +7418,7 @@ function renderNonTeachingSalaries(filterText = '') {
     );
 
     if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="empty-row">No matching workers found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-row">No matching workers found.</td></tr>';
         return;
     }
 
@@ -7446,6 +7447,7 @@ function renderNonTeachingSalaries(filterText = '') {
                         ${isPaid ? 'Paid' : 'Pending'}
                     </span>
                 </td>
+                <td>${salarySlipButton(w.id)}</td>
             </tr>
         `;
     }).join('');
@@ -7760,6 +7762,7 @@ async function payCurrentSalary() {
         renderSalaryRecordsTable();
         
         closeSalaryBreakdown();
+        openSalarySlip(staffId, monthKey, true);
     } catch (err) {
         console.error(err);
         showFinanceToast("Error: " + err.message, 'error');
@@ -11628,7 +11631,7 @@ function renderSalaryRecordsTable() {
         const emptyMsg = q || statusVal
             ? 'No records match your search / filter.'
             : `No ${category.toLowerCase()} staff found.`;
-        tbody.innerHTML = `<tr><td colspan="11" class="empty-row">${emptyMsg}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="empty-row">${emptyMsg}</td></tr>`;
         return;
     }
 
@@ -11716,6 +11719,7 @@ function renderSalaryRecordsTable() {
                 <td>${pendingCell}</td>
                 <td><span class="salary-month-chip">${monthLabel}</span></td>
                 <td>${statusBadge}</td>
+                <td>${salarySlipButton(s.id, monthKey)}</td>
             </tr>`;
     }).join('');
 }

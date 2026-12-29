@@ -9511,3 +9511,81 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .pv-thermal .voucher-signature { display: block !important; margin: 11mm auto 0 !important; width: 42mm; max-width: 100%; text-align: center; }
 .pv-thermal .sig-line { width: 100% !important; margin: 0 0 0.5mm !important; border: 0 !important; border-top: 0.3mm solid #000 !important; height: 0 !important; }
 .pv-thermal .slip-end { order: 4; margin-top: 2.5mm; padding-top: 1mm; border-top: 0.3mm dashed #000; text-align: center; font-size: calc(var(--slip) * 0.82) !important; }
+
+/* ============================================================================
+   SALARY SLIP (salary-slip.js)
+   ============================================================================ */
+.btn-tiny.btn-salary-slip { color: #0d9488; background: transparent; border: 1.5px solid rgba(13,148,136,.45); border-radius: 8px; padding: 6px 12px; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.btn-tiny.btn-salary-slip:hover { background: rgba(13,148,136,.12); border-color: #0d9488; }
+.ssl-none { font-size: 12px; color: var(--text-secondary, #64748b); white-space: nowrap; }
+.ssl-box { width: min(860px, 100%); }
+.ssl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid var(--border-subtle, #e2e8f0); color: var(--text-primary, #0f172a); }
+.ssl-bar label { font-size: 0.82rem; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.ssl-bar select { padding: 7px 8px; border-radius: 8px; border: 1px solid var(--border-subtle, #cbd5e1); background: transparent; color: inherit; font: inherit; font-weight: 400; }
+.ssl-bar select option { color: #0f172a; background: #fff; }
+#ssl-done { flex: 1 0 100%; padding: 9px 12px; border-radius: 9px; background: rgba(22,163,74,.13); color: #16a34a; font-size: 0.86rem; font-weight: 700; }
+#ssl-view { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: #94a3b8; }
+#ssl-view > * { margin: 0 auto; }
+
+/* A4 slip, also the picture that is sent. Sizes in px/mm, not rem, so all three look the same. */
+.ssl-wide, .ssl-wide *, .ssl-roll, .ssl-roll * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; letter-spacing: 0; }
+.ssl-wide { width: 186mm; padding: 7mm; background: #fff; color: #0f172a; border: 0.4mm solid #0f766e; font-size: 14px; line-height: 1.35; }
+.ssl-picture { width: 200mm; padding: 7mm; background: #fff; }
+.ssl-wide .ssl-head { display: flex; align-items: center; gap: 5mm; }
+.ssl-wide .ssl-logo { display: block; max-width: 26mm; max-height: 20mm; width: auto; height: auto; }
+.ssl-wide .ssl-school { flex: 1; min-width: 0; }
+.ssl-wide h2 { margin: 0; font-size: 23px; line-height: 1.15; color: #0f172a; }
+.ssl-wide .ssl-school p { margin: 4px 0 0; font-size: 12px; color: #475569; }
+.ssl-wide .ssl-title { flex-shrink: 0; text-align: center; padding: 9px 16px; background: #0f766e; color: #fff; }
+.ssl-wide .ssl-title b { display: block; font-size: 17px; color: #fff; }
+.ssl-wide .ssl-title span { font-size: 13px; color: #fff; }
+.ssl-wide .ssl-sub { display: flex; justify-content: space-between; gap: 8mm; margin-top: 5mm; padding: 8px 0; border-top: 0.5mm solid #0f766e; border-bottom: 0.25mm solid #cbd5e1; font-size: 13px; color: #475569; }
+.ssl-wide .ssl-sub b { color: #0f172a; }
+.ssl-wide .ssl-details { display: grid; grid-template-columns: 1fr 1fr; column-gap: 10mm; padding: 3mm 0 4mm; }
+.ssl-wide .ssl-details > div { display: flex; justify-content: space-between; gap: 4mm; padding: 5px 0; border-bottom: 0.2mm solid #e2e8f0; }
+.ssl-wide .ssl-details span { color: #475569; flex-shrink: 0; }
+.ssl-wide .ssl-details b { text-align: right; overflow-wrap: anywhere; }
+.ssl-wide .ssl-table { width: 100%; border-collapse: collapse; }
+.ssl-wide .ssl-table th { padding: 8px 10px; background: #f1f5f9; color: #334155; font-size: 12.5px; text-align: left; border-bottom: 0.3mm solid #94a3b8; }
+.ssl-wide .ssl-table td { padding: 8px 10px; border-bottom: 0.2mm solid #e2e8f0; color: #0f172a; }
+.ssl-wide .ssl-table th:last-child, .ssl-wide .ssl-table td:last-child:not(:first-child) { text-align: right; white-space: nowrap; }
+.ssl-wide .ssl-base td { font-weight: 700; font-size: 15px; }
+.ssl-wide .ssl-group td { padding: 9px 10px 4px; font-size: 12px; font-weight: 700; color: #475569; border-bottom: 0; }
+.ssl-wide .ssl-plus td { color: #15803d; font-weight: 700; }
+.ssl-wide .ssl-minus td { color: #dc2626; font-weight: 700; }
+.ssl-wide .ssl-net td { font-weight: 700; font-size: 16px; border-top: 0.4mm solid #0f172a; border-bottom: 0.4mm solid #0f172a; }
+.ssl-wide .ssl-paid { display: flex; align-items: center; justify-content: space-between; gap: 6mm; margin-top: 5mm; padding: 12px 16px; border: 0.7mm solid #0f766e; background: #f0fdfa; }
+.ssl-wide .ssl-paid span { display: block; font-size: 16px; font-weight: 700; color: #0f766e; }
+.ssl-wide .ssl-paid small { display: block; margin-top: 3px; font-size: 12.5px; color: #334155; }
+.ssl-wide .ssl-paid > b { font-size: 32px; line-height: 1.1; color: #0f766e; white-space: nowrap; }
+.ssl-wide .ssl-balance { margin: 3mm 0 0; color: #b45309; }
+.ssl-wide .ssl-signs { display: flex; justify-content: space-between; margin-top: 19mm; }
+.ssl-wide .ssl-signs div { width: 55mm; padding-top: 4px; border-top: 0.3mm solid #0f172a; text-align: center; font-size: 13px; }
+.ssl-wide .ssl-foot { margin: 5mm 0 0; text-align: center; font-size: 11.5px; color: #64748b; }
+
+/* Thermal slip: solid black only */
+.ssl-roll { --f: 12.6px; padding: 3mm 4mm 6mm; background: #fff; font-size: var(--f); line-height: 1.32; text-align: center; }
+.ssl-roll.is-58 { --f: 10.7px; padding: 2mm 3mm 6mm; }
+.ssl-roll, .ssl-roll * { color: #000; }
+.ssl-roll .ssl-logo { display: block; margin: 0 auto 1mm; max-width: 44mm; max-height: 16mm; width: auto; height: auto; }
+.ssl-roll h2 { margin: 0; font-size: 1.5em; line-height: 1.15; text-transform: uppercase; }
+.ssl-roll p { margin: 0.6mm 0 0; }
+.ssl-roll .ssl-title { margin-top: 2mm; padding: 0.9mm 0; border-top: 0.5mm solid #000; border-bottom: 0.5mm solid #000; font-size: 1.2em; font-weight: 700; }
+.ssl-roll .ssl-month { margin: 1mm 0; font-weight: 700; }
+.ssl-roll .ssl-part { padding: 1.2mm 0; border-top: 0.3mm dashed #000; }
+.ssl-roll .ssl-r { display: flex; justify-content: space-between; align-items: flex-end; gap: 2mm; padding: 0.4mm 0; text-align: left; }
+.ssl-roll .ssl-r b { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+.ssl-roll .ssl-r > span { flex-shrink: 0; }
+.ssl-roll .ssl-m > span { flex-shrink: 1; }
+.ssl-roll .ssl-m b { font-weight: 400; white-space: nowrap; flex-shrink: 0; }
+.ssl-roll .ssl-m i { flex: 1; min-width: 3mm; margin-bottom: 1mm; border-bottom: 0.3mm dotted #000; }
+.ssl-roll .is-strong span, .ssl-roll .is-strong b { font-weight: 700; }
+.ssl-roll .is-net { margin-top: 1mm; padding-top: 1mm; border-top: 0.4mm solid #000; }
+.ssl-roll .ssl-paid { margin: 1.6mm 0; padding: 1.5mm 2mm; border: 0.6mm solid #000; }
+.ssl-roll .ssl-paid span { display: block; font-weight: 700; }
+.ssl-roll .ssl-paid b { display: block; font-size: 2em; line-height: 1.15; }
+.ssl-roll .ssl-paid small { display: block; font-size: 0.9em; }
+.ssl-roll .ssl-sign { width: 42mm; max-width: 100%; margin: 12mm auto 0; padding-top: 0.6mm; border-top: 0.3mm solid #000; }
+.ssl-print .ssl-wide, .ssl-print .ssl-wide * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+#voucher-print-area .ssl-roll .ssl-logo { filter: grayscale(1) contrast(1.3) !important; }
+.ssl-print .ssl-wide, .ssl-print .ssl-roll { break-inside: avoid; }

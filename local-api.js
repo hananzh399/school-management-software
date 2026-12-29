@@ -1303,6 +1303,7 @@
     var rec = newFin('SALARY', c.sc);
     rec.staffId = staffId; rec.regNo = staffId; rec.monthKey = mk; rec.baseSalary = base; rec.bonus = bonus; rec.fines = fine; rec.securityDeducted = securityDeducted;
     rec.advanceDeducted = advanceDeducted; rec.netPaid = input != null ? input : Math.max(0, totalDue - advanceDeducted); rec.paymentDate = localIso();
+    rec.paymentEpochMs = Date.now();                      // the server adds this to its rows too (salary slip)
     calcSalary(rec);
     await finSave(c.db, rec);
     return json(200, rec);
