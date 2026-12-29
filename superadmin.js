@@ -267,8 +267,14 @@ async function apiRequest(path, options) {
   return res.json();
 }
 
-function apiGetSchools() {
-  return apiRequest("/schools");
+// Logos come as short image links (cached by the browser) instead of base64 inside the list.
+async function apiGetSchools() {
+  const list = await apiRequest("/schools?logos=url");
+  const origin = new URL(API_BASE_URL).origin;
+  list.forEach(s => {
+    if (s.logo && s.logo.startsWith("/api/public/logos/")) s.logo = origin + s.logo;
+  });
+  return list;
 }
 function apiPreviewNextSchoolId() {
   return apiRequest("/schools/next-id");
@@ -1348,7 +1354,7 @@ function planBadgeClass(planId) { return allPlans()[planId] ? "sa-badge-basic" :
 
 function schoolLogoCell(school) {
   if (school.logo) {
-    return `<img class="sa-school-logo" src="${SSX.url(school.logo)}" alt="">`;
+    return `<img class="sa-school-logo" src="${SSX.url(school.logo)}" alt="" loading="lazy">`;
   }
   const initial = (school.name || "?").trim().charAt(0).toUpperCase();
   return `<div class="sa-school-logo placeholder">${initial}</div>`;
