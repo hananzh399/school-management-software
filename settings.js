@@ -194,6 +194,9 @@ function _twoPerPagePreviewHTML() {
       'All students, class and section printing: the line is in the middle of the paper, so a stack can be cut in one go. A voucher too long for half a page gets its own page.')) + '</p>';
 }
 
+/** Three copies on one A4 page always print side by side (landscape). Same rule as manage-finance.js. */
+function _threeSideBySide(plan) { return currentVoucherPaper() === 'a4' && plan.length === 1 && plan[0].length === 3; }
+
 /** Small picture of the A4 pages with the copies each one will hold. */
 function renderVoucherLayoutPreview() {
   const box = document.getElementById('voucher-layout-preview');
@@ -214,18 +217,20 @@ function renderVoucherLayoutPreview() {
   const pages  = document.getElementById('voucher-pages').value;
   const plan = voucherPagePlan(copies, pages);
   const pageWord = Tp('set.vpPage', 'Page');
+  const three = _threeSideBySide(plan);
   box.innerHTML =
     '<div class="vp-pages">' +
       plan.map((list, i) =>
         '<div class="vp-page-wrap">' +
-          '<div class="vp-page vp-n' + list.length + '">' +
+          '<div class="vp-page vp-n' + list.length + (three ? ' vp-three' : '') + '">' +
             list.map(c => '<div class="vp-copy vp-copy--' + (c.index + 1) + '">' + SSX.esc(c.name) + '</div>').join('') +
           '</div>' +
           '<div class="vp-page-cap">' + SSX.esc(pageWord) + ' ' + (i + 1) + ' · A4</div>' +
         '</div>'
       ).join('') +
     '</div>' +
-    '<p class="vp-note"><i class="fas fa-wand-magic-sparkles"></i> ' + SSX.esc(Tp('set.vpNote',
+    '<p class="vp-note"><i class="fas fa-wand-magic-sparkles"></i> ' + SSX.esc(three ? Tp('set.vpNoteThree',
+      'The 3 copies print side by side on one landscape A4 page.') : Tp('set.vpNote',
       'When printing, each page picks the arrangement that keeps the voucher largest — stacked, side by side or 2 × 2, portrait or landscape.')) + '</p>';
 }
 
@@ -539,7 +544,8 @@ function _sampleFieldValue(key) {
   return st[key] || '-';
 }
 
-function _sampleVoucherCopyHTML(name, index) {
+/** The invented fees, dates and school used by both sample vouchers. */
+function _sampleVoucherData() {
   const now = new Date();
   const month = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const deadline = Math.min(Math.max(parseInt(document.getElementById('latefee-deadline-day').value, 10) || 10, 1), 28);
@@ -554,9 +560,35 @@ function _sampleVoucherCopyHTML(name, index) {
   const rs = (n) => 'Rs. ' + n.toLocaleString();
   const schoolName = ((_serverSettings && _serverSettings.schoolName) || 'Your School Name').trim();
   const challan = 'CH-014-' + month.getFullYear() + String(month.getMonth() + 1).padStart(2, '0');
+  return { month, due, fmt, monthStr, fees, total, fine, rs, schoolName, challan };
+}
+
+/** One thermal slip, laid out like pvDressSlip() / .pv-thermal in Manage Finance. */
+function _sampleSlipHTML(name) {
+  const { due, fmt, monthStr, fees, total, fine, rs, schoolName, challan } = _sampleVoucherData();
+  const row = (a, b) => `<div><span>${SSX.esc(a)}</span><strong>${SSX.esc(b)}</strong></div>`;
+  const s = _serverSettings || {};
+  const contact = [s.schoolAddress, s.schoolPhone && 'Ph: ' + s.schoolPhone].filter(v => String(v || '').trim());
+  return `
+    <div class="ts-copy">
+      <div class="ts-head"><i class="fas fa-school"></i><div class="ts-school">${SSX.esc(schoolName)}</div>
+        ${contact.map(v => `<div>${SSX.esc(v)}</div>`).join('')}
+        <div class="ts-title">FEE VOUCHER</div><div class="ts-tag">${SSX.esc(name)}</div></div>
+      <div class="ts-rows">${row('Challan No.', challan)}${row('Issue Date', monthStr)}${row('Due Date', fmt(due))}</div>
+      <div class="ts-rows">${currentVoucherStudentFields().map(f => row(f.label, _sampleFieldValue(f.key))).join('')}</div>
+      <div class="ts-fees"><div><span>Description</span><span>Amount</span></div>
+        ${fees.map(f => `<div><span>${f[0]}</span><i></i><span>${rs(f[1])}</span></div>`).join('')}</div>
+      <div class="ts-total">NET PAYABLE<b>${rs(total)}</b><small>on or before ${fmt(due)}</small></div>
+      ${fine ? `<div class="ts-fees-late"><strong>Payable After Due Date: ${rs(total + fine)}</strong></div>` : ''}
+      ${_voucherQrOn() && _voucherQrImage ? `<div class="ts-qr"><img src="${_voucherQrImage}" alt="QR code">Scan to Pay</div>` : ''}
+      <div class="ts-foot">Please clear dues by the due date to avoid late fees.<div class="ts-sign">Principal / Accounts</div></div>
+    </div>`;
+}
+
+function _sampleVoucherCopyHTML(name, index) {
+  const { due, fmt, monthStr, fees, total, fine, rs, schoolName, challan } = _sampleVoucherData();
   const grid = currentVoucherStudentFields().map(f =>
     `<div><span>${SSX.esc(f.label)}</span><strong>${SSX.esc(_sampleFieldValue(f.key))}</strong></div>`).join('');
-
   return `
     <div class="sv-copy">
       <div class="sv-tag sv-tag--${index + 1}">${SSX.esc(name)}</div>
@@ -600,12 +632,12 @@ function renderVoucherSample() {
     body.innerHTML = plan.flat().map(c => `
       <div class="sv-page sv-slip sv-slip--${paper.slice(7)}">
         <div class="sv-page-cap">${paper.slice(7)} mm</div>
-        ${_sampleVoucherCopyHTML(c.name, c.index)}
+        ${_sampleSlipHTML(c.name)}
       </div>`).join('');
     return;
   }
   body.innerHTML = plan.map((list, i) => `
-    <div class="sv-page">
+    <div class="sv-page${_threeSideBySide(plan) ? ' sv-three' : ''}">
       <div class="sv-page-cap">${SSX.esc(pageWord)} ${i + 1} · A4</div>
       ${list.map(c => _sampleVoucherCopyHTML(c.name, c.index)).join('')}
     </div>`).join('');

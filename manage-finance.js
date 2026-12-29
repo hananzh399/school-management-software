@@ -691,6 +691,8 @@ async function refreshLatefeeConfigCache() {
         voucherStudentFields: settings.voucherStudentFields,
         voucherTwoPerPage: settings.voucherTwoPerPage === true,
         voucherPaper: settings.voucherPaper,
+        schoolAddress: settings.schoolAddress,
+        schoolPhone: settings.schoolPhone,
         voucherSortBy: settings.voucherSortBy,
         voucherSortClassWise: settings.voucherSortClassWise,
         voucherQrEnabled: settings.voucherQrEnabled === true,
@@ -3590,8 +3592,13 @@ async function viewVoucher(studentId, fullName, isPaidBill = false) {
 /** The voucher window shows the copies chosen in Settings > Voucher Management (1-4, with their
  *  names, Student copy first). Builders always make a School + Student copy; see pvExpandCopies(). */
 function showVoucherCopies(target) {
-    const { voucherCopies } = getVoucherPrintSettings();
+    const { voucherCopies, voucherPages } = getVoucherPrintSettings();
+    // Three copies on one page print side by side, so they are shown that way too.
+    const three = voucherCopies === 3 && voucherPages === 1 && !getThermalWidth();
+    const box = target.closest('.voucher-modal-box');
+    if (box) box.classList.toggle('is-three', three);
     target.querySelectorAll('.voucher-sheet').forEach(sheet => {
+        sheet.classList.toggle('pv-three', three);
         const list = pvExpandCopies(sheet, voucherCopies);
         const stamp = sheet.querySelector(':scope > .paid-stamp-overlay');
         sheet.replaceChildren(...list);
@@ -3992,11 +3999,13 @@ const PV_MULTI_MIN_SCALE = 0.42;  // smaller than this is hard to read — that 
 // wraps a little, so it gets taller) usually prints much LARGER than a full-width copy shrunk
 // to fit, and fills the page instead of leaving its bottom half empty.
 const PV_LAYOUT_WIDTHS_MM = [186, 170, 155, 140, 125];
+// Three side by side: a third of a landscape page. Narrow columns with the compact .pv-three styles.
+const PV_THREE_WIDTHS_MM = [125, 115, 105, 95, 86];
 // Grids that can hold n copies: [columns, rows]
 const PV_GRIDS = {
     1: [[1, 1]],
     2: [[1, 2], [2, 1]],
-    3: [[1, 3], [3, 1], [2, 2]],
+    3: [[3, 1]],                      // always side by side, on landscape paper
     4: [[1, 4], [2, 2], [4, 1]],
 };
 
@@ -4023,6 +4032,8 @@ function pvFitArea(orientation) {
  *  the copies largest wins (a wider copy wins a tie — it is the voucher's natural look). */
 function pvBestGrid(n, sizes, orientation) {
     const area = pvFitArea(orientation);
+    // Side by side needs the whole width; only a page's height has to keep the safety room.
+    if (n === 3 && orientation === 'landscape') area.w = PV_LANDSCAPE_CONTENT_W - 2;
     let best = null;
     sizes.forEach(({ w, h }) => {
         PV_GRIDS[n].forEach(([cols, rows]) => {
@@ -4095,13 +4106,16 @@ function pvResetMultiCopy(printArea) {
 /** Lays out every voucher sheet with `copies` copies over `pages` pages.
  *  Returns the page orientation for the whole job. */
 function pvLayoutMultiCopy(sheets, measurer, copies, pages) {
+    const three = copies === 3 && pages === 1;
+    if (three) measurer.classList.add('pv-three');       // measured with the styles it prints with
     const jobs = sheets.map(sheet => {
         sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
         const list = pvExpandCopies(sheet, copies);
         // Every copy of a voucher has the same content, so one copy is measured — at each
         // layout width. Height gets the print-render headroom; width does not need it (a
         // copy is laid out at exactly the column width it is given and its text wraps).
-        const sizes = PV_LAYOUT_WIDTHS_MM.map(w => {
+        sheet.classList.toggle('pv-three', three);
+        const sizes = (three ? PV_THREE_WIDTHS_MM : PV_LAYOUT_WIDTHS_MM).map(w => {
             const m = pvMeasureCopyAt(measurer, list[0], w);
             return { w, h: m.h * PV_RENDER_VARIANCE };
         });
@@ -4111,7 +4125,7 @@ function pvLayoutMultiCopy(sheets, measurer, copies, pages) {
     // One orientation for the whole job: the one whose smallest page prints largest.
     // Landscape has to be clearly better to win, so plain jobs stay portrait.
     const score = (orientation) => Math.min(...jobs.map(j => pvPlanSheet(j.sizes, copies, pages, orientation).minScale));
-    const orientation = score('landscape') > score('portrait') * 1.03 ? 'landscape' : 'portrait';
+    const orientation = three || score('landscape') > score('portrait') * 1.03 ? 'landscape' : 'portrait';
 
     jobs.forEach(({ sheet, list, sizes }) => {
         const plan = pvPlanSheet(sizes, copies, pages, orientation);
@@ -4264,8 +4278,41 @@ function getThermalWidth() {
 function pvResetThermal(printArea) {
     printArea.classList.remove('pv-thermal', 'pv-thermal-58');
     printArea.style.width = '';
-    printArea.querySelectorAll('.pv-thermal-stamp').forEach(el => el.remove());
+    printArea.querySelectorAll('.pv-slip-add').forEach(el => el.remove());
     printArea.querySelectorAll('.pv-last-slip').forEach(el => el.classList.remove('pv-last-slip'));
+}
+
+/** Adds the parts only a slip has. Everything added carries .pv-slip-add, so pvResetThermal() can remove it. */
+function pvDressSlip(copy, stamp) {
+    const part = (cls, html) => {
+        const el = document.createElement('div');
+        el.className = 'pv-slip-add ' + cls;
+        el.innerHTML = html;
+        return el;
+    };
+    const cfg = _latefeeConfigCache || {};
+    const contact = [cfg.schoolAddress, cfg.schoolPhone && 'Ph: ' + cfg.schoolPhone].filter(v => String(v || '').trim());
+    const header = copy.querySelector('.voucher-header');
+    if (header) {
+        if (contact.length) header.appendChild(part('slip-contact', contact.map(escapeHtml).join('<br>')));
+        header.appendChild(part('slip-title', copy.classList.contains('voucher-copy-family') ? 'FAMILY FEE VOUCHER' : 'FEE VOUCHER'));
+    }
+    // The amount to pay, large and in a frame. The row it comes from is hidden on slips.
+    const row = copy.querySelector('.voucher-total-ontime');
+    if (row) {
+        const m = /^(.*?)\s*(?:\((.*)\))?$/.exec(row.cells[0].textContent.trim());
+        const foot = row.closest('tfoot');
+        foot.parentNode.insertBefore(part('slip-total',
+            `<span>${escapeHtml(m[1])}</span><b>${escapeHtml(row.cells[row.cells.length - 1].textContent.trim())}</b>${m[2] ? `<small>${escapeHtml(m[2])}</small>` : ''}`), foot);
+    }
+    // A paid voucher's stamp lies over the whole A4 sheet: here every slip says PAID in plain text.
+    if (stamp) {
+        const paid = part('slip-paid', stamp.innerHTML);
+        const footer = copy.querySelector('.voucher-footer');
+        copy.insertBefore(paid, footer);
+    }
+    copy.appendChild(part('slip-end', 'Printed ' + escapeHtml(new Date().toLocaleString('en-GB',
+        { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }))));
 }
 
 /** Lays the job out for the roll and returns the slip length in mm. */
@@ -4279,16 +4326,10 @@ function pvLayoutThermal(printArea, sheets, measurer, width, copies) {
         const list = pvExpandCopies(sheet, copies);
         sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
         sheet.classList.add('pv-multi');                 // pvResetMultiCopy() undoes this layout too
-        // A paid voucher's stamp lies over the whole A4 sheet: here every slip says PAID in plain text.
         const stamp = sheet.querySelector('.paid-stamp-overlay')
             || (sheet.parentElement !== printArea && sheet.parentElement.querySelector('.paid-stamp-overlay'));
         list.forEach(copy => {
-            if (stamp) {
-                const line = document.createElement('div');
-                line.className = 'pv-thermal-stamp';
-                line.innerHTML = stamp.innerHTML;
-                copy.appendChild(line);
-            }
+            pvDressSlip(copy, stamp);
             sheet.appendChild(copy);                     // print order
         });
         longest = Math.max(longest, pvMeasureCopyAt(measurer, list[0], width).h);
