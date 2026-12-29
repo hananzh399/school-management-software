@@ -153,7 +153,7 @@
         const d = slipData(), a = d.a;
         const pair = (k, v) => `<div class="ssl-r"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
         const money = (k, v, cls) => `<div class="ssl-r ssl-m ${cls || ''}"><span>${esc(k)}</span><i></i><b>${esc(v)}</b></div>`;
-        return `<div class="ssl-roll ${width === 58 ? 'is-58' : ''}" style="width:${width}mm">
+        return `<div class="ssl-roll ${width === 58 ? 'is-58' : ''}" style="width:${width}mm;max-width:100%">
             ${d.school.logo ? `<img class="ssl-logo" src="${esc(d.school.logo)}" alt="">` : ''}
             <h2>${esc(d.school.name)}</h2>
             ${d.contact.map(v => `<p>${esc(v)}</p>`).join('')}
@@ -231,15 +231,8 @@
     async function printSalarySlip() {
         if (!_slip || _busy) return;
         const paper = el('ssl-paper-pick').value, html = slipHTML(paper);
-        let rule = 'size: A4 portrait !important; margin: 12mm !important;';
-        if (paper !== 'a4') {
-            const host = offscreen(html), width = Number(paper.slice(7));
-            await imagesReady(host);
-            const mm = host.firstElementChild.getBoundingClientRect().height * 25.4 / 96;
-            host.remove();
-            // Longer than wide, or the browser treats the slip as a landscape page and turns it.
-            rule = `size: ${width}mm ${Math.max(Math.ceil(mm * 1.035) + 3, width + 5)}mm !important; margin: 0 !important;`;
-        }
+        // Thermal: the printer's own paper size, see THERMAL_PAGE_RULE in manage-finance.js.
+        const rule = paper === 'a4' ? 'size: A4 portrait !important; margin: 12mm !important;' : THERMAL_PAGE_RULE;
         el('voucher-print-area').innerHTML = `<div class="ssl-print">${html}</div>`;
         preparePrintLayout();                               // takes off what an earlier voucher print left on the print area
         let page = el('pv-dynamic-page-style');             // shared with the vouchers, which set their own page again

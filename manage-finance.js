@@ -4267,7 +4267,9 @@ function pvLayoutPairs(sheets, measurer) {
  * Settings > Voucher Management > Voucher Printing > Thermal Paper (80 or 58 mm roll).
  * The same voucher markup is printed as a narrow black and white slip (.pv-thermal in
  * manage-finance.css); every copy is its own page, so the printer can cut after each.
- * A print job can only rely on one page size, so all slips get the length of the longest.
+ * The page size is left to the printer (size: auto). A size set here that the driver does not have
+ * makes Chrome centre the slip on the driver's own paper, which can be metres long: the printer then
+ * feeds blank paper first. It also hides "Paper size" in the print window.
  * ==================================================================== */
 /** Width of the thermal roll in mm, or 0 when vouchers are printed on A4. */
 function getThermalWidth() {
@@ -4275,9 +4277,11 @@ function getThermalWidth() {
     return m ? Number(m[1]) : 0;
 }
 
+const THERMAL_PAGE_RULE = 'size: auto !important; margin: 0 !important;';
+
 function pvResetThermal(printArea) {
     printArea.classList.remove('pv-thermal', 'pv-thermal-58');
-    printArea.style.width = '';
+    printArea.style.maxWidth = '';
     printArea.querySelectorAll('.pv-slip-add').forEach(el => el.remove());
     printArea.querySelectorAll('.pv-last-slip').forEach(el => el.classList.remove('pv-last-slip'));
 }
@@ -4315,13 +4319,11 @@ function pvDressSlip(copy, stamp) {
         { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }))));
 }
 
-/** Lays the job out for the roll and returns the slip length in mm. */
-function pvLayoutThermal(printArea, sheets, measurer, width, copies) {
+/** Lays the job out for the roll. */
+function pvLayoutThermal(printArea, sheets, width, copies) {
     const classes = width === 58 ? ['pv-thermal', 'pv-thermal-58'] : ['pv-thermal'];
     printArea.classList.add(...classes);
-    measurer.classList.add(...classes);
-    printArea.style.width = measurer.style.width = width + 'mm';
-    let longest = 0;
+    printArea.style.maxWidth = width + 'mm';             // narrower when the driver's page is (e.g. 72 mm)
     sheets.forEach(sheet => {
         const list = pvExpandCopies(sheet, copies);
         sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
@@ -4332,12 +4334,9 @@ function pvLayoutThermal(printArea, sheets, measurer, width, copies) {
             pvDressSlip(copy, stamp);
             sheet.appendChild(copy);                     // print order
         });
-        longest = Math.max(longest, pvMeasureCopyAt(measurer, list[0], width).h);
     });
     const slips = printArea.querySelectorAll('.voucher-copy:not(.pv-hidden-copy)');
     if (slips.length) slips[slips.length - 1].classList.add('pv-last-slip');
-    // Longer than wide, or the browser treats the slip as a landscape page and turns it.
-    return Math.max(Math.ceil(longest * PV_RENDER_VARIANCE) + 2, width + 5);
 }
 
 /** Decides page orientation + per-voucher layout so every voucher — a
@@ -4378,7 +4377,8 @@ function preparePrintLayout() {
     const roll = getThermalWidth();
     let pageRule = '';
     if (roll) {
-        pageRule = `size: ${roll}mm ${pvLayoutThermal(printArea, sheets, measurer, roll, vp.voucherCopies)}mm !important; margin: 0 !important;`;
+        pvLayoutThermal(printArea, sheets, roll, vp.voucherCopies);
+        pageRule = THERMAL_PAGE_RULE;
     } else if (sheets.length > 1 && sheets.every(sheet => sheet.dataset.pvPair === '1')) {
         orientation = pvLayoutPairs(sheets, measurer);
     } else if (vp.voucherCopies === 2 && vp.voucherPages === 1) {

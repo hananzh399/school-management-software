@@ -9428,7 +9428,6 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 /* ============================================================================
    THERMAL PAPER (80 / 58 mm roll) — see pvLayoutThermal() / pvDressSlip() in manage-finance.js.
    Thermal printers have no colour or grey: everything is solid black on white.
-   Used while printing and by the off-screen measurer, so not inside @media print.
    ============================================================================ */
 .pv-thermal, .pv-thermal * { color: #000 !important; background: none !important; box-shadow: none !important; border-color: #000 !important; border-radius: 0 !important; }
 .pv-thermal { --slip: 9.5pt; --slip-pad: 4mm; }
@@ -9441,7 +9440,7 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .pv-thermal .voucher-copy {
     box-sizing: border-box; width: 100% !important; margin: 0 !important; padding: 3mm var(--slip-pad) 5mm !important; border: 0 !important;
     display: flex; flex-direction: column;
-    break-after: page; page-break-after: always; break-inside: avoid; page-break-inside: avoid;
+    break-after: page; page-break-after: always; break-inside: auto !important; page-break-inside: auto !important;
 }
 .pv-thermal .voucher-copy * { font-family: Arial, Helvetica, sans-serif !important; font-size: var(--slip) !important; font-weight: 400 !important; letter-spacing: 0 !important; line-height: 1.3 !important; }
 .pv-thermal .voucher-copy strong, .pv-thermal .voucher-copy b { font-weight: 700 !important; }
@@ -9588,4 +9587,4 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .ssl-roll .ssl-sign { width: 42mm; max-width: 100%; margin: 12mm auto 0; padding-top: 0.6mm; border-top: 0.3mm solid #000; }
 .ssl-print .ssl-wide, .ssl-print .ssl-wide * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 #voucher-print-area .ssl-roll .ssl-logo { filter: grayscale(1) contrast(1.3) !important; }
-.ssl-print .ssl-wide, .ssl-print .ssl-roll { break-inside: avoid; }
+.ssl-print .ssl-wide { break-inside: avoid; }
