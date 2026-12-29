@@ -690,6 +690,7 @@ async function refreshLatefeeConfigCache() {
         admissionFieldConfig: settings.admissionFieldConfig,
         voucherStudentFields: settings.voucherStudentFields,
         voucherTwoPerPage: settings.voucherTwoPerPage === true,
+        voucherPaper: settings.voucherPaper,
         voucherSortBy: settings.voucherSortBy,
         voucherSortClassWise: settings.voucherSortClassWise,
         voucherQrEnabled: settings.voucherQrEnabled === true,
@@ -4171,7 +4172,7 @@ const PV_PAIR_WIDTHS_MM = [186, 170, 155, 140, 125];
 
 /** Whether batches of single vouchers are printed two students to a page. */
 function isTwoStudentsPerPage() {
-    return (_latefeeConfigCache || {}).voucherTwoPerPage === true && getVoucherPrintSettings().voucherCopies === 2;
+    return !getThermalWidth() && (_latefeeConfigCache || {}).voucherTwoPerPage === true && getVoucherPrintSettings().voucherCopies === 2;
 }
 
 /** Both copies side by side in half a page: the layout width that prints them largest. */
@@ -4248,6 +4249,56 @@ function pvLayoutPairs(sheets, measurer) {
     return orientation;
 }
 
+/* ===================== THERMAL PAPER =====================
+ * Settings > Voucher Management > Voucher Printing > Thermal Paper (80 or 58 mm roll).
+ * The same voucher markup is printed as a narrow black and white slip (.pv-thermal in
+ * manage-finance.css); every copy is its own page, so the printer can cut after each.
+ * A print job can only rely on one page size, so all slips get the length of the longest.
+ * ==================================================================== */
+/** Width of the thermal roll in mm, or 0 when vouchers are printed on A4. */
+function getThermalWidth() {
+    const m = /^thermal(80|58)$/.exec((_latefeeConfigCache || {}).voucherPaper || '');
+    return m ? Number(m[1]) : 0;
+}
+
+function pvResetThermal(printArea) {
+    printArea.classList.remove('pv-thermal', 'pv-thermal-58');
+    printArea.style.width = '';
+    printArea.querySelectorAll('.pv-thermal-stamp').forEach(el => el.remove());
+    printArea.querySelectorAll('.pv-last-slip').forEach(el => el.classList.remove('pv-last-slip'));
+}
+
+/** Lays the job out for the roll and returns the slip length in mm. */
+function pvLayoutThermal(printArea, sheets, measurer, width, copies) {
+    const classes = width === 58 ? ['pv-thermal', 'pv-thermal-58'] : ['pv-thermal'];
+    printArea.classList.add(...classes);
+    measurer.classList.add(...classes);
+    printArea.style.width = measurer.style.width = width + 'mm';
+    let longest = 0;
+    sheets.forEach(sheet => {
+        const list = pvExpandCopies(sheet, copies);
+        sheet.classList.remove('pv-stack', 'pv-side-by-side', 'pv-separate');
+        sheet.classList.add('pv-multi');                 // pvResetMultiCopy() undoes this layout too
+        // A paid voucher's stamp lies over the whole A4 sheet: here every slip says PAID in plain text.
+        const stamp = sheet.querySelector('.paid-stamp-overlay')
+            || (sheet.parentElement !== printArea && sheet.parentElement.querySelector('.paid-stamp-overlay'));
+        list.forEach(copy => {
+            if (stamp) {
+                const line = document.createElement('div');
+                line.className = 'pv-thermal-stamp';
+                line.innerHTML = stamp.innerHTML;
+                copy.appendChild(line);
+            }
+            sheet.appendChild(copy);                     // print order
+        });
+        longest = Math.max(longest, pvMeasureCopyAt(measurer, list[0], width).h);
+    });
+    const slips = printArea.querySelectorAll('.voucher-copy:not(.pv-hidden-copy)');
+    if (slips.length) slips[slips.length - 1].classList.add('pv-last-slip');
+    // Longer than wide, or the browser treats the slip as a landscape page and turns it.
+    return Math.max(Math.ceil(longest * PV_RENDER_VARIANCE) + 2, width + 5);
+}
+
 /** Decides page orientation + per-voucher layout so every voucher — a
  *  regular single voucher or a combined Family Voucher — always prints its
  *  School Copy and Student Copy on ONE physical A4 sheet, with no line
@@ -4263,6 +4314,7 @@ function preparePrintLayout() {
     if (!printArea) return;
 
     pvResetScaling(printArea);
+    pvResetThermal(printArea);
 
     const sheets = Array.from(printArea.querySelectorAll('.voucher-sheet'));
     if (sheets.length === 0) return;
@@ -4282,7 +4334,11 @@ function preparePrintLayout() {
     const allowLandscape = sheets.length === 1;
     let orientation = 'portrait';
     const vp = getVoucherPrintSettings();
-    if (sheets.length > 1 && sheets.every(sheet => sheet.dataset.pvPair === '1')) {
+    const roll = getThermalWidth();
+    let pageRule = '';
+    if (roll) {
+        pageRule = `size: ${roll}mm ${pvLayoutThermal(printArea, sheets, measurer, roll, vp.voucherCopies)}mm !important; margin: 0 !important;`;
+    } else if (sheets.length > 1 && sheets.every(sheet => sheet.dataset.pvPair === '1')) {
         orientation = pvLayoutPairs(sheets, measurer);
     } else if (vp.voucherCopies === 2 && vp.voucherPages === 1) {
         // Original layout: School + Student copy on one A4 page.
@@ -4302,7 +4358,7 @@ function preparePrintLayout() {
         styleTag.id = 'pv-dynamic-page-style';
         document.head.appendChild(styleTag);
     }
-    styleTag.textContent = `@media print { @page { size: A4 ${orientation} !important; margin: ${PV_MARGIN_MM}mm !important; } }`;
+    styleTag.textContent = `@media print { @page { ${pageRule || `size: A4 ${orientation} !important; margin: ${PV_MARGIN_MM}mm !important;`} } }`;
 
     return { orientation };
 }

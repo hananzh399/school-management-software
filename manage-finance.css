@@ -9394,3 +9394,75 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .income-page .form-group input[id^="hub-inc-desc"] { color: var(--income-green); }
 #income-tbody td:not(.empty-row), #income-tbody .other-money-time { color: var(--income-green); }
 #income-tbody td:last-child { font-weight: 700; }
+
+/* ============================================================================
+   THERMAL PAPER (80 / 58 mm roll) — see pvLayoutThermal() in manage-finance.js.
+   Thermal printers have no colour or grey: everything is solid black on white.
+   Used while printing and by the off-screen measurer, so not inside @media print.
+   ============================================================================ */
+.pv-thermal, .pv-thermal * { color: #000 !important; background: none !important; box-shadow: none !important; border-color: #000 !important; border-radius: 0 !important; }
+.pv-thermal .print-page-break, .pv-thermal > div[style*="page-break-after"]:empty,
+.pv-thermal .paid-stamp-overlay, .pv-thermal .no-print, .pv-thermal .voucher-media:not(.voucher-media-qr),
+.pv-thermal .voucher-copy i { display: none !important; }
+.pv-thermal .voucher-sheet { display: block !important; padding: 0 !important; margin: 0 !important; width: auto !important; }
+.pv-thermal .voucher-copy {
+    box-sizing: border-box; width: 100% !important; margin: 0 !important; padding: 3mm 4mm 7mm !important; border: 0 !important;
+    display: flex; flex-direction: column; font: 600 9.5pt/1.3 Arial, Helvetica, sans-serif;
+    break-after: page; page-break-after: always; break-inside: avoid; page-break-inside: avoid;
+}
+.pv-thermal .voucher-copy * { font-family: Arial, Helvetica, sans-serif !important; font-size: 9.5pt !important; letter-spacing: 0 !important; line-height: 1.3 !important; }
+.pv-thermal .pv-last-slip { break-after: auto !important; page-break-after: auto !important; }
+.pv-thermal .voucher-copy-tag { position: static !important; align-self: center; order: -1; margin: 0 0 2mm; padding: 0.6mm 3mm !important; border: 0.3mm solid #000 !important; font-weight: 700 !important; }
+.pv-thermal .voucher-top { display: block !important; margin: 0 !important; }
+.pv-thermal .voucher-header { display: block !important; padding: 0 0 2mm !important; margin: 0 !important; border: 0 !important; }
+.pv-thermal .voucher-school-info { display: block !important; text-align: center; }
+.pv-thermal .voucher-logo.has-logo { width: 100% !important; height: 15mm !important; justify-content: center; margin-bottom: 1mm; }
+.pv-thermal .voucher-logo.has-logo img { max-width: 40mm; max-height: 15mm; }
+#voucher-print-area.pv-thermal .voucher-logo.has-logo img { filter: grayscale(1) contrast(1.3) !important; }   /* the print rules above switch filters off */
+#voucher-print-area.pv-thermal .voucher-copy-tag { color: #000 !important; }
+.pv-thermal .voucher-logo:not(.has-logo) { display: none !important; }
+.pv-thermal .voucher-school-info h2 { font-size: 13pt !important; font-weight: 800 !important; line-height: 1.15 !important; }
+.pv-thermal .voucher-family-badge { align-self: center; margin: 0 !important; padding: 0 0 1mm !important; border: 0 !important; font-weight: 700; }
+.pv-thermal .voucher-meta-row, .pv-thermal .voucher-student-grid { display: block !important; padding: 1.5mm 0 !important; margin: 0 !important; border: 0 !important; border-top: 0.3mm dashed #000 !important; }
+.pv-thermal .voucher-meta-row > div, .pv-thermal .voucher-student-grid > div { display: flex !important; flex-direction: row !important; justify-content: space-between; gap: 2mm; padding: 0.4mm 0 !important; margin: 0 !important; border: 0 !important; }
+.pv-thermal .voucher-meta-row span, .pv-thermal .voucher-student-grid span { flex-shrink: 0; font-weight: 400 !important; text-transform: none !important; }
+.pv-thermal .voucher-meta-row strong, .pv-thermal .voucher-student-grid strong { text-align: right; min-width: 0; overflow-wrap: anywhere; white-space: normal !important; }
+.pv-thermal .voucher-divider { display: none !important; }
+/* The three-column fee table becomes "name ........ amount" lines; the period is on the slip already. */
+.pv-thermal .voucher-fee-table, .pv-thermal .voucher-fee-table thead, .pv-thermal .voucher-fee-table tbody, .pv-thermal .voucher-fee-table tfoot { display: block !important; width: 100% !important; margin: 0 !important; border: 0 !important; }
+.pv-thermal .voucher-fee-table tr { display: flex !important; flex-wrap: nowrap; justify-content: space-between; gap: 2mm; break-inside: avoid; }
+.pv-thermal .voucher-fee-table th, .pv-thermal .voucher-fee-table td { display: block; padding: 0.7mm 0 !important; border: 0 !important; text-align: left; min-width: 0; }
+.pv-thermal .voucher-fee-table thead tr { border-top: 0.3mm solid #000 !important; border-bottom: 0.3mm solid #000 !important; }
+.pv-thermal .voucher-fee-table th { font-weight: 700 !important; text-transform: none !important; }
+.pv-thermal .voucher-fee-table th:last-child, .pv-thermal .voucher-fee-table td:last-child:not(:only-child) { text-align: right; white-space: nowrap; flex-shrink: 0; }
+.pv-thermal .voucher-fee-table th:nth-child(2):nth-last-child(2), .pv-thermal .voucher-fee-table td:nth-child(2):nth-last-child(2) { display: none; }
+.pv-thermal .voucher-fee-table tr[style*="dc2626"] td:nth-child(2) { display: block; flex: 1; font-weight: 400; }   /* the reason of a fine stays */
+.pv-thermal .voucher-fee-table tfoot { border-top: 0.4mm solid #000 !important; }
+.pv-thermal .voucher-total-row td { font-weight: 800 !important; }
+.pv-thermal .voucher-total-row.voucher-total-ontime td { font-size: 11pt !important; }
+.pv-thermal .voucher-total-row.voucher-total-late { border-top: 0.3mm dashed #000 !important; }
+.pv-thermal .voucher-children-summary { display: block !important; margin: 0 !important; padding: 0 !important; }
+.pv-thermal .voucher-child-block { margin: 0 !important; padding: 1.5mm 0 !important; border: 0 !important; border-top: 0.3mm dashed #000 !important; }
+.pv-thermal .voucher-child-header { display: flex !important; flex-wrap: nowrap; gap: 1.5mm; padding: 0 !important; border: 0 !important; }
+.pv-thermal .voucher-child-index { width: auto !important; height: auto !important; }
+.pv-thermal .voucher-child-index::after { content: '.'; }
+.pv-thermal .voucher-child-info { flex: 1; min-width: 0; }
+.pv-thermal .voucher-child-info strong, .pv-thermal .voucher-child-info span { display: block; }
+.pv-thermal .voucher-child-subtotal { font-weight: 800; white-space: nowrap; }
+.pv-thermal .voucher-child-table thead { display: none !important; }
+.pv-thermal .voucher-fine-notice { margin: 1.5mm 0 0 !important; padding: 1mm 0 0 !important; border: 0 !important; border-top: 0.3mm dashed #000 !important; }
+.pv-thermal .voucher-fine-notice *, .pv-thermal .voucher-note { font-size: 8.5pt !important; font-weight: 400; }
+.pv-thermal .voucher-footer { display: block !important; margin: 0 !important; padding: 1.5mm 0 0 !important; border: 0 !important; }
+.pv-thermal .voucher-note { max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; text-align: center; }
+.pv-thermal .voucher-signature { display: block !important; margin: 11mm auto 0 !important; width: 45mm; max-width: 100%; text-align: center; }
+.pv-thermal .sig-line { width: 100% !important; margin: 0 0 0.5mm !important; border: 0 !important; border-top: 0.3mm solid #000 !important; height: 0 !important; }
+.pv-thermal .voucher-media-qr { display: flex !important; flex-direction: column; align-items: center; margin: 1mm 0 2mm; }
+.pv-thermal .voucher-media-qr img { width: 32mm !important; height: 32mm !important; padding: 0 !important; border: 0 !important; }
+.pv-thermal-stamp { margin: 3mm auto 0; padding: 0.5mm 5mm; border: 0.6mm solid #000; text-align: center; font-weight: 800; }
+.pv-thermal .pv-thermal-stamp .paid-stamp-word { display: block; font-size: 14pt !important; }
+.pv-thermal .pv-thermal-stamp .paid-stamp-date { display: block; }
+.pv-thermal-58 .voucher-copy { padding: 2mm 3mm 7mm !important; }
+.pv-thermal-58 .voucher-copy * { font-size: 8pt !important; }
+.pv-thermal-58 .voucher-school-info h2 { font-size: 11pt !important; }
+.pv-thermal-58 .voucher-total-row.voucher-total-ontime td { font-size: 9.5pt !important; }
+.pv-thermal-58 .voucher-signature { width: 38mm; }

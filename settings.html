@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=20261229d"></script>
-<link rel="stylesheet" href="settings.css?v=20261224g">
+<script src="admin-i18n.js?v=20261229e"></script>
+<link rel="stylesheet" href="settings.css?v=20261229e">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -25,7 +25,7 @@
     <script src="school-mode.js"></script>
     <script src="auto-refresh.js"></script>
     <script src="local-db.js"></script>
-    <script src="local-api.js?v=20261229d"></script>
+    <script src="local-api.js?v=20261229e"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 </head>
@@ -373,7 +373,33 @@
         <div class="section-header">
           <div class="section-header-info">
             <h2><i class="fas fa-print"></i> <span data-i18n="set.voucherPrint">Voucher Printing</span></h2>
-            <p data-i18n="set.voucherPrintSub">How many copies of each student's voucher are printed, and on how many A4 pages.</p>
+            <p data-i18n="set.voucherPrintSub">The paper, and how many copies of each student's voucher are printed.</p>
+          </div>
+        </div>
+
+        <!-- Paper: A4 (default) or a thermal receipt roll. -->
+        <div class="vq-wrap vpaper-wrap">
+          <div class="vq-options" role="radiogroup" aria-label="Voucher Paper">
+            <label class="vq-option">
+              <input type="radio" name="voucher-paper" id="voucher-paper-a4" value="a4" checked>
+              <span class="vq-icon"><i class="fas fa-file-lines"></i></span>
+              <span class="vq-text"><strong data-i18n="set.paperA4">A4 Paper</strong>
+                <small data-i18n="set.paperA4Sub">Normal printer. This is the standard voucher.</small></span>
+            </label>
+            <label class="vq-option">
+              <input type="radio" name="voucher-paper" id="voucher-paper-thermal" value="thermal">
+              <span class="vq-icon"><i class="fas fa-receipt"></i></span>
+              <span class="vq-text"><strong data-i18n="set.paperThermal">Thermal Paper</strong>
+                <small data-i18n="set.paperThermalSub">Receipt printer. Narrow black and white voucher, one slip for each copy.</small></span>
+            </label>
+          </div>
+          <div class="var-item" id="voucher-roll-item" hidden>
+            <label for="voucher-roll" data-i18n="set.rollWidth">Thermal Roll Width</label>
+            <select id="voucher-roll" class="var-input">
+              <option value="thermal80" data-i18n="set.roll80">80 mm (3 inch)</option>
+              <option value="thermal58" data-i18n="set.roll58">58 mm (2 inch)</option>
+            </select>
+            <div class="var-hint" data-i18n="set.rollHint">Choose the width of the paper roll in your printer. In the print window select the thermal printer, set Margins to None or Default, and Scale to 100.</div>
           </div>
         </div>
 
@@ -389,7 +415,7 @@
             <div class="var-hint" data-i18n="set.voucherCopiesHint">Every copy shows the same voucher with its own label (name the copies below).</div>
           </div>
 
-          <div class="var-item">
+          <div class="var-item" id="voucher-pages-item">
             <label for="voucher-pages" data-i18n="set.voucherPages">Pages per Voucher</label>
             <select id="voucher-pages" class="var-input">
               <option value="1" data-i18n="set.vp1">1 page</option>
@@ -2129,7 +2155,7 @@
 
 <script src="shared-data.js?v=20261217b"></script>
 <script src="portal-catalog.js?v=20261229d"></script>
-<script src="settings.js?v=20261224g"></script>
+<script src="settings.js?v=20261229e"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

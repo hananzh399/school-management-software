@@ -2963,3 +2963,31 @@ a.btn-outline.web-btn-sm { text-decoration: none; display: inline-flex; align-it
 .vp-two-student > b { font-size: 9px; line-height: 1.2; color: #475569; }
 .vp-two-student > div { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .vp-two-line { border-top: 2px dashed #0f172a; }
+
+/* ── Voucher paper: A4 / thermal ── */
+.vpaper-wrap { padding-bottom: 0; }
+.vp-page.vp-slip { height: auto; min-height: 120px; aspect-ratio: auto; display: flex; padding: 6px; }
+.vp-page.vp-slip--80 { width: 82px; }
+.vp-page.vp-slip--58 { width: 64px; }
+.vp-slip .vp-copy { flex: 1; font-size: 10px; }
+.sv-page.sv-slip { box-sizing: border-box; margin-left: auto; margin-right: auto; padding: 10px; }
+.sv-page.sv-slip--80 { width: 330px; max-width: 100%; }
+.sv-page.sv-slip--58 { width: 250px; max-width: 100%; }
+.sv-slip .sv-copy, .sv-slip .sv-copy * { color: #000 !important; background: #fff !important; border-color: #000 !important; }
+.sv-slip .sv-copy { padding: 10px 6px; border: 0; display: flex; flex-direction: column; }
+.sv-slip .sv-tag { position: static; align-self: center; margin-bottom: 8px; border: 1px solid #000; }
+.sv-slip .sv-top { flex-direction: column; }
+.sv-slip .sv-top-main { width: 100%; }
+.sv-slip .sv-head { flex-direction: column; text-align: center; gap: 4px; }
+.sv-slip .sv-photo { display: none; }
+.sv-slip .sv-meta, .sv-slip .sv-grid { display: block; padding: 0; }
+.sv-slip .sv-meta > div, .sv-slip .sv-grid > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border: 0; }
+.sv-slip .sv-meta strong, .sv-slip .sv-grid strong { font-size: 12px; text-align: right; }
+.sv-slip .sv-divider { height: 0; border-top: 1px dashed #000; }
+.sv-slip .sv-fees th:nth-child(2), .sv-slip .sv-fees tbody td:nth-child(2) { display: none; }
+.sv-slip .sv-fees tr { display: flex; justify-content: space-between; }
+.sv-slip .sv-fees thead, .sv-slip .sv-fees tbody, .sv-slip .sv-fees tfoot, .sv-slip .sv-fees { display: block; }
+.sv-slip .sv-fees td, .sv-slip .sv-fees th { padding: 4px 0; border: 0; }
+.sv-slip .sv-fees td:last-child { white-space: nowrap; padding-left: 8px; }
+.sv-slip .sv-foot { flex-direction: column; align-items: center; text-align: center; }
+.sv-slip .sv-sign { margin-top: 26px; }

@@ -142,6 +142,20 @@ function voucherPagePlan(copies, pages) {
   return plan;
 }
 
+/** Chosen paper: 'a4' | 'thermal80' | 'thermal58'. */
+function currentVoucherPaper() {
+  const thermal = document.getElementById('voucher-paper-thermal');
+  return thermal && thermal.checked ? document.getElementById('voucher-roll').value : 'a4';
+}
+
+/** Thermal prints one slip per copy, so the A4 page choices are hidden. */
+function syncVoucherPaper() {
+  const thermal = currentVoucherPaper() !== 'a4';
+  document.getElementById('voucher-roll-item').hidden = !thermal;
+  document.getElementById('voucher-pages-item').style.display = thermal ? 'none' : '';
+  document.getElementById('voucher-two-bar').style.display = thermal ? 'none' : '';
+}
+
 /** Pages can never outnumber copies: grey out the impossible choices. */
 function syncVoucherPagesOptions() {
   const copiesEl = document.getElementById('voucher-copies');
@@ -184,6 +198,17 @@ function _twoPerPagePreviewHTML() {
 function renderVoucherLayoutPreview() {
   const box = document.getElementById('voucher-layout-preview');
   if (!box) return;
+  const paper = currentVoucherPaper();
+  if (paper !== 'a4') {
+    const mm = paper.slice(7);
+    const names = currentVoucherCopyNames().slice(0, parseInt(document.getElementById('voucher-copies').value, 10) || DEFAULT_VOUCHER_PRINT.copies);
+    box.innerHTML = '<div class="vp-pages">' + names.map((c, i) =>
+      '<div class="vp-page-wrap"><div class="vp-page vp-slip vp-slip--' + mm + '"><div class="vp-copy vp-copy--' + (i + 1) + '">' + SSX.esc(c) + '</div></div>' +
+      '<div class="vp-page-cap">' + mm + ' mm</div></div>').join('') + '</div>' +
+      '<p class="vp-note"><i class="fas fa-receipt"></i> ' + SSX.esc(Tp('set.slipNote',
+        'Each copy is its own slip, so the printer can cut between them. The student photo is not printed on thermal paper; the payment QR code is.')) + '</p>';
+    return;
+  }
   if (_twoPerPageOn()) { box.innerHTML = _twoPerPagePreviewHTML(); return; }
   const copies = document.getElementById('voucher-copies').value;
   const pages  = document.getElementById('voucher-pages').value;
@@ -215,6 +240,11 @@ function loadVoucherPrint() {
   const two = document.getElementById('voucher-two-per-page');
   if (two) two.checked = s.voucherTwoPerPage === true;
   syncTwoPerPage();
+
+  const paper = /^thermal(80|58)$/.test(s.voucherPaper) ? s.voucherPaper : 'a4';
+  document.getElementById(paper === 'a4' ? 'voucher-paper-a4' : 'voucher-paper-thermal').checked = true;
+  if (paper !== 'a4') document.getElementById('voucher-roll').value = paper;
+  syncVoucherPaper();
 
   // Copy names: a box shows the saved name only when it differs from the standard one,
   // so the standard name stays a placeholder.
@@ -565,6 +595,15 @@ function renderVoucherSample() {
   if (!body) return;
   const plan = voucherPagePlan(document.getElementById('voucher-copies').value, document.getElementById('voucher-pages').value);
   const pageWord = Tp('set.vpPage', 'Page');
+  const paper = currentVoucherPaper();
+  if (paper !== 'a4') {
+    body.innerHTML = plan.flat().map(c => `
+      <div class="sv-page sv-slip sv-slip--${paper.slice(7)}">
+        <div class="sv-page-cap">${paper.slice(7)} mm</div>
+        ${_sampleVoucherCopyHTML(c.name, c.index)}
+      </div>`).join('');
+    return;
+  }
   body.innerHTML = plan.map((list, i) => `
     <div class="sv-page">
       <div class="sv-page-cap">${SSX.esc(pageWord)} ${i + 1} · A4</div>
@@ -591,6 +630,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const twoEl = document.getElementById('voucher-two-per-page');
   if (twoEl) twoEl.addEventListener('change', renderVoucherLayoutPreview);
   if (pagesEl)  pagesEl.addEventListener('change', renderVoucherLayoutPreview);
+  ['voucher-paper-a4', 'voucher-paper-thermal', 'voucher-roll'].forEach(id => {
+    const el = document.getElementById(id);     // saving is done by the page's auto-save
+    if (el) el.addEventListener('change', () => { syncVoucherPaper(); renderVoucherLayoutPreview(); });
+  });
 });
 
 const DEFAULT_TEACHERS = [
@@ -2669,6 +2712,7 @@ async function saveAll(opts = {}) {
     // Left out while the saved settings could not be loaded, so stored choices are never wiped.
     ...(_serverSettings ? {
       voucherTwoPerPage: _twoPerPageOn(),
+      voucherPaper: currentVoucherPaper(),
       voucherSortBy: document.getElementById('voucher-sort-by').value || 'random',
       voucherSortClassWise: document.getElementById('voucher-sort-classwise').checked,
     } : {}),
@@ -2705,6 +2749,10 @@ async function saveAll(opts = {}) {
     // A server that has not been updated yet silently drops the QR code: say so, not "Saved".
     if (payload.voucherQrEnabled && saved && saved.voucherQrEnabled === undefined) {
       showToast(Tp('set.vqOldServer', 'The QR code was not saved: the server has to be updated first.'), 'error');
+    }
+
+    if (payload.voucherPaper && payload.voucherPaper !== 'a4' && saved && saved.voucherPaper === undefined) {
+      showToast(Tp('set.paperOldServer', 'Thermal paper was not saved: the server has to be updated first.'), 'error');
     }
 
     showBadge();

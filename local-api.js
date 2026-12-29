@@ -525,6 +525,7 @@
     siblingCombinedPay: false,            // Pay Bill: pay all siblings' fees from one sibling
     voucherCopyNames: null, voucherStudentFields: null,   // JSON text; null = standard copy names / standard four details
     voucherTwoPerPage: false,                             // two students on one A4 page (2 copies only)
+    voucherPaper: 'a4',                                   // 'a4' | 'thermal80' | 'thermal58'
     voucherSortBy: 'random', voucherSortClassWise: true,  // print order of vouchers
     voucherQrEnabled: false, voucherQrImage: null,        // payment QR code printed instead of the student photo ('' = removed)
     payPenaltyType: 'percent', payPenaltyValue: 3, payBonus: 1000,
@@ -591,6 +592,7 @@
     // Social media links: same rule, only written when the request carries them ('' clears one).
     SETTINGS_SOCIAL.forEach(function (k) { if (typeof inc[k] === 'string') next[k] = inc[k]; });
     if (typeof inc.voucherTwoPerPage === 'boolean') next.voucherTwoPerPage = inc.voucherTwoPerPage;
+    if (/^(a4|thermal80|thermal58)$/.test(inc.voucherPaper)) next.voucherPaper = inc.voucherPaper;
     // Voucher print order: written only when sent, like the server does.
     if (typeof inc.voucherSortBy === 'string') {
       if (!/^(random|regNo|rollNo|custom_[a-z0-9_]{1,50})$/.test(inc.voucherSortBy)) return fail(400, 'bad_sort', 'This print order is not available.');
