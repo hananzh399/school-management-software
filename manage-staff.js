@@ -727,7 +727,7 @@ function populateDirectory(category, filterText = '') {
     // Set headers
     if (category === 'Teaching') {
         thead.innerHTML = `<tr>
-            <th>Teacher ID</th><th>Teacher Name</th><th>Qualification</th>
+            <th>Teacher ID</th><th>Teacher Name</th><th>Designation</th><th>Qualification</th>
             <th>Subjects</th><th>Classes</th><th>Class Incharge</th>
         </tr>`;
     } else {
@@ -759,6 +759,7 @@ function populateDirectory(category, filterText = '') {
             tr.innerHTML = `
                 <td><span class="id-badge">${SSValidate.escapeHtml(s.id)}</span></td>
                 <td class="td-bold">${SSValidate.escapeHtml(s.name)}</td>
+                <td>${SSValidate.escapeHtml(s.teacherRole || '—')}</td>
                 <td>${SSValidate.escapeHtml(s.qualification)}</td>
                 <td>${SSValidate.escapeHtml(s.subjects)}</td>
                 <td>${SSValidate.escapeHtml(s.classes)}</td>
@@ -1920,7 +1921,7 @@ function populateDirectory(category, filterText = '') {
 
     if (category === 'Teaching') {
         thead.innerHTML = `<tr>
-            <th>Teacher ID</th><th>Teacher Name</th><th>Qualification</th>
+            <th>Teacher ID</th><th>Teacher Name</th><th>Designation</th><th>Qualification</th>
             <th>Subjects</th><th>Classes</th><th>Class Incharge</th>
         </tr>`;
     } else {
@@ -2645,7 +2646,7 @@ function renderFormFields(category) {
         html += buildGenderField('Male');
         html += buildGuardianField('Father', '');
         html += createInput('f-qualification', 'Qualification');
-        html += createInput('f-teacher-role', 'Role (optional)', 'text', false, false);
+        html += createInput('f-teacher-role', 'Designation (e.g. Principal, Lecturer, Teacher)', 'text', false, false);
         html += buildSubjectClassPicker([]);
         html += buildInchargePicker('', '');
         html += createInput('f-salary', 'Salary', 'number');
@@ -2820,7 +2821,7 @@ const STAFF_FORM_SCHEMA = {
     qualification: SSValidate.rules.text({ required: false, maxLength: 150, label: "Qualification" }),
     subjects:      SSValidate.rules.text({ required: false, maxLength: 200, label: "Subjects" }),
     job:           SSValidate.rules.text({ required: false, maxLength: 100, label: "Job title / rank" }),
-    teacherRole:   SSValidate.rules.text({ required: false, maxLength: 100, label: "Role" }),
+    teacherRole:   SSValidate.rules.text({ required: false, maxLength: 100, label: "Designation" }),
 };
 
 /* ---- OVERRIDE: handleFormSubmit ---- */
@@ -2859,6 +2860,11 @@ function handleFormSubmit(e) {
     if (!staffCheck.ok) {
         const firstError = Object.values(staffCheck.errors).find(Boolean);
         showToast(firstError, 'error', 'Check the form');
+        return;
+    }
+
+    if (currentCategory === 'Teaching' && !String(staffCheck.values.teacherRole || '').trim()) {
+        showToast('Enter the designation of this staff member.', 'error', 'Designation needed');
         return;
     }
 
@@ -3026,7 +3032,7 @@ function showProfileView(staffId, category) {
 
     if (category === 'Teaching') {
         grid.innerHTML += createItem('Qualification', staff.qualification);
-        grid.innerHTML += createItem('Role', staff.teacherRole);
+        grid.innerHTML += createItem('Designation', staff.teacherRole);
         grid.innerHTML += createItem('Subjects & Classes', buildSubjectClassReadonly(staff), true, true);
         grid.innerHTML += createItem('Class Incharge', staff.incharge || 'Not assigned', true);
         grid.innerHTML += createItem('Gender', TV(staff.gender));
@@ -3988,104 +3994,21 @@ function sidcBuildBarcodeSvg(text) {
     return `<svg viewBox="0 0 ${VIEW_W} ${VIEW_H}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
 }
 
-/** Build the inner HTML for one ID card (front side) from a staff record. */
-function sidcBuildCardHtml(s, category, qrPlaceholderId) {
-    const esc = SSValidate.escapeHtml;
-
-    const schoolEl   = document.querySelector('.school-name');
-    const identity   = (typeof _getSchoolIdentity === 'function') ? _getSchoolIdentity() : {};
-    const schoolName = identity.name || (schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL');
-    const logoUrl    = identity.logo || (typeof getSchoolLogoUrl === 'function' ? getSchoolLogoUrl() : '');
-
-    const photoSrc      = s.photo || '';
-    const displayId     = s.id || '—';
-    const designation   = category === 'Teaching' ? 'Teacher' : (s.job || 'Staff');
-    const contactNumber = s.phone || '—';
-    const address       = s.address || '—';
-
-    const logoInner = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="Logo">`
-        : `<i class="fas fa-graduation-cap"></i>`;
-    const photoInner = photoSrc
-        ? `<img data-photo-src="${esc(photoSrc)}" alt="${esc(s.name)}" crossorigin="anonymous" decoding="async">`
-        : `<i class="fas fa-user"></i>`;
-
-    return `
-        <div class="sidc-card-header">
-            <div class="sidc-card-logo">${logoInner}</div>
-            <div class="sidc-card-header-text">
-                <div class="sidc-card-school-name">${esc(schoolName)}</div>
-                <div class="sidc-card-doc-label">Staff Identity Card</div>
-            </div>
-        </div>
-        <div class="sidc-card-body">
-            <div class="sidc-card-photo">${photoInner}</div>
-            <div class="sidc-card-info">
-                <div class="sidc-card-name">${esc(s.name || '—')}</div>
-                <span class="sidc-card-idbadge">ID: ${esc(displayId)}</span>
-                <div class="sidc-card-rows">
-                    <div class="sidc-card-row"><span class="sidc-label">Designation:</span><span class="sidc-value">${esc(designation)}</span></div>
-                    <div class="sidc-card-row"><span class="sidc-label">Department:</span><span class="sidc-value">${esc(category)}</span></div>
-                    <div class="sidc-card-row"><span class="sidc-label">CNIC:</span><span class="sidc-value">${esc(s.cnic || '—')}</span></div>
-                    <div class="sidc-card-row"><span class="sidc-label">Contact:</span><span class="sidc-value">${esc(contactNumber)}</span></div>
-                    <div class="sidc-card-row sidc-row-clamp"><span class="sidc-label">Address:</span><span class="sidc-value sidc-value-clamp">${esc(address)}</span></div>
-                </div>
-            </div>
-        </div>
-        <div class="sidc-card-barcode-wrap">
-            <div class="sidc-card-barcode-label">Scan for Attendance</div>
-            <div class="sidc-card-front-qr-box" id="${qrPlaceholderId}"><i class="fas fa-qrcode sidc-card-front-qr-fallback"></i></div>
-            <div class="sidc-card-barcode-text">${esc(displayId)}</div>
-        </div>
-    `;
+function sidcData(s) {
+    const identity = (typeof _getSchoolIdentity === 'function') ? _getSchoolIdentity() : {};
+    const el = document.querySelector('.school-name');
+    return { kind: 'stf', school: identity.name || (el ? el.textContent.trim() : 'School'),
+        logo: identity.logo || (typeof getSchoolLogoUrl === 'function' ? getSchoolLogoUrl() : ''),
+        name: s.name, id: s.id, photo: s.photo || '' };
 }
-
-/** Build the inner HTML for the BACK of one ID card — school contact
- *  details plus a "for attendance" barcode along the bottom (the mirror
- *  of the QR strip on the front). Identical layout to the student card's
- *  back side. */
+function sidcBuildCardHtml(s, category, qrPlaceholderId) {
+    return IDT.front(Object.assign(sidcData(s), { qrId: qrPlaceholderId, rows: [
+        ['briefcase', 'Designation', category === 'Teaching' ? s.teacherRole : s.job], ['building', 'Department', category],
+        ['id-card', 'CNIC', s.cnic], ['phone', 'Contact', s.phone], ['location-dot', 'Address', s.address]] }));
+}
 function sidcBuildBackCardHtml(s) {
-    const esc = SSValidate.escapeHtml;
-
-    const schoolEl   = document.querySelector('.school-name');
-    const identity   = (typeof _getSchoolIdentity === 'function') ? _getSchoolIdentity() : {};
-    const schoolName = identity.name || (schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL');
-    const logoUrl        = identity.logo || (typeof getSchoolLogoUrl === 'function' ? getSchoolLogoUrl() : '');
-    const schoolPhone    = getSchoolContactPhone() || 'Not set in Settings';
-    const schoolAddress  = getSchoolContactAddress() || 'Not set in Settings';
-    const displayId      = s.id || '—';
-
-    const logoInner = logoUrl
-        ? `<img src="${esc(logoUrl)}" alt="Logo">`
-        : `<i class="fas fa-graduation-cap"></i>`;
-
-    return `
-        <div class="sidc-card-header">
-            <div class="sidc-card-logo">${logoInner}</div>
-            <div class="sidc-card-header-text">
-                <div class="sidc-card-school-name">${esc(schoolName)}</div>
-                <div class="sidc-card-doc-label">School Contact &amp; Attendance</div>
-            </div>
-        </div>
-        <div class="sidc-card-back-body">
-            <div class="sidc-back-contact-col">
-                <div class="sidc-back-section-label">School Address</div>
-                <div class="sidc-back-line"><i class="fas fa-map-marker-alt"></i><span>${esc(schoolAddress)}</span></div>
-                <div class="sidc-back-section-label" style="margin-top:2px;">Contact Number</div>
-                <div class="sidc-back-line"><i class="fas fa-phone"></i><span>${esc(schoolPhone)}</span></div>
-                <div class="sidc-back-note">If found, please return this card to the school address above. This card remains the property of ${esc(schoolName)}.</div>
-            </div>
-        </div>
-        <div class="sidc-card-barcode-wrap">
-            <div class="sidc-card-barcode-label">Scan for Attendance</div>
-            ${sidcBuildBarcodeSvg(displayId)}
-            <div class="sidc-card-barcode-text">${esc(displayId)}</div>
-        </div>
-        <div class="sidc-software-brand">
-            <span class="sidc-software-logo">S</span>
-            <span>Powered by <strong>SoftSchool</strong></span>
-        </div>
-    `;
+    return IDT.back(Object.assign(sidcData(s), { address: getSchoolContactAddress() || 'Not set in Settings',
+        phone: getSchoolContactPhone() || 'Not set in Settings', barcode: sidcBuildBarcodeSvg(s.id) }));
 }
 
 /** Sanitize a staff member's ID for safe use as a DOM id / attribute. */

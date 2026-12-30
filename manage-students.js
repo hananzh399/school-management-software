@@ -6355,99 +6355,19 @@ if (certUploadInput) {
     }
 
     /** Build the inner HTML for one ID card (front side) from a student record. */
-    function idcBuildCardHtml(s, qrPlaceholderId) {
-        const esc = SSValidate.escapeHtml;
-
-        const schoolEl   = document.querySelector('.school-name');
-        const schoolName = schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL';
-        const logoUrl    = getSchoolLogoUrl();
-
-        const photoSrc      = storedStudentFileSrc(s, 'photo');
-        const displayId     = s.regNo || s.id || '—';
-        const contactNumber = s.phone1 || s.phone2 || '—';
-        const address       = s.permanentAddress || s.address || '—';
-
-        const logoInner = logoUrl
-            ? `<img src="${esc(logoUrl)}" alt="Logo">`
-            : `<i class="fas fa-graduation-cap"></i>`;
-        const photoInner = photoSrc
-            ? `<img data-photo-src="${esc(photoSrc)}" alt="${esc(s.fullName)}" crossorigin="anonymous" decoding="async">`
-            : `<i class="fas fa-user"></i>`;
-
-        return `
-            <div class="idc-card-header">
-                <div class="idc-card-logo">${logoInner}</div>
-                <div class="idc-card-header-text">
-                    <div class="idc-card-school-name">${esc(schoolName)}</div>
-                    <div class="idc-card-doc-label">Student Identity Card</div>
-                </div>
-            </div>
-            <div class="idc-card-body">
-                <div class="idc-card-photo">${photoInner}</div>
-                <div class="idc-card-info">
-                    <div class="idc-card-name">${esc(s.fullName || '—')}</div>
-                    <span class="idc-card-idbadge">ID: ${esc(displayId)}</span>
-                    <div class="idc-card-rows">
-                        <div class="idc-card-row"><span class="idc-label">Class:</span><span class="idc-value">${esc(s.studentClass || '—')}</span></div>
-                        <div class="idc-card-row"><span class="idc-label">Section:</span><span class="idc-value">${esc(s.section || '—')}</span></div>
-                        <div class="idc-card-row"><span class="idc-label">Guardian:</span><span class="idc-value">${esc(s.guardianName || '—')}</span></div>
-                        <div class="idc-card-row"><span class="idc-label">Contact:</span><span class="idc-value">${esc(contactNumber)}</span></div>
-                        <div class="idc-card-row idc-row-clamp"><span class="idc-label">Address:</span><span class="idc-value idc-value-clamp">${esc(address)}</span></div>
-                    </div>
-                </div>
-            </div>
-            <div class="idc-card-barcode-wrap">
-                <div class="idc-card-barcode-label">Scan for Attendance</div>
-                <div class="idc-card-front-qr-box" id="${qrPlaceholderId}"><i class="fas fa-qrcode idc-card-front-qr-fallback"></i></div>
-                <div class="idc-card-barcode-text">${esc(displayId)}</div>
-            </div>
-        `;
+    function idcData(s) {
+        const el = document.querySelector('.school-name');
+        return { kind: 'stu', school: el ? el.textContent.trim() : 'School', logo: getSchoolLogoUrl(),
+            name: s.fullName, id: s.regNo || s.id };
     }
-
-    /** Build the inner HTML for the BACK of one ID card — school contact
-     *  details plus a "for attendance" barcode along the bottom (the mirror
-     *  of the QR strip on the front). */
+    function idcBuildCardHtml(s, qrPlaceholderId) {
+        return IDT.front(Object.assign(idcData(s), { photo: storedStudentFileSrc(s, 'photo'), qrId: qrPlaceholderId, rows: [
+            ['users', 'Class', s.studentClass], ['layer-group', 'Section', s.section], ['user-group', 'Guardian', s.guardianName],
+            ['phone', 'Contact', s.phone1 || s.phone2], ['location-dot', 'Address', s.permanentAddress || s.address]] }));
+    }
     function idcBuildBackCardHtml(s) {
-        const esc = SSValidate.escapeHtml;
-
-        const schoolEl   = document.querySelector('.school-name');
-        const schoolName = schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL';
-        const logoUrl       = getSchoolLogoUrl();
-        const schoolPhone   = getSchoolContactPhone() || 'Not set in Settings';
-        const schoolAddress = getSchoolContactAddress() || 'Not set in Settings';
-        const displayId     = s.regNo || s.id || '—';
-
-        const logoInner = logoUrl
-            ? `<img src="${esc(logoUrl)}" alt="Logo">`
-            : `<i class="fas fa-graduation-cap"></i>`;
-
-        return `
-            <div class="idc-card-header">
-                <div class="idc-card-logo">${logoInner}</div>
-                <div class="idc-card-header-text">
-                    <div class="idc-card-school-name">${esc(schoolName)}</div>
-                    <div class="idc-card-doc-label">School Contact &amp; Attendance</div>
-                </div>
-            </div>
-            <div class="idc-card-back-body">
-                <div class="idc-back-contact-col">
-                    <div class="idc-back-section-label">School Address</div>
-                    <div class="idc-back-line"><i class="fas fa-map-marker-alt"></i><span>${esc(schoolAddress)}</span></div>
-                    <div class="idc-back-section-label" style="margin-top:2px;">Contact Number</div>
-                    <div class="idc-back-line"><i class="fas fa-phone"></i><span>${esc(schoolPhone)}</span></div>
-                    <div class="idc-back-note">If found, please return this card to the school address above. This card remains the property of ${esc(schoolName)}.</div>
-                </div>
-            </div>
-            <div class="idc-card-barcode-wrap">
-                <div class="idc-card-barcode-label">Scan for Attendance</div>
-                ${idcBuildBarcodeSvg(displayId)}
-                <div class="idc-card-barcode-text">${esc(displayId)}</div>
-            </div>
-            <div class="idc-software-brand">
-                <span class="idc-software-logo">S</span>
-                <span>Powered by <strong>SoftSchool</strong></span>
-            </div>
-        `;
+        return IDT.back(Object.assign(idcData(s), { address: getSchoolContactAddress() || 'Not set in Settings',
+            phone: getSchoolContactPhone() || 'Not set in Settings', barcode: idcBuildBarcodeSvg(s.regNo || s.id) }));
     }
 
     /** Sanitize a student's regNo/id for safe use as a DOM id / attribute. */
