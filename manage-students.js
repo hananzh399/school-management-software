@@ -6538,6 +6538,8 @@ if (certUploadInput) {
 
     /** "Generate ID Cards" button on the Manage Records table stage. */
     window.voOpenIdCardGenerator = async function() {
+        // An older cached page may not include the card designs, so load them on demand.
+        if (!window.IDT) await new Promise((res, rej) => { const t = document.createElement('script'); t.src = 'id-card-templates.js?v=2'; t.onload = res; t.onerror = rej; document.head.appendChild(t); });
         await ensureSchoolInfoLoaded(); // school phone/address must be loaded before the back of the card is drawn
         idcCurrentStudents = idcGetStudentsForCurrentVoScope();
 

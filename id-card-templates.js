@@ -102,5 +102,6 @@
     host.after(s);
   }
   window.IDT = { front, back };
-  document.addEventListener('DOMContentLoaded', () => { picker('stf', 'sidc-toolbar-label'); picker('stu', 'idc-toolbar-label'); });
+  const pickers = () => { picker('stf', 'sidc-toolbar-label'); picker('stu', 'idc-toolbar-label'); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pickers); else pickers();
 })();
