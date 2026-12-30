@@ -5,6 +5,9 @@
    row. Prints on A4 or a thermal roll (80 / 58 mm), or sends a picture of the
    slip to WhatsApp and other apps.
 
+   The look of the slip is in slip-templates.js / slips.css; the paper is chosen in
+   Settings > Fees & Finance > Receipt Printing.
+
    Every amount comes from the saved SALARY record (the one the server worked
    out when the salary was paid), never from today's staff profile, so an old
    slip always shows what was really paid. Loaded after manage-finance.js.
@@ -16,8 +19,7 @@
     const esc = v => escapeHtml(v);
     const num = v => Number(v) || 0;
     const rs = v => 'Rs. ' + Math.round(num(v)).toLocaleString('en-US');
-    const PAPER_KEY = 'softschool_salaryslip_paper';
-    const PAPERS = { a4: 'A4', thermal80: 'Thermal 80 mm', thermal58: 'Thermal 58 mm' };
+    const PAPERS = SlipTemplates.PAPERS;
 
     let _slip = null;       // { staff, records, record }
     let _busy = false;
@@ -78,23 +80,6 @@
         };
     }
 
-    const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen',
-        'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
-    const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-    /** 125000 -> "One Lakh Twenty-Five Thousand" */
-    function inWords(n) {
-        n = Math.round(num(n));
-        if (n === 0) return 'Zero';
-        const below100 = x => x < 20 ? ONES[x] : TENS[Math.floor(x / 10)] + (x % 10 ? '-' + ONES[x % 10] : '');
-        const out = [];
-        for (const [size, name] of [[1e7, 'Crore'], [1e5, 'Lakh'], [1e3, 'Thousand'], [100, 'Hundred']]) {
-            const q = Math.floor(n / size);
-            if (q) { out.push((q > 99 ? inWords(q) : below100(q)) + ' ' + name); n %= size; }
-        }
-        if (n) out.push(below100(n));
-        return out.join(' ');
-    }
-
     function slipData() {
         const { staff, record } = _slip;
         const teaching = staff._category === 'Teaching';
@@ -104,7 +89,7 @@
         const cfg = _latefeeConfigCache || {};
         return {
             school: getSchoolIdentity(), contact: [cfg.schoolAddress, cfg.schoolPhone && 'Ph: ' + cfg.schoolPhone].filter(v => String(v || '').trim()),
-            month: longMonth(monthKey), slipNo: `SAL-${staff.id}-${monthKey.replace('-', '')}`,
+            month: longMonth(monthKey), no: `SAL-${staff.id}-${monthKey.replace('-', '')}`,
             details: [
                 ['Staff Name', staff.name], ['Staff ID', staff.id],
                 ['Designation', teaching ? (staff.teacherRole || staff.role || 'Teacher') : (staff.job || 'Staff')],
@@ -115,75 +100,9 @@
         };
     }
 
-    /* ── Templates ─────────────────────────────────────────────────────────── */
-
-    /** A4 slip; also the picture that is sent. Green = added, red = taken away. */
-    function wideSlip() {
-        const d = slipData(), a = d.a;
-        const row = (x, cls, sign) => `<tr class="${cls}"><td>${esc(x.label)}</td><td>${sign} ${rs(x.amount)}</td></tr>`;
-        return `<div class="ssl-wide">
-            <div class="ssl-head">
-                ${d.school.logo ? `<img class="ssl-logo" src="${esc(d.school.logo)}" alt="">` : ''}
-                <div class="ssl-school"><h2>${esc(d.school.name)}</h2>${d.contact.length ? `<p>${d.contact.map(esc).join(' &nbsp;|&nbsp; ')}</p>` : ''}</div>
-                <div class="ssl-title"><b>SALARY SLIP</b><span>${esc(d.month)}</span></div>
-            </div>
-            <div class="ssl-sub"><span>Slip No. <b>${esc(d.slipNo)}</b></span><span>Paid On <b>${esc(d.paidOn || '-')}</b></span></div>
-            <div class="ssl-details">${d.details.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
-            <table class="ssl-table">
-                <thead><tr><th>Description</th><th>Amount</th></tr></thead>
-                <tbody>
-                    <tr class="ssl-base"><td>Base Salary</td><td>${rs(a.base)}</td></tr>
-                    ${a.added.length ? '<tr class="ssl-group"><td colspan="2">Added to Salary</td></tr>' + a.added.map(x => row(x, 'ssl-plus', '+')).join('') : ''}
-                    ${a.cut.length ? '<tr class="ssl-group"><td colspan="2">Deducted from Salary</td></tr>' + a.cut.map(x => row(x, 'ssl-minus', '−')).join('') : ''}
-                    <tr class="ssl-net"><td>Net Payable</td><td>${rs(a.net)}</td></tr>
-                </tbody>
-            </table>
-            <div class="ssl-paid">
-                <div><span>SALARY PAID</span><small>${esc(inWords(a.paid))} Rupees Only</small></div>
-                <b>${rs(a.paid)}</b>
-            </div>
-            ${a.balance >= 0.5 ? `<p class="ssl-balance">Remaining balance of <b>${rs(a.balance)}</b> is carried to the next month.</p>` : ''}
-            <div class="ssl-signs"><div>Principal / Accounts</div><div>Received By (Staff)</div></div>
-            <p class="ssl-foot">This is a computer generated salary slip.</p>
-        </div>`;
-    }
-
-    /** Receipt for a thermal roll: black only, so + and − show what is added and taken away. */
-    function rollSlip(width) {
-        const d = slipData(), a = d.a;
-        const pair = (k, v) => `<div class="ssl-r"><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
-        const money = (k, v, cls) => `<div class="ssl-r ssl-m ${cls || ''}"><span>${esc(k)}</span><i></i><b>${esc(v)}</b></div>`;
-        return `<div class="ssl-roll ${width === 58 ? 'is-58' : ''}" style="width:${width}mm;max-width:100%">
-            ${d.school.logo ? `<img class="ssl-logo" src="${esc(d.school.logo)}" alt="">` : ''}
-            <h2>${esc(d.school.name)}</h2>
-            ${d.contact.map(v => `<p>${esc(v)}</p>`).join('')}
-            <div class="ssl-title">SALARY SLIP</div>
-            <p class="ssl-month">${esc(d.month)}</p>
-            <div class="ssl-part">${pair('Slip No.', d.slipNo)}${pair('Paid On', d.paidOn || '-')}</div>
-            <div class="ssl-part">${d.details.map(([k, v]) => pair(k, v)).join('')}</div>
-            <div class="ssl-part">
-                ${money('Base Salary', rs(a.base), 'is-strong')}
-                ${a.added.map(x => money(x.label, '+ ' + rs(x.amount))).join('')}
-                ${a.cut.map(x => money(x.label, '- ' + rs(x.amount))).join('')}
-                ${money('Net Payable', rs(a.net), 'is-strong is-net')}
-            </div>
-            <div class="ssl-paid"><span>SALARY PAID</span><b>${rs(a.paid)}</b><small>${esc(inWords(a.paid))} Rupees Only</small></div>
-            ${a.balance >= 0.5 ? `<p>Balance ${rs(a.balance)} carried to the next month</p>` : ''}
-            <div class="ssl-sign">Received By (Staff)</div>
-            <div class="ssl-sign">Principal / Accounts</div>
-        </div>`;
-    }
-
     /* ── Window ────────────────────────────────────────────────────────────── */
 
-    function currentPaper() {
-        let saved = '';
-        try { saved = localStorage.getItem(PAPER_KEY) || ''; } catch (e) { /* use the default */ }
-        if (PAPERS[saved]) return saved;
-        const roll = getThermalWidth();                     // until one is chosen here: the paper set for vouchers
-        return roll ? 'thermal' + roll : 'a4';
-    }
-    const slipHTML = paper => paper === 'a4' ? wideSlip() : rollSlip(Number(paper.slice(7)));
+    const slipHTML = paper => SlipTemplates.html('salary', slipData(), paper);
 
     /** @param justPaid true right after "Pay Salary" */
     function openSalarySlip(staffId, monthKey, justPaid) {
@@ -194,7 +113,7 @@
         el('ssl-done').style.display = justPaid ? '' : 'none';
         el('ssl-month-pick').innerHTML = records.map(r => `<option value="${esc(recordMonth(r))}"${r === _slip.record ? ' selected' : ''}>${esc(longMonth(recordMonth(r)))}</option>`).join('');
         el('ssl-paper-pick').innerHTML = Object.entries(PAPERS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
-        el('ssl-paper-pick').value = currentPaper();
+        el('ssl-paper-pick').value = getReceiptPaper('receiptPaperStaff');
         el('salary-slip-modal').style.display = 'flex';
         drawSlip();
     }
@@ -205,8 +124,8 @@
         el('ssl-done').style.display = 'none';
         drawSlip();
     }
-    function pickSalarySlipPaper(paper) {
-        try { localStorage.setItem(PAPER_KEY, paper); } catch (e) { /* not remembered */ }
+    /** For this one slip; the usual paper is set in Settings. */
+    function pickSalarySlipPaper() {
         drawSlip();
     }
     function drawSlip() {
@@ -228,9 +147,14 @@
         return host;
     }
 
-    async function printSalarySlip() {
+    function printSalarySlip() {
         if (!_slip || _busy) return;
-        const paper = el('ssl-paper-pick').value, html = slipHTML(paper);
+        const paper = el('ssl-paper-pick').value;
+        printSlip(slipHTML(paper), paper, 'salarySlip');
+    }
+
+    /** Prints one slip. Also used by the fee receipt (fee-receipt.js). */
+    async function printSlip(html, paper, kind) {
         // Thermal: the printer's own paper size, see THERMAL_PAGE_RULE in manage-finance.js.
         const rule = paper === 'a4' ? 'size: A4 portrait !important; margin: 12mm !important;' : THERMAL_PAGE_RULE;
         el('voucher-print-area').innerHTML = `<div class="ssl-print">${html}</div>`;
@@ -243,7 +167,7 @@
         }
         page.textContent = `@media print { @page { ${rule} } }`;
         await imagesReady(el('voucher-print-area'));
-        setTimeout(() => window.print(), 100);
+        setTimeout(() => printPrintArea(kind, { roll: paper === 'a4' ? 0 : Number(paper.slice(7)) }), 100);
     }
 
     /* ── Picture ───────────────────────────────────────────────────────────── */
@@ -268,12 +192,46 @@
 
     /** how: 'whatsapp' | 'share'. Always sends the colour slip, whichever paper is chosen for printing. */
     async function sendSalarySlip(how) {
-        if (!_slip || _busy) return;
+        if (!_slip) return;
         const { staff, record } = _slip, month = longMonth(recordMonth(record));
+        await sendSlip(slipHTML('a4'), {
+            how, title: `Salary Slip — ${staff.name} — ${month}`, fileName: `Salary-Slip-${staff.name}-${month}`,
+            phone: whatsappNumber(staff.phone), what: 'Salary slip',
+            text: [`*Salary Slip* — ${getSchoolIdentity().name}`, `Staff: ${staff.name}`, `Month: ${month}`, `Salary paid: ${rs(slipAmounts(record).paid)}`].join('\n')
+        });
+    }
+
+    /** A computer, where a web page cannot hand a picture to WhatsApp by itself. */
+    const onComputer = () => !window.SoftSchoolShare.isNative() && !window.matchMedia('(pointer: coarse)').matches;
+
+    /** Copies the picture, then opens the person's chat with the message already typed: Ctrl+V and Send are left. */
+    async function sendFromComputer(blob, name, phone, text, what) {
+        let copied = false;
+        try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            copied = true;
+        } catch (e) {                                       // no clipboard here: save it, to be attached by hand
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = name;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        }
+        const ok = await ssConfirm(
+            (copied ? 'The picture is copied. In WhatsApp press Ctrl+V to add it, then press Send.'
+                : 'The picture was saved to your Downloads. In WhatsApp attach it, then press Send.')
+            + (phone ? '' : '\n\nThere is no valid WhatsApp number on record, so choose the person in WhatsApp.'),
+            { title: `${what} is ready`, confirmLabel: 'Open WhatsApp', danger: false });
+        if (ok) window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    }
+
+    /** Sends a slip as a picture. Also used by the fee receipt (fee-receipt.js). */
+    async function sendSlip(html, { how, title, fileName, phone, what, text }) {
+        if (_busy) return;
         const buttons = Array.from(document.querySelectorAll('.ssl-actions button'));
         _busy = true;
         buttons.forEach(b => { b.disabled = true; });
-        const host = offscreen(`<div class="ssl-picture">${wideSlip()}</div>`);
+        const host = offscreen(`<div class="ssl-picture">${html}</div>`);
         try {
             await Promise.all([loadHtml2canvas(), imagesReady(host)]);
             const node = host.firstElementChild;
@@ -283,15 +241,15 @@
             });
             const blob = await new Promise(done => canvas.toBlob(done, 'image/png'));
             if (!blob) throw new Error('empty picture');
-            const title = `Salary Slip — ${staff.name} — ${month}`;
-            const name = `Salary-Slip-${staff.name}-${month}`.replace(/[^\p{L}\p{N}]+/gu, '-') + '.png';
+            const name = fileName.replace(/[^\p{L}\p{N}]+/gu, '-') + '.png';
+            if (how === 'whatsapp' && onComputer()) { await sendFromComputer(blob, name, phone, text || title, what); return; }
             const r = await window.SoftSchoolShare.shareBlob(blob, name, {
-                title, text: title, whatsapp: how === 'whatsapp', phone: how === 'whatsapp' ? whatsappNumber(staff.phone) : ''
+                title, text: title, whatsapp: how === 'whatsapp', phone: how === 'whatsapp' ? phone : ''
             });
-            if (r === 'shared') showFinanceToast('Salary slip shared.', 'success');
-            else if (r === 'saved') showFinanceToast('This browser cannot send pictures by itself. The slip was downloaded: attach it in WhatsApp.', 'info');
+            if (r === 'shared') showFinanceToast(`${what} shared.`, 'success');
+            else if (r === 'saved') showFinanceToast('This browser cannot send pictures by itself. It was downloaded: attach it in WhatsApp.', 'info');
         } catch (e) {
-            console.error('Salary slip:', e);
+            console.error(what + ':', e);
             showFinanceToast('Could not make the picture. Check the internet connection and try again.', 'error');
         } finally {
             host.remove();
@@ -310,6 +268,7 @@
             <i class="fas fa-file-invoice"></i> Slip</button>`;
     }
 
+    window.SlipTools = { whatsappNumber, printSlip, sendSlip };
     Object.assign(window, {
         openSalarySlip, closeSalarySlip, pickSalarySlipMonth, pickSalarySlipPaper, printSalarySlip, sendSalarySlip, salarySlipButton
     });

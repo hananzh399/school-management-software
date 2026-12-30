@@ -553,12 +553,20 @@ let _staffCache = { Teaching: [], 'Non-Teaching': [] };
 // way feePayments is already preserved below, so a routine poll can never
 // silently wipe them (the exact class of bug the feePayments fix below
 // was written to prevent).
+// "Edit Vouchers Together" (bulk-voucher.js) saves many students in one go. A poll that was
+// already on its way when the save started (or that lands in the middle of it) carries the old
+// rows, so its answer is dropped; the next poll brings the saved ones.
+let _bulkVoucherSaving = false;
+let _bulkVoucherEpoch = 0;
+
 async function refreshStudentsCache() {
+    const bulkEpoch = _bulkVoucherEpoch;
     const isFirstLoad = _studentsCache.length === 0;
     const data = isFirstLoad
         ? await _backendGet(STUDENTS_LIST_API_BASE, '')
         : await _backendGet(STUDENTS_SYNC_API_BASE, '');
     if (!Array.isArray(data)) return;
+    if (_bulkVoucherSaving || bulkEpoch !== _bulkVoucherEpoch) return;
 
     // BUGFIX — "arrears/defaulters flicker: sometimes showing, sometimes not,
     // before-generation price differs from after-generation price":
@@ -691,6 +699,8 @@ async function refreshLatefeeConfigCache() {
         voucherStudentFields: settings.voucherStudentFields,
         voucherTwoPerPage: settings.voucherTwoPerPage === true,
         voucherPaper: settings.voucherPaper,
+        receiptPaperStudent: settings.receiptPaperStudent,
+        receiptPaperStaff: settings.receiptPaperStaff,
         schoolAddress: settings.schoolAddress,
         schoolPhone: settings.schoolPhone,
         voucherSortBy: settings.voucherSortBy,
@@ -760,7 +770,9 @@ let _generatedVouchersSaveInFlight = 0;
 
 async function refreshGeneratedVouchersCache() {
     if (_generatedVouchersSaveInFlight > 0) return; // don't clobber cache mid-save
+    const bulkEpoch = _bulkVoucherEpoch;
     const data = await _backendGet(API_BASE, ENDPOINTS.vouchers);
+    if (_bulkVoucherSaving || bulkEpoch !== _bulkVoucherEpoch) return;
     if (Array.isArray(data)) {
         _generatedVouchersCache = data;
         _generatedVouchersLoaded = true;
@@ -4277,6 +4289,14 @@ function getThermalWidth() {
     return m ? Number(m[1]) : 0;
 }
 
+/** Paper of the fee receipt ('receiptPaperStudent') or salary slip ('receiptPaperStaff'), from Settings >
+ *  Receipt Printing. Until it is set there, the same paper as the vouchers. */
+function getReceiptPaper(key) {
+    const paper = (_latefeeConfigCache || {})[key];
+    if (/^(a4|thermal80|thermal58)$/.test(paper || '')) return paper;
+    return getThermalWidth() ? 'thermal' + getThermalWidth() : 'a4';
+}
+
 const THERMAL_PAGE_RULE = 'size: auto !important; margin: 0 !important;';
 
 function pvResetThermal(printArea) {
@@ -4405,14 +4425,20 @@ function preparePrintLayout() {
 }
 window.addEventListener('beforeprint', preparePrintLayout);
 
+/** Prints what is in #voucher-print-area: on the printer chosen in Settings for this kind of paper
+ *  (direct-print.js), or with the browser's print window. */
+async function printPrintArea(kind, paper) {
+    if (!(await DirectPrint.print(kind, paper))) window.print();
+}
+const voucherPaperNow = layout => ({ roll: getThermalWidth(), landscape: !!layout && layout.orientation === 'landscape' });
+
 function printVoucherFromModal() {
     const content = document.getElementById('voucher-render-target').innerHTML;
     const printArea = document.getElementById('voucher-print-area');
     printArea.innerHTML = content;
     // The print layout makes the extra copies itself.
     printArea.querySelectorAll('.voucher-copy[data-pv-clone]').forEach(c => c.remove());
-    preparePrintLayout();
-    window.print();
+    printPrintArea('voucher', voucherPaperNow(preparePrintLayout()));
 }
 
 /**
@@ -4692,7 +4718,11 @@ function computeFeeBreakdown(s) {
     // actually belongs to, so it only ever applies for that one month —
     // regardless of when "Generate" is eventually clicked.
     let customRows = null;
-    const customEditIsCurrentMonth = !s.voucherCustomFeesMonth || s.voucherCustomFeesMonth === getCurrentFeeMonthKey();
+    // Rows saved without a month (old records) count only while this month's voucher exists:
+    // generating a voucher always clears them, so they were typed on that very voucher.
+    const customEditIsCurrentMonth = s.voucherCustomFeesMonth
+        ? s.voucherCustomFeesMonth === getCurrentFeeMonthKey()
+        : !!generatedVoucher;
     if (s.voucherCustomFees === true && customEditIsCurrentMonth) {
         try {
             const parsed = JSON.parse(s.otherFeesData || '[]');
@@ -5476,7 +5506,11 @@ function _feeRowHtml(s, res, monthKey, isAllView) {
                     <button class="btn-tiny btn-add-fees" onclick="openAddFeesModal('${SSX.jsStr(finance.regNo)}', '${escapeForAttr(finance.studentName)}')">
                         <i class="fas fa-money-bill-wave"></i> Pay Bill
                     </button>
-                ` : advanceBtn}`;
+                ` : advanceBtn}
+                ${Number(finance.paidAmount) > 0 ? `
+                    <button class="btn-tiny btn-fee-receipt" onclick="openFeeReceiptForMonth('${SSX.jsStr(finance.regNo)}', '${escapeForAttr(monthKey)}')">
+                        <i class="fas fa-receipt"></i> Receipt
+                    </button>` : ''}`;
         }
 
         const rowStatus = !voucherRec ? 'notgenerated' : String(finance.paymentStatus).toLowerCase();
@@ -6169,6 +6203,9 @@ async function openAddFeesModal(studentId, fullName, advanceOnly = false) {
     const notesInput = document.getElementById('af-fee-notes');
     if(notesInput) notesInput.value = '';
 
+    const methodInput = document.getElementById('af-payment-method');
+    if (methodInput) methodInput.value = 'cash';
+
     // Payment date defaults to today; the admin can pick an earlier day
     // (e.g. a fee received yesterday) but not a future one.
     const dateInput = document.getElementById('afm-pay-date');
@@ -6764,7 +6801,7 @@ async function openFeeRecordForStudent(studentId) {
     document.getElementById('fr-detail-summary').innerHTML = '';
     document.getElementById('fr-payments-body').innerHTML = '';
     document.getElementById('fr-month-body').innerHTML =
-        `<tr><td colspan="10" class="fr-empty"><i class="fas fa-spinner fa-spin"></i> Loading fee record...</td></tr>`;
+        `<tr><td colspan="11" class="fr-empty"><i class="fas fa-spinner fa-spin"></i> Loading fee record...</td></tr>`;
 
     const { months, maps } = await _frLoadMonths(true);
     if (token !== _frLoadToken) return;
@@ -6815,8 +6852,9 @@ function _frRenderDetail(rec) {
                 <td style="color:${r.balance >= 0.5 ? '#c2410c' : '#16a34a'};font-weight:700;">${_frMoney(r.balance)}</td>
                 <td>${_frStatusBadge(r.status)}</td>
                 <td>${escapeHtml(r.paidOn)}</td>
+                <td>${r.paid > 0 ? `<button type="button" class="btn-tiny btn-fee-receipt" onclick="openFeeReceiptForMonth('${escapeForAttr(rec.id)}', '${escapeForAttr(r.monthKey)}')"><i class="fas fa-print"></i> Receipt</button>` : '—'}</td>
             </tr>`).join('')
-        : `<tr><td colspan="10" class="fr-empty">No fee has been billed to this student yet.</td></tr>`;
+        : `<tr><td colspan="11" class="fr-empty">No fee has been billed to this student yet.</td></tr>`;
 
     // Payments of the whole record window (the session). The local list is
     // device-only, so any amount the server ledger says was paid but that
@@ -6966,6 +7004,7 @@ async function _saveSimpleStudentFeePayment() {
     const grossDue = afmCurrentPendingAmount + tickedSiblings.reduce((a, row) => a + row.pending, 0);
     const advance = _afmAdvancePart(totalPaid, Math.max(0, grossDue - totalDiscount));
     const paid = Math.round((split[0].paid - advance) * 100) / 100;
+    const method = (document.getElementById('af-payment-method') || {}).value || 'cash';
     const notesInput = document.getElementById('af-fee-notes');
     const notes = notesInput ? notesInput.value.trim() : '';
     const dateInput = document.getElementById('afm-pay-date');
@@ -7046,6 +7085,7 @@ async function _saveSimpleStudentFeePayment() {
     // before we re-render, so the very next /status GET reflects it.
     // The opened student's share is only sent when there is one: with sibling
     // payment the whole amount can go to the siblings (this bill already paid).
+    let mainSaved = null;       // the server's answers: a receipt is only offered for money it confirmed
     if (advance > 0) {
         // Bill and advance are saved together. Unlike a plain payment there is no local
         // copy to fall back on, so if the server did not save it, say so and keep the
@@ -7058,9 +7098,10 @@ async function _saveSimpleStudentFeePayment() {
             showFinanceToast('The server did not confirm this payment. Check the student\'s Fee Record before trying again.', 'error');
             return;
         }
+        mainSaved = saved;
     } else if (paid > 0 || discount > 0 || siblingShares.length === 0) {
         try {
-            await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso });
+            mainSaved = await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso });
         } catch (e) {
             // Backend unreachable/failed — local save below still keeps the
             // UI correct via getFeeRowFinance()'s local fallback.
@@ -7069,7 +7110,7 @@ async function _saveSimpleStudentFeePayment() {
     // Each sibling's share is recorded on that sibling, the same way.
     for (const share of siblingShares) {
         try {
-            await apiRequest("/pay", "POST", {
+            share.saved = await apiRequest("/pay", "POST", {
                 regNo: share.student.regNo || share.student.id, monthKey,
                 amount: share.paid, discount: share.discount, paymentDate: paymentDateIso,
             });
@@ -7090,7 +7131,7 @@ async function _saveSimpleStudentFeePayment() {
             monthKey,
             monthLabel,
             feeType: 'Monthly Fee',
-            method: 'cash',
+            method,
             date: paymentDateStamp,
             notes
         });
@@ -7117,7 +7158,7 @@ async function _saveSimpleStudentFeePayment() {
         const sib = share.student;
         if (!Array.isArray(sib.feePayments)) sib.feePayments = [];
         if (share.paid > 0) {
-            sib.feePayments.push({ amount: share.paid, monthKey, monthLabel, feeType: 'Monthly Fee', method: 'cash',
+            sib.feePayments.push({ amount: share.paid, monthKey, monthLabel, feeType: 'Monthly Fee', method,
                 date: paymentDateStamp, notes: notes ? `${notes} — ${paidVia}` : paidVia });
         }
         if (share.discount > 0) {
@@ -7157,6 +7198,12 @@ async function _saveSimpleStudentFeePayment() {
     // Class-card badges and any dashboard widgets reading 'edu_students'
     // should reflect the new Paid status immediately too.
     renderClassCardGrid();
+
+    if (totalPaid > 0) {
+        const items = [{ student, paid, discount, ledger: mainSaved }]
+            .concat(siblingShares.map(r => ({ student: r.student, paid: r.paid, discount: r.discount, ledger: r.saved })));
+        openFeeReceiptAfterPayment({ items, monthKey, method, notes, advance, dateIso: paymentDateIso });
+    }
 }
 
 function closeAddFeesModal() {
@@ -8023,6 +8070,21 @@ let ievArrears = 0;
 let ievFineAmount = 0;
 let ievFineReason = '';
 
+/** The plain fee lines of a voucher nobody has edited yet, as editable rows. */
+function baseVoucherRows(student, f) {
+    const rows = [];
+    // Fold the named concessions into their matching row's discount so
+    // they aren't silently dropped the moment this gets saved as a
+    // custom breakdown (sibling discount is bundled with tuition since
+    // it isn't tied to a single fee line of its own).
+    const tuitionRowDiscount = (Number(student.tuitionDiscount) || 0) + (Number(student.siblingDiscount) || 0);
+    if (f.tuitionFee   > 0) rows.push({ description: 'Tuition Fee',        period: f.monthLabel, amount: f.tuitionFee,   discount: tuitionRowDiscount });
+    if (f.transportFee > 0) rows.push({ description: 'Transportation Fee', period: f.monthLabel, amount: f.transportFee, discount: Number(student.transportDiscount) || 0 });
+    if (f.otherFee     > 0) rows.push({ description: 'Other Charges',      period: '-',          amount: f.otherFee,     discount: 0 });
+    (f.customCharges || []).forEach(c => rows.push({ description: c.label, period: 'One-time', amount: c.amount, discount: 0 }));
+    return rows;
+}
+
 function openInlineVoucherEditor(studentId, fullName) {
     const students = getRealStudents();
     const student = findStudentExact(students, studentId, fullName);
@@ -8049,16 +8111,7 @@ function openInlineVoucherEditor(studentId, fullName) {
             discount: Number(r.discount) || 0
         }));
     } else {
-        rows = [];
-        // Fold the named concessions into their matching row's discount so
-        // they aren't silently dropped the moment this gets saved as a
-        // custom breakdown (sibling discount is bundled with tuition since
-        // it isn't tied to a single fee line of its own).
-        const tuitionRowDiscount = (Number(student.tuitionDiscount) || 0) + (Number(student.siblingDiscount) || 0);
-        if (f.tuitionFee   > 0) rows.push({ description: 'Tuition Fee',        period: f.monthLabel, amount: f.tuitionFee,   discount: tuitionRowDiscount });
-        if (f.transportFee > 0) rows.push({ description: 'Transportation Fee', period: f.monthLabel, amount: f.transportFee, discount: Number(student.transportDiscount) || 0 });
-        if (f.otherFee     > 0) rows.push({ description: 'Other Charges',      period: '-',          amount: f.otherFee,     discount: 0 });
-        (f.customCharges || []).forEach(c => rows.push({ description: c.label, period: 'One-time', amount: c.amount, discount: 0 }));
+        rows = baseVoucherRows(student, f);
     }
     if (rows.length === 0) rows.push({ description: '', period: '', amount: 0, discount: 0 });
 
@@ -8908,13 +8961,29 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
     const student = findStudentExact(students, studentId, fullName);
     if (!student) return;
 
+    const { payload, hasAdvance } = applyVoucherEditToRecord(list[recIdx], student, studentId, monthKey);
+    saveGeneratedVouchers(list);
+
+    // Push the edited breakdown to the backend row so the Dashboard's
+    // Expected/Pending (sums Finance.netPayable) matches this voucher.
+    // Same payload as recordVoucherGeneration; endpoint is idempotent.
+    try {
+        _backendSave(API_BASE, '/generate-voucher', 'POST', payload)
+            .then(rec => _onVoucherSavedOnServer(hasAdvance, rec));
+    } catch (e) { /* never block the voucher edit if the sync fails */ }
+}
+
+/** Rewrites one generated voucher record from the student's edited rows / arrears, and returns
+ *  what the server's ledger must be told. Used by the single editor above and by
+ *  "Edit Vouchers Together" (bulk-voucher.js), so both always bill the same way. */
+function applyVoucherEditToRecord(record, student, studentId, monthKey) {
     const f = computeFeeBreakdown(student);
     // Read before the snapshot below is replaced: a discount already given in Pay Bill
     // must survive a later voucher edit.
     const spotDiscount = getSpotDiscountThisMonth(student, monthKey);
     const hasAdvance = getFeeAdvanceBalance(student) > 0 || getAdvanceUsedInMonth(student, monthKey) > 0;
-    const billedCharges = (list[recIdx].snapshot && list[recIdx].snapshot.customCharges) || [];
-    list[recIdx].snapshot = {
+    const billedCharges = (record.snapshot && record.snapshot.customCharges) || [];
+    record.snapshot = {
         customCharges: billedCharges,
         // What the edited voucher charged, line by line: next month the live rows are cleared,
         // and the Pending Fees List (fee-list.js) names the arrears from these.
@@ -8932,14 +9001,10 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
         dueDateStr: f.dueDateStr,
         expiryDateStr: f.expiryDateStr
     };
-    saveGeneratedVouchers(list);
 
-    // ===== ADD FROM HERE =====
-    // Push the edited breakdown to the backend row so the Dashboard's
-    // Expected/Pending (sums Finance.netPayable) matches this voucher.
-    // Same payload as recordVoucherGeneration; endpoint is idempotent.
-    try {
-        _backendSave(API_BASE, '/generate-voucher', 'POST', {
+    return {
+        hasAdvance,
+        payload: {
             regNo: studentId,
             monthKey,
             // An edited voucher bills its own rows INSTEAD of tuition/transport/other. Send
@@ -8952,9 +9017,8 @@ function syncVoucherSnapshotForCurrentMonth(studentId, fullName) {
             otherCharges: (Number(f.arrears) || 0) + (f.isCustom ? 0 : (Number(f.otherFee) || 0) + customChargeTotal(f.customCharges)),
             totalDiscountApplied: (Number(f.totalDiscounts) || 0) + spotDiscount,
             totalFineCharged: (Number(f.fineAmount) || 0) + (Number(f.monthlyFineTotal) || 0)
-        }).then(rec => _onVoucherSavedOnServer(hasAdvance, rec));
-    } catch (e) { /* never block the voucher edit if the sync fails */ }
-    // ===== ADD UNTIL HERE =====
+        }
+    };
 }
 function recordVoucherGeneration(student, source = 'individual', importPrevious = true) {
     const monthKey = getCurrentFeeMonthKey();
@@ -9894,9 +9958,8 @@ async function printStudentsSequentially(students, emptyMessage, combineSiblings
             _pvShowPrintedPrompt(markedKeys);
         };
         window.addEventListener('afterprint', showPrompt);
-        setTimeout(() => {
-            preparePrintLayout();
-            window.print();
+        setTimeout(async () => {
+            await printPrintArea('voucher', voucherPaperNow(preparePrintLayout()));
             // Fallback for browsers that don't fire afterprint reliably.
             setTimeout(showPrompt, 1000);
         }, 200);
@@ -10647,7 +10710,7 @@ function printCustomFeeVouchers(feeId) {
     }), rec]));
     const html = _sortForPrint([...recordOf.keys()]).map(s => _buildCustomFeeVoucherHTML(fee, recordOf.get(s))).join('<div style="page-break-after:always;"></div>');
     const printArea = document.getElementById('voucher-print-area');
-    if (printArea) { printArea.innerHTML = html; preparePrintLayout(); window.print(); }
+    if (printArea) { printArea.innerHTML = html; printPrintArea('voucher', voucherPaperNow(preparePrintLayout())); }
 }
 
 /* ── Fee Defaulter Page ──────────────────────────────────── */
@@ -11199,8 +11262,9 @@ async function submitFdPayment() {
     // remaining-balance math (current month via computeFeeBreakdown, past
     // months via _getHistoricalMonthFinance) reads student.feePayments
     // directly, so the local write below is what actually clears this row.
+    let saved = null;
     try {
-        await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: amountToApply, discount: 0 });
+        saved = await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: amountToApply, discount: 0 });
     } catch (e) { /* local save below still clears it from this list */ }
 
     if (!Array.isArray(student.feePayments)) student.feePayments = [];
@@ -11218,6 +11282,10 @@ async function submitFdPayment() {
     _toast(`Rs. ${amountToApply.toLocaleString()} recorded for ${studentName}.`, 'success');
     closeFdPayModal();
     loadFeeDefaulters();
+    openFeeReceiptAfterPayment({
+        items: [{ student, paid: amountToApply, discount: 0, ledger: saved }],
+        monthKey, method: 'cash', notes: '', advance: 0, dateIso: _todayIsoDate()
+    });
 }
 
 window.openFdPayModal = openFdPayModal;

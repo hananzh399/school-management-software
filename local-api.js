@@ -526,6 +526,7 @@
     voucherCopyNames: null, voucherStudentFields: null,   // JSON text; null = standard copy names / standard four details
     voucherTwoPerPage: false,                             // two students on one A4 page (2 copies only)
     voucherPaper: 'a4',                                   // 'a4' | 'thermal80' | 'thermal58'
+    receiptPaperStudent: null, receiptPaperStaff: null,   // fee receipt / salary slip; null = same paper as the vouchers
     voucherSortBy: 'random', voucherSortClassWise: true,  // print order of vouchers
     voucherQrEnabled: false, voucherQrImage: null,        // payment QR code printed instead of the student photo ('' = removed)
     payPenaltyType: 'percent', payPenaltyValue: 3, payBonus: 1000,
@@ -593,6 +594,7 @@
     SETTINGS_SOCIAL.forEach(function (k) { if (typeof inc[k] === 'string') next[k] = inc[k]; });
     if (typeof inc.voucherTwoPerPage === 'boolean') next.voucherTwoPerPage = inc.voucherTwoPerPage;
     if (/^(a4|thermal80|thermal58)$/.test(inc.voucherPaper)) next.voucherPaper = inc.voucherPaper;
+    ['receiptPaperStudent', 'receiptPaperStaff'].forEach(function (k) { if (/^(a4|thermal80|thermal58)$/.test(inc[k])) next[k] = inc[k]; });
     // Voucher print order: written only when sent, like the server does.
     if (typeof inc.voucherSortBy === 'string') {
       if (!/^(random|regNo|rollNo|custom_[a-z0-9_]{1,50})$/.test(inc.voucherSortBy)) return fail(400, 'bad_sort', 'This print order is not available.');

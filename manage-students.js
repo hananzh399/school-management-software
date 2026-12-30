@@ -1126,24 +1126,21 @@ function getStandardFeeForClass(className) {
     return c ? Number(c.fee) || 0 : 0;
 }
 
-/** Lookup annual fund amount for a given class (falls back to first class's fund). */
-function getAnnualFundForClass(className) {
-    const map = getClassConfigMap();
-    if (className && map[className] && map[className].fund != null) {
-        return Number(map[className].fund) || 0;
-    }
-    const first = getClassConfigs()[0];
-    return first ? Number(first.fund) || 0 : 0;
-}
-
 // Back-compat shims (read live from settings each access)
 const CLASS_STANDARD_FEES = new Proxy({}, {
     get: (_t, prop) => getStandardFeeForClass(prop),
     has: (_t, prop) => prop in getClassConfigMap(),
 });
-// ANNUAL_FUND_AMOUNT is now resolved per-class via getAnnualFundForClass().
-// Kept as a getter for any legacy reads (returns the first class's fund).
-const ANNUAL_FUND_AMOUNT = getAnnualFundForClass();
+
+/** The student's own other fees. Rows typed on a voucher in Fees & Finance are kept in the same
+ *  column but belong to that one month's voucher, so they are not part of the profile. */
+function studentOwnOtherFees(s) {
+    if (s.voucherCustomFees === true || s.voucherCustomFees === 'true') return [];
+    try {
+        const rows = JSON.parse(s.otherFeesData || '[]');
+        return Array.isArray(rows) ? rows : [];
+    } catch (e) { return []; }
+}
 
 // --- GLOBAL STATE & CONFIGURATION ---
 const DB_KEY        = 'edu_students';
@@ -2041,10 +2038,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const otherFeesContainer = document.getElementById('other-fees-container');
     const otherFeesDataHidden= document.getElementById('other-fees-data');
 
-    // UI References: Annual Fund
-    const annualFundEnabled = document.getElementById('annual-fund-enabled');
-    const annualFundPanel   = document.getElementById('annual-fund-panel');
-    const annualFundAmount  = document.getElementById('annual-fund-amount');
 
     // (Orphan filter state now declared at top-level scope — see above)
 
@@ -2210,13 +2203,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 resetOtherFeesUI([]);
                 performFinancialAudit();
-
-                // Reset annual fund
-                if (annualFundEnabled) {
-                    annualFundEnabled.checked = false;
-                    if (annualFundPanel) annualFundPanel.style.display = 'none';
-                    if (annualFundAmount) annualFundAmount.value = ANNUAL_FUND_AMOUNT;
-                }
             }
         }
 
@@ -2461,13 +2447,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // ── ANNUAL FUND TOGGLE ───────────────────────────────────────────────────
-    if (annualFundEnabled) {
-        annualFundEnabled.addEventListener('change', function() {
-            annualFundPanel.style.display = this.checked ? 'block' : 'none';
-        });
-    }
-
     // ── CLASS / SECTION DROPDOWNS — POPULATED FROM SETTINGS ─────────────────
     const classSelect   = admissionForm ? admissionForm.querySelector('[name="studentClass"]') : null;
     const sectionSelect = document.getElementById('section-select');
@@ -2545,11 +2524,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Auto-populate standard tuition fee from settings
                 const classFee = getStandardFeeForClass(this.value);
                 feeStandard.value = classFee;
-
-                // Auto-populate annual fund amount from settings
-                if (annualFundAmount) {
-                    annualFundAmount.value = getAnnualFundForClass(this.value);
-                }
 
                 performFinancialAudit();
             }
@@ -4819,7 +4793,7 @@ if (certUploadInput) {
         const booksFee = parseFloat(s.booksFee || 0);
         const booksDiscount = parseFloat(s.booksDiscount || 0);
         let otherFeesArr = [];
-        try { otherFeesArr = JSON.parse(s.otherFeesData || '[]'); } catch (e) { otherFeesArr = []; }
+        otherFeesArr = studentOwnOtherFees(s);
         otherFeesArr = otherFeesArr.filter(f => (parseFloat(f.amount || 0) > 0 || parseFloat(f.discount || 0) > 0));
 
         const otherFeeRowsHtml = otherFeesArr.map(f => `
@@ -7654,10 +7628,6 @@ ${pagesHtml}
                 const net = (num(s.standardFee) + num(s.admissionFee) + num(s.transportFee) + Math.max(0, num(s.arrears)))
                           - (num(s.tuitionDiscount) + num(s.transportDiscount) + num(s.siblingDiscount));
                 s.netPayable = Math.max(0, net).toFixed(0);
-                // Annual fund is also set per class in Settings.
-                if (s.annualFundEnabled === 'on' || s.annualFundEnabled === true) {
-                    s.annualFundAmount = getAnnualFundForClass(destClass);
-                }
                 // Tuition is now carried by standardFee alone. A leftover
                 // "Tuition Fee" row in the student's Other Fees list (the old
                 // class's amount) would show up as a second, stale Tuition Fee
@@ -8112,14 +8082,6 @@ ${pagesHtml}
                 ? '<i class="fas fa-book-open"></i> Hide Books Fee'
                 : '<i class="fas fa-book"></i> Take Books';
         }
-    }
-
-    // Annual fund — restore state
-    if (annualFundEnabled) {
-        const hasAnnual = student.annualFundEnabled === 'on' || student.annualFundEnabled === true;
-        annualFundEnabled.checked = hasAnnual;
-        if (annualFundPanel) annualFundPanel.style.display = hasAnnual ? 'block' : 'none';
-        if (annualFundAmount) annualFundAmount.value = ANNUAL_FUND_AMOUNT;
     }
 
     // Other fees rows
@@ -8610,7 +8572,7 @@ ${pagesHtml}
         // ── Other fees rows ──
         let otherFeesRows = '';
         let otherFeesArr = [];
-        try { otherFeesArr = JSON.parse(s.otherFeesData || '[]'); } catch (e) { otherFeesArr = []; }
+        otherFeesArr = studentOwnOtherFees(s);
         otherFeesArr.forEach(f => {
             // Skip placeholder / empty rows: must have at least a real amount or a discount > 0
             const amt  = parseFloat(f.amount   || 0);

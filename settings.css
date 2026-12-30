@@ -3005,3 +3005,26 @@ a.btn-outline.web-btn-sm { text-decoration: none; display: inline-flex; align-it
   .sv-three .sv-qr img { width: 80px; height: 80px; }
   .sv-three .sv-meta, .sv-three .sv-grid { grid-template-columns: 1fr; }
 }
+
+/* ── Receipt Printing ── */
+.fin-hub-icon--receipt { background: rgba(13, 148, 136, 0.13); color: #0d9488; }
+.vq-wrap .var-item[hidden] { display: none; }
+.rcpt-preview-title { font-size: 13px; font-weight: 700; color: var(--text-main, #0f172a); }
+.rcpt-preview { padding: 16px; border-radius: 12px; background: #94a3b8; overflow: auto; direction: ltr; }
+.rcpt-paper { width: fit-content; margin: 0 auto; background: #fff; box-shadow: 0 6px 20px rgba(15, 23, 42, .28); }
+.rcpt-paper--a4 { width: 210mm; min-height: 297mm; padding: 12mm; box-sizing: border-box; }
+
+/* ── Printer choice (direct-print.js) ── */
+.dp-box { padding: 14px 16px; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; }
+.dp-box[hidden] { display: none; }
+.dp-switch-card:has(> div:empty), .dp-switch-voucher:has(> div:empty) { display: none; }
+.dp-switch-voucher { margin-top: 20px; border-top: 1px solid var(--border, #cbd5e1); }
+.dp-voucher-wrap:has(> .dp-box[hidden]), .dp-voucher-wrap:has(> div:empty) { display: none; }
+.dp-label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 700; color: var(--text-main, #0f172a); }
+.dp-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.dp-row select { flex: 1 1 260px; min-width: 0; }
+.dp-row .btn-outline:disabled { opacity: .5; }
+.dp-status { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-muted, #64748b); }
+.dp-status.is-good { color: #16a34a; }
+.dp-status.is-bad { color: #dc2626; }
+.dp-status a { color: var(--green, #16a34a); font-weight: 700; }

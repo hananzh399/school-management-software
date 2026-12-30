@@ -9,9 +9,10 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=20261230a"></script>
+<script src="admin-i18n.js?v=20261231b"></script>
 <link rel="stylesheet" href="manage-staff.css">
-    <link rel="stylesheet" href="manage-finance.css?v=20261230a">
+    <link rel="stylesheet" href="manage-finance.css?v=20261230d">
+    <link rel="stylesheet" href="slips.css?v=20261230a">
     <link rel="stylesheet" href="mobile-ui.css?v=3">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
 
@@ -20,11 +21,11 @@
     <script>(function(){const s=localStorage.getItem('eduflow-theme');const t=(s==='light'||s==='dark')?s:'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
     <script src="input-validation.js"></script>
 <script src="access-control.js?v=20261222a"></script>
-<script src="portal-guard.js?v=20261229d"></script>
+<script src="portal-guard.js?v=20261230b"></script>
 <script src="school-mode.js"></script>
 <script src="auto-refresh.js"></script>
 <script src="local-db.js"></script>
-<script src="local-api.js?v=20261230a"></script>
+<script src="local-api.js?v=20261230b"></script>
 <script src="push.js"></script>
 <script src="app-bars.js"></script>
 <link rel="stylesheet" href="select-fix.css?v=1">
@@ -177,6 +178,9 @@
                         <button type="button" class="btn-global-action btn-nextmonth-global" id="btn-reset-next-month" onclick="resetFeesForNextMonth()" title="Move the fee cycle forward so next month's vouchers can be generated" data-i18n-title="fin.moveNextTitle">
                             <i class="fas fa-forward"></i> <span data-i18n="fin.moveNextMonth">Move to Next Month</span>
                         </button>
+                        <button type="button" class="btn-global-action btn-bulkedit" id="btn-bulk-edit-global" style="display:none;" onclick="openBulkVoucherModal()">
+                            <i class="fas fa-layer-group"></i> <span data-i18n="fin.bulkEdit">Edit Vouchers Together</span>
+                        </button>
                         <button type="button" class="btn-global-action btn-print-global" id="btn-print-vouchers-global" onclick="openPrintVouchersModal()">
                             <i class="fas fa-print"></i> <span data-i18n="fin.printVouchers">Print Vouchers</span>
                         </button>
@@ -241,6 +245,9 @@
                     <div class="class-level-actions">
                         <button type="button" class="btn-global-action btn-record-class" id="btn-fee-record-class" onclick="openFeeRecordList()">
                             <i class="fas fa-history"></i> <span data-i18n="fin.feeRecord">Fee Record</span>
+                        </button>
+                        <button type="button" class="btn-global-action btn-bulkedit" id="btn-bulk-edit-class" style="display:none;" onclick="openBulkVoucherModal(currentFeeClassName)">
+                            <i class="fas fa-layer-group"></i> <span data-i18n="fin.bulkEdit">Edit Vouchers Together</span>
                         </button>
                         <button type="button" class="btn-global-action btn-print-class" id="btn-print-class" onclick="openPrintVouchersForClass()">
                             <i class="fas fa-print"></i> <span data-i18n="fin.printVouchers">Print Vouchers</span>
@@ -1312,6 +1319,8 @@
                         <i class="fas fa-plus"></i> <span data-i18n="fin.addRow">Add Row</span>
                     </button>
 
+                    <p class="bv-hint" data-i18n="fin.rowsThisMonth">These rows are for this month only. Next month's voucher starts again with the normal fees.</p>
+
                     <div class="iev-note-section">
                         <label for="iev-note-input" class="iev-note-label">
                             <i class="fas fa-sticky-note"></i> Note on Voucher
@@ -1324,6 +1333,97 @@
                 <div class="iev-footer">
                     <button class="action-back-btn" onclick="closeInlineVoucherEditor()"><i class="fas fa-times"></i> <span data-i18n="fin.cancel">Cancel</span></button>
                     <button class="btn-primary iev-save-btn" onclick="ievSave()"><i class="fas fa-check"></i> Save Voucher</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================== EDIT VOUCHERS TOGETHER (bulk-voucher.js) ===================== -->
+        <div id="bv-modal" class="voucher-modal-overlay" style="display:none;">
+            <div class="voucher-modal-box iev-box bv-box">
+                <div class="voucher-modal-header iev-header">
+                    <div class="iev-header-left">
+                        <div class="iev-header-icon"><i class="fas fa-layer-group"></i></div>
+                        <div>
+                            <h3 data-i18n="fin.bulkEdit">Edit Vouchers Together</h3>
+                            <p class="iev-header-sub"><span data-i18n="fin.month">Month</span>: <strong id="bv-month"></strong></p>
+                        </div>
+                    </div>
+                    <button class="afm-close-btn" onclick="closeBulkVoucherModal()" aria-label="Close" data-i18n-aria="fin.closeAria"><i class="fas fa-times"></i></button>
+                </div>
+
+                <div class="voucher-modal-scroll iev-scroll">
+                    <div class="bv-scope">
+                        <label><span data-i18n="fin.class">Class</span>
+                            <select id="bv-class" class="bv-field" onchange="bvClassChanged()"></select></label>
+                        <label><span data-i18n="fin.bvSection">Section</span>
+                            <select id="bv-section" class="bv-field" onchange="bvScopeChanged()"></select></label>
+                        <p id="bv-scope-note" class="bv-hint"></p>
+                    </div>
+                    <label class="bv-check" id="bv-skip-paid-row">
+                        <input type="checkbox" id="bv-skip-paid" onchange="bvScopeChanged()">
+                        <span id="bv-skip-paid-text"></span>
+                    </label>
+
+                    <h4 class="bv-title" data-i18n="fin.bvAddRows">Add rows to every voucher</h4>
+                    <p class="bv-hint" data-i18n="fin.rowsThisMonth">These rows are for this month only. Next month's voucher starts again with the normal fees.</p>
+                    <table class="iev-table">
+                        <thead>
+                            <tr>
+                                <th style="width:34%;" data-i18n="fin.description">Description</th>
+                                <th style="width:22%;" data-i18n="fin.period">Period</th>
+                                <th style="width:18%;">Amount</th>
+                                <th style="width:18%;" data-i18n="fin.discount">Discount</th>
+                                <th style="width:8%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="bv-new-rows"></tbody>
+                    </table>
+                    <button type="button" class="iev-add-row-btn" onclick="bvAddRow()">
+                        <i class="fas fa-plus"></i> <span data-i18n="fin.addRow">Add Row</span>
+                    </button>
+
+                    <h4 class="bv-title" data-i18n="fin.bvExisting">Change rows already on the vouchers</h4>
+                    <p class="bv-hint" data-i18n="fin.bvExistingHint">Leave a box empty to keep each student's own value.</p>
+                    <table class="iev-table bv-existing">
+                        <thead>
+                            <tr>
+                                <th style="width:30%;" data-i18n="fin.description">Description</th>
+                                <th style="width:20%;" data-i18n="fin.period">Period</th>
+                                <th style="width:19%;" data-i18n="fin.bvNewAmount">New amount</th>
+                                <th style="width:19%;" data-i18n="fin.bvNewDiscount">New discount</th>
+                                <th style="width:12%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="bv-old-rows"></tbody>
+                    </table>
+
+                    <h4 class="bv-title" data-i18n="fin.bvArrears">Previous arrears</h4>
+                    <div class="bv-inline">
+                        <select id="bv-arrears-mode" class="bv-field" onchange="bvModeChanged()">
+                            <option value="" data-i18n="fin.bvNoChange">No change</option>
+                            <option value="set" data-i18n="fin.bvArrSet">Set the same amount for everyone</option>
+                            <option value="add" data-i18n="fin.bvArrAdd">Add to each student's arrears</option>
+                            <option value="less" data-i18n="fin.bvArrLess">Take off each student's arrears</option>
+                        </select>
+                        <input type="number" min="0" id="bv-arrears" class="bv-field" placeholder="Rs. 0" oninput="bvPreviewSoon()" style="display:none;">
+                    </div>
+
+                    <h4 class="bv-title" data-i18n="fin.bvNote">Note on voucher</h4>
+                    <div class="bv-inline">
+                        <select id="bv-note-mode" class="bv-field" onchange="bvModeChanged()">
+                            <option value="" data-i18n="fin.bvNoChange">No change</option>
+                            <option value="set" data-i18n="fin.bvNoteSet">Write this note on every voucher</option>
+                            <option value="clear" data-i18n="fin.bvNoteClear">Remove the note</option>
+                        </select>
+                    </div>
+                    <textarea id="bv-note" class="iev-note-input" rows="3" style="display:none;"
+                        placeholder="Shown at the bottom of every printed voucher"></textarea>
+                </div>
+
+                <div class="bv-preview" id="bv-preview"></div>
+                <div class="iev-footer">
+                    <button class="action-back-btn" onclick="closeBulkVoucherModal()"><i class="fas fa-times"></i> <span data-i18n="fin.cancel">Cancel</span></button>
+                    <button class="btn-primary iev-save-btn" id="bv-apply" onclick="bvApply()"><i class="fas fa-check"></i> <span id="bv-apply-text"></span></button>
                 </div>
             </div>
         </div>
@@ -1394,6 +1494,7 @@
                                         <th>Balance</th>
                                         <th data-i18n="fin.status">Status</th>
                                         <th>Paid On</th>
+                                        <th>Receipt</th>
                                     </tr>
                                 </thead>
                                 <tbody id="fr-month-body"></tbody>
@@ -1439,6 +1540,26 @@
                     </div>
                 </div>
                 <div id="ssl-view"></div>
+            </div>
+        </div>
+
+        <!-- Fee Receipt (fee-receipt.js) -->
+        <div id="fee-receipt-modal" class="voucher-modal-overlay" style="display:none;">
+            <div class="voucher-modal-box ssl-box">
+                <div class="voucher-modal-header">
+                    <h3><i class="fas fa-receipt"></i> <span data-i18n="fin.feeReceipt">Fee Receipt</span></h3>
+                    <button type="button" class="afm-close-btn fl-close" onclick="closeFeeReceipt()" aria-label="Close"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="ssl-bar">
+                    <div id="frc-done" class="ssl-done"><i class="fas fa-check-circle"></i> Payment saved. Print the receipt or send it to the parent.</div>
+                    <label>Paper <select id="frc-paper" onchange="pickFeeReceiptPaper(this.value)"></select></label>
+                    <div class="ssl-actions fl-actions">
+                        <button type="button" onclick="printFeeReceipt()"><i class="fas fa-print"></i> Print</button>
+                        <button type="button" class="fl-wa" onclick="sendFeeReceipt('whatsapp')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+                        <button type="button" onclick="sendFeeReceipt('share')"><i class="fas fa-share-alt"></i> Share</button>
+                    </div>
+                </div>
+                <div id="frc-view" class="ssl-view"></div>
             </div>
         </div>
 
@@ -2123,8 +2244,12 @@
 </div>
 
     <script src="shared-data.js"></script>
-    <script src="manage-finance.js?v=20261230a"></script>
-    <script src="salary-slip.js?v=20261230a"></script>
+    <script src="direct-print.js?v=20261231b"></script>
+    <script src="manage-finance.js?v=20261231a"></script>
+    <script src="bulk-voucher.js?v=20261230a"></script>
+    <script src="slip-templates.js?v=20261230a"></script>
+    <script src="salary-slip.js?v=20261231a"></script>
+    <script src="fee-receipt.js?v=20261231a"></script>
     <script src="fee-list.js?v=20261229c"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=3"></script>

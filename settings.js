@@ -668,6 +668,54 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+// ── Receipt Printing: paper of the fee receipt and the salary slip ─────────────
+// The previews are the real templates (slip-templates.js) filled with invented details.
+const RECEIPT_KINDS = { student: 'fee', staff: 'salary' };
+let _receiptPaperTouched = false;
+
+/** 'a4' | 'thermal80' | 'thermal58' */
+function currentReceiptPaper(kind) {
+  return document.getElementById('rcpt-' + kind + '-thermal').checked ? document.getElementById('rcpt-' + kind + '-roll').value : 'a4';
+}
+
+function loadReceiptPapers() {
+  const s = _serverSettings || {};
+  const valid = (p) => /^(a4|thermal80|thermal58)$/.test(p || '');
+  Object.keys(RECEIPT_KINDS).forEach(kind => {
+    const own = kind === 'student' ? s.receiptPaperStudent : s.receiptPaperStaff;
+    const paper = valid(own) ? own : (valid(s.voucherPaper) ? s.voucherPaper : 'a4');   // not chosen yet: as the vouchers
+    document.getElementById('rcpt-' + kind + (paper === 'a4' ? '-a4' : '-thermal')).checked = true;
+    if (paper !== 'a4') document.getElementById('rcpt-' + kind + '-roll').value = paper;
+  });
+  renderReceiptPreviews();
+}
+
+function renderReceiptPreviews() {
+  const s = _serverSettings || {};
+  const adm = window.SoftSchoolAdmin && window.SoftSchoolAdmin.getCurrentSchool ? window.SoftSchoolAdmin.getCurrentSchool() || {} : {};
+  const school = { name: adm.name || s.schoolName || 'Your School Name', logo: adm.logo || '' };
+  const contact = [s.schoolAddress, s.schoolPhone && 'Ph: ' + s.schoolPhone].filter(v => String(v || '').trim());
+  Object.keys(RECEIPT_KINDS).forEach(kind => {
+    const paper = currentReceiptPaper(kind), box = document.getElementById('rcpt-' + kind + '-preview');
+    document.getElementById('rcpt-' + kind + '-roll-item').hidden = paper === 'a4';
+    const slip = SlipTemplates.html(RECEIPT_KINDS[kind], SlipTemplates.sample(RECEIPT_KINDS[kind], school, contact), paper);
+    box.innerHTML = '<div class="rcpt-paper' + (paper === 'a4' ? ' rcpt-paper--a4' : '') + '">' + slip + '</div>';
+    if (!box.clientWidth) return;                          // page not open yet: drawn again when it opens
+    const sheet = box.firstElementChild;                   // real size, shrunk to fit
+    sheet.style.zoom = Math.min(paper === 'a4' ? 0.8 : 1, (box.clientWidth - 32) / sheet.offsetWidth);
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Printers of this computer (direct-print.js): one switch, shown on both pages, and a choice for each kind of paper.
+  ['dp-switch-receipts', 'dp-switch-vouchers'].forEach(id => DirectPrint.mountSwitch(document.getElementById(id)));
+  ['voucher', 'feeReceipt', 'salarySlip'].forEach(kind => DirectPrint.mountPicker(document.getElementById('dp-box-' + kind), kind));
+
+  const page = document.getElementById('fin-sub-receipts');
+  if (page) page.addEventListener('change', () => { _receiptPaperTouched = true; renderReceiptPreviews(); });   // saved by the page's auto-save
+  window.addEventListener('resize', () => { if (page && page.classList.contains('active')) renderReceiptPreviews(); });
+});
+
 const DEFAULT_TEACHERS = [
   { name: 'Ayesha Siddiqui', subject: 'Mathematics',   salary: 28000, penaltyType: 'percent', penaltyValue: 3.5, bonus: 1500 },
   { name: 'Tariq Mehmood',   subject: 'English',       salary: 26000, penaltyType: 'percent', penaltyValue: 3,   bonus: 1000 },
@@ -1244,6 +1292,7 @@ function switchTab(name, btn) {
 //      vouchers    → billing month cutoff day
 //      sibling-pay → pay all siblings' fees from one sibling (on/off)
 //    staff-pay     → global pay variables (leave penalty, bonus)
+//    receipts      → paper of the fee receipt and the salary slip, with a preview
 //  The inputs keep their old ids, so loading and auto-save are unchanged.
 // ═══════════════════════════════════════════════
 const FINANCE_PAGES = {            // page → the page its Back button returns to (null = Fees & Finance menu)
@@ -1252,6 +1301,7 @@ const FINANCE_PAGES = {            // page → the page its Back button returns 
   'vouchers':     'student-fees',
   'sibling-pay':  'student-fees',
   'staff-pay':    null,
+  'receipts':     null,
 };
 
 function openFinanceSub(page) {
@@ -1262,6 +1312,8 @@ function openFinanceSub(page) {
     const el = document.getElementById('fin-sub-' + p);
     if (el) el.classList.toggle('active', p === page);
   });
+  if (page === 'receipts') renderReceiptPreviews();
+  if (page === 'receipts' || page === 'vouchers') DirectPrint.opened();
   if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -2093,6 +2145,7 @@ function loadLateFee() {
   syncLateFeePrefix();
   updateLateFeePreview();
   loadVoucherPrint();
+  loadReceiptPapers();
 }
 
 function toggleLateFee() {
@@ -2745,6 +2798,8 @@ async function saveAll(opts = {}) {
     ...(_serverSettings ? {
       voucherTwoPerPage: _twoPerPageOn(),
       voucherPaper: currentVoucherPaper(),
+      receiptPaperStudent: currentReceiptPaper('student'),
+      receiptPaperStaff: currentReceiptPaper('staff'),
       voucherSortBy: document.getElementById('voucher-sort-by').value || 'random',
       voucherSortClassWise: document.getElementById('voucher-sort-classwise').checked,
     } : {}),
@@ -2785,6 +2840,10 @@ async function saveAll(opts = {}) {
 
     if (payload.voucherPaper && payload.voucherPaper !== 'a4' && saved && saved.voucherPaper === undefined) {
       showToast(Tp('set.paperOldServer', 'Thermal paper was not saved: the server has to be updated first.'), 'error');
+    }
+
+    if (payload.receiptPaperStudent && saved && saved.receiptPaperStudent === undefined && _receiptPaperTouched) {
+      showToast(Tp('set.rcptOldServer', 'The receipt paper was not saved: the server has to be updated first.'), 'error');
     }
 
     showBadge();

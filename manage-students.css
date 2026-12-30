@@ -5506,7 +5506,6 @@ select option {
     .image-preview-circle { width: 112px; height: 112px; }
     .form-radio-option { min-width: 0; flex: 1 1 100%; }
     .certificate-upload-zone { padding: 20px 14px; }
-    #annual-fund-panel { padding: 14px !important; }
 
     /* Pin Cancel / Finalize Admission to the bottom of the form.
        (Form padding is moved onto its children so `bottom:0` is unambiguous.) */
