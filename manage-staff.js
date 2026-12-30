@@ -2644,6 +2644,7 @@ function renderFormFields(category) {
         html += createInput('f-staff-id', 'Teacher ID', 'text', false, false, true);
         html += createInput('f-name', 'Teacher Name');
         html += buildGenderField('Male');
+        html += createInput('f-department', 'Department (e.g. Science, Administration, Supervision)', 'text', false, false);
         html += buildGuardianField('Father', '');
         html += createInput('f-qualification', 'Qualification');
         html += createInput('f-teacher-role', 'Designation (e.g. Principal, Lecturer, Teacher)', 'text', false, false);
@@ -2662,6 +2663,7 @@ function renderFormFields(category) {
         html += createInput('f-staff-id', 'Staff ID', 'text', false, false, true);
         html += createInput('f-name', 'Staff Name');
         html += buildGenderField('Male');
+        html += createInput('f-department', 'Department (e.g. Science, Administration, Supervision)', 'text', false, false);
         html += buildGuardianField('Father', '');
         html += createInput('f-job', 'Job Title / Rank');
         html += createInput('f-startTime', 'Start Time', 'time');
@@ -2773,6 +2775,8 @@ function openEditForm() {
     const gName = document.getElementById('f-guardian-name');
     if (gName) gName.value = staff.guardianName || '';
 
+    const _dpEl = document.getElementById('f-department'); if (_dpEl) _dpEl.value = staff.category || '';
+
     if (currentCategory === 'Teaching') {
         document.getElementById('f-qualification').value = staff.qualification || '';
         const _trEl = document.getElementById('f-teacher-role'); if (_trEl) _trEl.value = staff.teacherRole || '';
@@ -2869,6 +2873,7 @@ function handleFormSubmit(e) {
     }
 
     let newData = {
+        category: ((document.getElementById('f-department') || {}).value || '').trim().slice(0, 100),
         name: staffCheck.values.name,
         gender: document.getElementById('f-gender').value,
         guardianType: _guardianType,
@@ -3033,6 +3038,7 @@ function showProfileView(staffId, category) {
     if (category === 'Teaching') {
         grid.innerHTML += createItem('Qualification', staff.qualification);
         grid.innerHTML += createItem('Designation', staff.teacherRole);
+        grid.innerHTML += createItem('Department', SSValidate.escapeHtml(staff.category || '—'));
         grid.innerHTML += createItem('Subjects & Classes', buildSubjectClassReadonly(staff), true, true);
         grid.innerHTML += createItem('Class Incharge', staff.incharge || 'Not assigned', true);
         grid.innerHTML += createItem('Gender', TV(staff.gender));
@@ -4003,7 +4009,7 @@ function sidcData(s) {
 }
 function sidcBuildCardHtml(s, category, qrPlaceholderId) {
     return IDT.front(Object.assign(sidcData(s), { qrId: qrPlaceholderId, rows: [
-        ['briefcase', 'Designation', category === 'Teaching' ? s.teacherRole : s.job], ['building', 'Department', category],
+        ['briefcase', 'Designation', category === 'Teaching' ? s.teacherRole : s.job], ...(s.category ? [['building', 'Department', s.category]] : []),
         ['id-card', 'CNIC', s.cnic], ['phone', 'Contact', s.phone], ['location-dot', 'Address', s.address]] }));
 }
 function sidcBuildBackCardHtml(s) {
