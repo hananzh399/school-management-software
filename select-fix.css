@@ -1,0 +1,4 @@
+/* Native dropdown lists: background and text must be set together */
+select option,select optgroup{background-color:#fff!important;color:#111827!important}
+:root[data-theme="dark"] select{color-scheme:dark}
+:root[data-theme="dark"] select option,:root[data-theme="dark"] select optgroup{background-color:#151c2c!important;color:#e8edf5!important}

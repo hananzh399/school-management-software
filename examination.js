@@ -678,21 +678,58 @@
 .doc{position:relative}
 .doc .wm{position:absolute;left:0;right:0;top:230px;text-align:center;opacity:.07;pointer-events:none}
 .doc .wm img{width:300px;max-width:60%}.doc .wm b{display:block;font-size:34px;text-transform:uppercase}
-.doc .tpl{--c:#17477e;position:relative;overflow:hidden;padding:26px 30px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.doc .tpl>*:not(.wm){position:relative;z-index:1}
-.doc .tpl:before,.doc .tpl:after{content:"";position:absolute;z-index:0}
-.doc .tpl h1{color:var(--c)}.doc .tpl th{background:var(--c);color:#fff;border-color:var(--c)}
-.doc .tpl dl{grid-template-columns:auto 1fr auto 1fr auto 1fr;font-size:12.5px}
-.doc .t1:before{width:190px;height:190px;border-radius:50%;left:-120px;top:-110px;background:#fff;border:26px solid #1b75bc}
-.doc .t1:after{left:0;right:0;bottom:0;height:8px;background:#17477e}
-.doc .t2{--c:#14213d}
-.doc .t2:before{width:70px;height:340px;left:-52px;bottom:-60px;border-radius:50%;background:#14213d;border-right:14px solid #7ab530}
-.doc .t2:after{width:70px;height:300px;right:-52px;top:-50px;border-radius:50%;background:#14213d;border-left:14px solid #7ab530}
-.doc .t3{--c:#7a1f2b;border:8px double #7a1f2b}
-.doc .t4{--c:#0f6b66;border:1px solid #0f6b66}
-.doc .t4:before{left:0;right:0;top:0;height:12px;background:#0f6b66}
-.doc .t4:after{left:0;right:0;bottom:0;height:8px;background:#c99a2e}
-.doc .t5{--c:#4b3f91;border:0;border-left:12px solid #4b3f91}
+.doc .tpl{--c:#17477e;--a:#1b9ad6;--s:#eef4fb;position:relative;overflow:hidden;padding:28px 32px 34px;font-family:Arial,Helvetica,sans-serif}
+.doc .tpl,.doc .tpl *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.doc .tpl>*:not(.wm):not(.dx){position:relative;z-index:1}
+.doc .tpl .dx{position:absolute;display:none;z-index:0}
+.doc .tpl .doc-head{gap:16px;min-height:92px}
+.doc .tpl .doc-head img{width:84px;height:84px;border-radius:50%;background:#fff;border:4px solid var(--a);padding:4px}
+.doc .tpl h1{color:var(--c);font:700 25px Georgia,'Times New Roman',serif}
+.doc .tpl .sub{display:table;margin:8px auto 14px;background:var(--c);color:#fff;padding:5px 26px;border-radius:20px;font-size:13px;letter-spacing:.5px}
+.doc .tpl .st,.doc .tpl .rs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.doc .tpl .st>div{flex:1 1 28%;background:var(--s);border-left:4px solid var(--a);padding:6px 10px;border-radius:4px}
+.doc .tpl small{display:block;font-size:10px;color:#5b6475}
+.doc .tpl .st b{font-size:13.5px}
+.doc .tpl table{font-size:13px}
+.doc .tpl th{background:var(--c);color:#fff;border-color:var(--c);padding:9px 8px}
+.doc .tpl td{border-color:#cfd6e2;padding:8px}
+.doc .tpl tbody tr:nth-child(even) td{background:var(--s)}
+.doc .tpl td.ok{font-weight:700;color:#14733b}.doc .tpl td.no{font-weight:700;color:#b42318}
+.doc .tpl .rs{margin-top:14px}
+.doc .tpl .rs>div{flex:1;text-align:center;border:2px solid var(--c);border-radius:10px;padding:8px 4px}
+.doc .tpl .rs b{font-size:19px;color:var(--c)}
+.doc .tpl .rs .ok,.doc .tpl .rs .no{background:#14733b;border-color:#14733b}
+.doc .tpl .rs .no{background:#b42318;border-color:#b42318}
+.doc .tpl .rs .ok *,.doc .tpl .rs .no *{color:#fff}
+.doc .tpl .rm{border:1px dashed var(--a);border-radius:8px;padding:10px 12px;font-size:13px}
+
+.doc .t1 .dx{display:block;border-radius:50%}
+.doc .t1 .d1{width:300px;height:300px;left:-175px;top:-165px;background:var(--c)}
+.doc .t1 .d2{width:340px;height:340px;left:-195px;top:-185px;border:10px solid var(--a)}
+.doc .t1 .d3{width:240px;height:90px;right:-90px;bottom:-60px;background:var(--c);border-top:8px solid var(--a)}
+.doc .t1 .doc-head{justify-content:flex-start;text-align:left}
+.doc .t1 .doc-head>div:last-child{flex:1;text-align:center}
+.doc .t2{--c:#14213d;--a:#7ab530;--s:#f2f8e9}
+.doc .t2 .dx{display:block;border-radius:50%}
+.doc .t2 .d1{width:120px;height:460px;right:-96px;top:-120px;background:var(--c);border-left:16px solid var(--a)}
+.doc .t2 .d2{width:120px;height:460px;left:-96px;bottom:-150px;background:var(--c);border-right:16px solid var(--a)}
+.doc .t2{padding-left:46px;padding-right:46px}
+.doc .t3{--c:#6d1830;--a:#c59a2e;--s:#fbf6e9;border:10px solid var(--c);font-family:Georgia,'Times New Roman',serif}
+.doc .t3 .d1{display:block;left:6px;right:6px;top:6px;bottom:6px;border:2px solid var(--a)}
+.doc .t3 .doc-head{flex-direction:column;gap:6px}
+.doc .t3 .sub{border-radius:0;border-left:8px solid var(--a);border-right:8px solid var(--a)}
+.doc .t4{--c:#0b5e59;--a:#e0a526;--s:#ecf7f6;border:2px solid var(--c)}
+.doc .t4 .d1{display:block;left:0;right:0;top:0;height:128px;background:var(--c);border-bottom:8px solid var(--a)}
+.doc .t4 .d3{display:block;left:0;right:0;bottom:0;height:14px;background:var(--c);border-top:5px solid var(--a)}
+.doc .t4 h1{color:#fff}
+.doc .t4 .sub{background:var(--a);color:#1c1c1c;margin-top:12px}
+.doc .t5{--c:#4b3f91;--a:#f0647e;--s:#f3f1fc;border-left:16px solid var(--c)}
+.doc .t5 .dx{display:block;border-radius:50%}
+.doc .t5 .d1{width:220px;height:220px;right:-100px;top:-110px;background:var(--s)}
+.doc .t5 .d2{width:110px;height:110px;right:-35px;top:-45px;background:var(--a)}
+.doc .t5 .doc-head{justify-content:flex-start;text-align:left}
+.doc .t5 .sub{margin-left:0;border-radius:6px}
+.doc .t5 .st>div{border-left:0;border-radius:12px}
 `;
     (function injectDocCss() { const st = document.createElement("style"); st.id = "ex-doc-css"; st.textContent = DOC_CSS; document.head.appendChild(st); })();
 
@@ -2109,12 +2146,14 @@
         return { cards, pos, count: scored.length };
     }
     function cardHtml(s, d, pos, count, term) {
-        return '<div class="doc-rc pg-break ' + tplC() + '">' + docHead("Result Card — " + esc(T(term)) + " " + esc(d.year)) +
-            "<dl><dt>Name</dt><dd>" + esc(s.name) + "</dd><dt>Father</dt><dd>" + esc(s.father || "—") + "</dd><dt>Class</dt><dd>" + esc(clsLabel(s.cls, s.section)) + "</dd><dt>Roll No</dt><dd>" + esc(s.roll || "—") + "</dd><dt>Reg No</dt><dd>" + esc(s.reg) + "</dd><dt>Position</dt><dd>" + (pos ? pos + " of " + count : "—") + "</dd></dl>" +
+        const cell = (k, v) => "<div><small>" + k + "</small><b>" + v + "</b></div>";
+        return '<div class="doc-rc pg-break ' + tplC() + '">' + docHead("Result Card · " + esc(T(term)) + " " + esc(d.year)) +
+            '<div class="st">' + cell("Student", esc(s.name)) + cell("Father", esc(s.father || "—")) + cell("Class", esc(clsLabel(s.cls, s.section))) + cell("Roll No", esc(s.roll || "—")) + cell("Reg No", esc(s.reg)) + cell("Position", pos ? pos + " of " + count : "—") + "</div>" +
             '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th></tr></thead><tbody>' +
-            (d.subs.length ? d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : esc(x.g) + (x.pass ? "" : " (" + T("Fail") + ")")) + "</td></tr>").join("")
+            (d.subs.length ? d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + '</td><td class="' + (x.pass ? "ok" : "no") + '">' + (x.abs ? "—" : esc(x.g) + (x.pass ? "" : " (" + T("Fail") + ")")) + "</td></tr>").join("")
                 : '<tr><td colspan="5">' + T("No published papers for this term") + "</td></tr>") +
-            '</tbody></table><div class="sum"><span>Total: ' + r1(d.got) + " / " + r1(d.out) + "</span><span>" + d.pct.toFixed(1) + "%</span><span>Grade: " + esc(d.g.grade) + "</span><span>" + (d.failed ? T("FAIL") : T("PASS")) + '</span></div><div>Remarks: <b>' + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div>';
+            '</tbody></table><div class="rs">' + cell("Total marks", r1(d.got) + " / " + r1(d.out)) + cell("Percentage", d.pct.toFixed(1) + "%") + cell("Grade", esc(d.g.grade)) +
+            '<div class="' + (d.failed ? "no" : "ok") + '"><small>Result</small><b>' + (d.failed ? T("FAIL") : T("PASS")) + '</b></div></div><div class="rm">Remarks: <b>' + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div><i class="dx d1"></i><i class="dx d2"></i><i class="dx d3"></i></div>';
     }
 
     /* ───────── one subject paper, whole class ───────── */
