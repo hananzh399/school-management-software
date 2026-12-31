@@ -31,7 +31,7 @@
 })();
 
 /**
- * EDUFLOW PRO - SHARED DATA LAYER
+ * SOFT SCHOOL - SHARED DATA LAYER
  * Manages global state via LocalStorage across all pages.
  */
 

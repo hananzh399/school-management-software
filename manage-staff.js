@@ -1,5 +1,5 @@
 /**
- * EDUFLOW - STAFF MANAGEMENT LOGIC
+ * SOFT SCHOOL - STAFF MANAGEMENT LOGIC
  * Handles: sidebar toggle, counter animation, ripple, date display
  */
 
@@ -3286,7 +3286,7 @@ function _getSchoolIdentity() {
     const contact = _schoolContactCache;
 
     return { 
-        name: name || document.querySelector('.school-name')?.textContent?.trim() || 'ST. LAWRENCE INTERNATIONAL SCHOOL', 
+        name: name || document.querySelector('.school-name')?.textContent?.trim() || 'School', 
         logo: logo || '', 
         address: contact.address || getSchoolContactAddress(), 
         phone: contact.phone || getSchoolContactPhone() 

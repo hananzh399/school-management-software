@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════
-//  EduFlow Pro — Admin Settings
+//  Soft School — Admin Settings
 //  settings.js  (updated: dark mode + attendane link)
 // ═══════════════════════════════════════════════
 

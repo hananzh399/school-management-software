@@ -1,5 +1,5 @@
 /**
- * EDUFLOW PRO - DASHBOARD LOGIC
+ * SOFT SCHOOL - DASHBOARD LOGIC
  */
 
 document.addEventListener('DOMContentLoaded', async () => {

@@ -1,5 +1,5 @@
 // **
-//  * EDUFLOW PRO - REPORTS & ANALYTICS
+//  * SOFT SCHOOL - REPORTS & ANALYTICS
 //  * Reads the same backend records used by Student Management and Finance
 //  * (fee ledgers, expenses, bonuses, fines, attendance marks, and staff
 //  * records) and renders period-based charts (Week / Month / Year),

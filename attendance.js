@@ -1,4 +1,4 @@
-/* EduFlow Pro — Attendance module
+/* Soft School — Attendance module
    Flow: mode (Staff/Student) -> form (Add Attendance), with a "View Attendance"
    button that jumps directly into analytics (top-right for staff, per class card for students)
 */
@@ -1790,7 +1790,7 @@ function _reportSchoolInfo() {
         }
     } catch (e) { /* ignore and fall through to default */ }
     const domName = document.querySelector(".school-name, .slc-l-school-name, .char-school-name");
-    return { name: (domName && domName.textContent.trim()) || "ST. LAWRENCE INTERNATIONAL SCHOOL", logo: "" };
+    return { name: (domName && domName.textContent.trim()) || "School", logo: "" };
 }
 
 /* Builds the report card header (logo/name + subtitle) used across every

@@ -2,7 +2,6 @@
  * ============================================================================
  * EDULOW PRO v2.0 - CORE STUDENT MANAGEMENT SYSTEM ENGINE
  * ============================================================================
- * Developed for: St. Lawrence International School
  * Module: Student Information System (SIS)
  *
  * Features
@@ -4319,7 +4318,7 @@ if (certUploadInput) {
 
     // System Data
     const schoolEl = document.querySelector('.school-name');
-    const schoolName = schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL';
+    const schoolName = schoolEl ? schoolEl.textContent.trim() : 'School';
     const schoolLogoUrl = getSchoolLogoUrl();
     const crestInner = schoolLogoUrl ? `<img src="${esc(schoolLogoUrl)}" alt="School Logo">` : `<i class="fas fa-graduation-cap"></i>`;
     // Phone/address are set on the Settings page only — this print view just
@@ -4737,7 +4736,7 @@ if (certUploadInput) {
         const s = studentData;
 
         const schoolEl = document.querySelector('.school-name');
-        const schoolName = schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL';
+        const schoolName = schoolEl ? schoolEl.textContent.trim() : 'School';
         const schoolLogoUrl = getSchoolLogoUrl();
         const recCrestInner = schoolLogoUrl ? `<img src="${esc(schoolLogoUrl)}" alt="School Logo">` : `<i class="fas fa-id-card-clip"></i>`;
         // Phone/address are set on the Settings page only — this print view just
@@ -5145,7 +5144,7 @@ if (certUploadInput) {
         });
 
         const schoolEl = document.querySelector('.school-name');
-        const schoolName = schoolEl ? schoolEl.textContent.trim() : 'ST. LAWRENCE INTERNATIONAL SCHOOL';
+        const schoolName = schoolEl ? schoolEl.textContent.trim() : 'School';
         const schoolLogoUrl = getSchoolLogoUrl();
         const slCrestInner = schoolLogoUrl ? `<img src="${esc(schoolLogoUrl)}" alt="School Logo">` : `<i class="fas fa-users"></i>`;
         // Phone/address are set on the Settings page only — this print view just
@@ -8967,7 +8966,7 @@ ${pagesHtml}
 
         const line = (label, val) => (val !== undefined && val !== null && val !== '') ? `${label}: ${val}\n` : '';
         const text =
-            `📘 STUDENT PROFILE — ST. LAWRENCE INTERNATIONAL SCHOOL\n` +
+            `📘 STUDENT PROFILE — ${(document.querySelector('.school-name')?.textContent.trim() || 'School')}\n` +
             `────────────────────────────────────────\n` +
             line('Name',         s.fullName) +
             line('Reg No.',      s.regNo || s.id) +
@@ -9957,7 +9956,7 @@ function charFillFromStudent(s) {
     setText('char-issue-date', today);
 
     const schoolEl = document.querySelector('.school-name');
-    const schoolName = schoolEl ? schoolEl.textContent : 'ST. LAWRENCE INTERNATIONAL SCHOOL';
+    const schoolName = schoolEl ? schoolEl.textContent : 'School';
     setText('char-school-name', schoolName);
     setText('char-taught-at', schoolName);
 
@@ -10358,7 +10357,7 @@ function _buildPhotoGalleryHTML(students) {
 <body>
 <div class="grid">
   <h1>📸 Student Photo & Document Gallery</h1>
-  <div class="meta">ST. LAWRENCE INTERNATIONAL SCHOOL &nbsp;|&nbsp; Generated: ${dateStr} &nbsp;|&nbsp; ${students.length} student(s)</div>
+  <div class="meta">${(document.querySelector('.school-name')?.textContent.trim() || 'School')} &nbsp;|&nbsp; Generated: ${dateStr} &nbsp;|&nbsp; ${students.length} student(s)</div>
   ${cards}
 </div>
 </body>
@@ -10939,7 +10938,7 @@ async function _exportExcelFile(selected, opts) {
         const metaData = [
             ['SoftSchool — Student Data Export'],
             [],
-            ['School', 'ST. LAWRENCE INTERNATIONAL SCHOOL'],
+            ['School', (document.querySelector('.school-name')?.textContent.trim() || 'School')],
             ['Exported On', exportedOn],
             ['Total Students', students.length],
             ['Class', opts.clsLabel || 'All classes'],
