@@ -3079,3 +3079,11 @@ a.btn-outline.web-btn-sm { text-decoration: none; display: inline-flex; align-it
 @media (max-width: 800px) { .fin-grid { grid-template-columns: 1fr; } }
 
 #fin-sub-vouchers .variables-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+
+/* Student details on voucher: button at the top right, editor in a centred window */
+.vsf-open-btn { margin-inline-start: auto; }
+.vsf-dialog { margin: auto; width: min(720px, 94vw); max-height: 86vh; overflow-y: auto; padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary, var(--card)); color: var(--text-main); }
+.vsf-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.vsf-dialog .section-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 18px; }
+.vsf-dialog .vsample-close { flex-shrink: 0; }

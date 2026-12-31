@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=fin6"></script>
-<link rel="stylesheet" href="settings.css?v=fin4">
+<script src="admin-i18n.js?v=fin10"></script>
+<link rel="stylesheet" href="settings.css?v=fin10">
 <link rel="stylesheet" href="slips.css?v=20261230a">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
@@ -421,6 +421,9 @@
           <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
         </button>
         <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.voucherMgmt">Voucher Management</span></span>
+        <button type="button" class="btn-primary vsf-open-btn" onclick="document.getElementById('vsf-dialog').showModal()">
+          <i class="fas fa-id-card"></i> <span data-i18n="set.editVoucherStudent">Edit Student Details on Voucher</span>
+        </button>
       </div>
       <div class="section-card">
         <div class="section-header">
@@ -612,13 +615,14 @@
         </div>
       </div>
 
-      <!-- Student details printed on the voucher (from Student Management). -->
-      <div class="section-card">
+      <!-- Student details printed on the voucher (from Student Management), in a window. -->
+      <dialog class="vsf-dialog" id="vsf-dialog" aria-labelledby="vsf-dialog-title" onclick="if (event.target === this) this.close()">
         <div class="section-header">
           <div class="section-header-info">
-            <h2><i class="fas fa-id-card"></i> <span data-i18n="set.voucherStudentInfo">Student Details on Voucher</span></h2>
+            <h2 id="vsf-dialog-title"><i class="fas fa-id-card"></i> <span data-i18n="set.voucherStudentInfo">Student Details on Voucher</span></h2>
             <p data-i18n="set.voucherStudentInfoSub">Choose which Student Management details print on each voucher, rename them and set their order.</p>
           </div>
+          <button type="button" class="vsample-close" onclick="document.getElementById('vsf-dialog').close()" aria-label="Close" data-i18n-aria="set.close"><i class="fas fa-times"></i></button>
         </div>
         <div class="vsf-wrap">
           <div class="vsf-list" id="vsf-list"></div>
@@ -630,7 +634,7 @@
           </div>
           <div class="var-hint" data-i18n="set.vsfHint">Family Vouchers keep their own family heading (guardian and children).</div>
         </div>
-      </div>
+      </dialog>
       </div><!-- /fin-sub-vouchers -->
 
       <!-- SUB-PAGE: STUDENT FEES › LATE FEES -->
