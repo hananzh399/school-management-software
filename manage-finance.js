@@ -3380,9 +3380,6 @@ function renderClassCardGrid() {
                     <div class="class-name">${escapeHtml(label)}</div>
                     <div class="class-meta">Sections: ${escapeHtml(sectionsText)}</div>
                     <div class="class-count"><i class="fas fa-users"></i> ${count} students</div>
-                    <button type="button" class="btn-global-action btn-feelist card-feelist" onclick="event.stopPropagation(); openFeeListModal('${safeName}')">
-                        <i class="fas fa-clipboard-list"></i> <span data-i18n="fin.printFeeList">Print Fees List</span>
-                    </button>
                 </div>`;
     };
 
@@ -3403,7 +3400,6 @@ function renderClassCardGrid() {
         const count    = billableAll.filter(s => s.studentClass === name).length;
         return classCardHTML(name, label, sections.length ? sections.join(', ') : 'A', count, _classVoucherBadgeHTML(name), name);
     }).join('');
-    if (window.AdminI18n) window.AdminI18n.apply(grid);
 }
 
 /**

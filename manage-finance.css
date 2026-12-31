@@ -9578,6 +9578,3 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 #page-main .finance-card .card-glow { opacity: 0.45; }
 #page-main .finance-card:hover .card-glow { opacity: 1; }
-
-/* Print Fees List on each class card */
-.class-card .card-feelist { margin-top: 10px; width: 100%; justify-content: center; }

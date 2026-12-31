@@ -183,7 +183,7 @@
       ['.finance-card[onclick*="page-student-fees"]', ['generateFees', 'printVouchers', 'editVouchers', 'collectFees', 'waiveFine', 'customFees', 'defaulters']],
       ['#btn-generate-monthly-global, #btn-generate-class, #btn-reset-next-month', ['generateFees']],
       ['#btn-print-vouchers-global, #btn-print-class, .pv-option-btn', ['printVouchers']],
-      ['#btn-fee-list-global, #btn-fee-list-class, .card-feelist', ['printVouchers', 'defaulters']],
+      ['#btn-fee-list-global, #btn-fee-list-class', ['printVouchers', 'defaulters']],
       ['#edit-voucher-btn, #btn-bulk-edit-global, #btn-bulk-edit-class', ['editVouchers']],
       ['.afm-pay-btn', ['collectFees']],
       ['#afm-waive-form, .afm-waive-undo-btn', ['waiveFine']],
