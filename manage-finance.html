@@ -9,9 +9,9 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=20261231b"></script>
+<script src="admin-i18n.js?v=fin6"></script>
 <link rel="stylesheet" href="manage-staff.css">
-    <link rel="stylesheet" href="manage-finance.css?v=20261230d">
+    <link rel="stylesheet" href="manage-finance.css?v=fin7">
     <link rel="stylesheet" href="slips.css?v=20261230a">
     <link rel="stylesheet" href="mobile-ui.css?v=3">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -21,7 +21,7 @@
     <script>(function(){const s=localStorage.getItem('eduflow-theme');const t=(s==='light'||s==='dark')?s:'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
     <script src="input-validation.js"></script>
 <script src="access-control.js?v=20261222a"></script>
-<script src="portal-guard.js?v=20261230b"></script>
+<script src="portal-guard.js?v=fin7"></script>
 <script src="school-mode.js"></script>
 <script src="auto-refresh.js"></script>
 <script src="local-db.js"></script>
@@ -178,9 +178,6 @@
                         <button type="button" class="btn-global-action btn-nextmonth-global" id="btn-reset-next-month" onclick="resetFeesForNextMonth()" title="Move the fee cycle forward so next month's vouchers can be generated" data-i18n-title="fin.moveNextTitle">
                             <i class="fas fa-forward"></i> <span data-i18n="fin.moveNextMonth">Move to Next Month</span>
                         </button>
-                        <button type="button" class="btn-global-action btn-bulkedit" id="btn-bulk-edit-global" style="display:none;" onclick="openBulkVoucherModal()">
-                            <i class="fas fa-layer-group"></i> <span data-i18n="fin.bulkEdit">Edit Vouchers Together</span>
-                        </button>
                         <button type="button" class="btn-global-action btn-print-global" id="btn-print-vouchers-global" onclick="openPrintVouchersModal()">
                             <i class="fas fa-print"></i> <span data-i18n="fin.printVouchers">Print Vouchers</span>
                         </button>
@@ -246,7 +243,7 @@
                         <button type="button" class="btn-global-action btn-record-class" id="btn-fee-record-class" onclick="openFeeRecordList()">
                             <i class="fas fa-history"></i> <span data-i18n="fin.feeRecord">Fee Record</span>
                         </button>
-                        <button type="button" class="btn-global-action btn-bulkedit" id="btn-bulk-edit-class" style="display:none;" onclick="openBulkVoucherModal(currentFeeClassName)">
+                        <button type="button" class="btn-global-action btn-bulkedit" id="btn-bulk-edit-class" onclick="openBulkVoucherModal(currentFeeClassName)">
                             <i class="fas fa-layer-group"></i> <span data-i18n="fin.bulkEdit">Edit Vouchers Together</span>
                         </button>
                         <button type="button" class="btn-global-action btn-print-class" id="btn-print-class" onclick="openPrintVouchersForClass()">
@@ -2245,8 +2242,8 @@
 
     <script src="shared-data.js"></script>
     <script src="direct-print.js?v=20261231b"></script>
-    <script src="manage-finance.js?v=20261231a"></script>
-    <script src="bulk-voucher.js?v=20261230a"></script>
+    <script src="manage-finance.js?v=fin7"></script>
+    <script src="bulk-voucher.js?v=fin6"></script>
     <script src="slip-templates.js?v=20261230a"></script>
     <script src="salary-slip.js?v=20261231a"></script>
     <script src="fee-receipt.js?v=20261231a"></script>

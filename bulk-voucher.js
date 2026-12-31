@@ -437,16 +437,4 @@
         renderClassCardGrid();
         if (currentFeeClassName) renderFees(currentFeeClassName);
     };
-
-    /* ── Buttons: shown once vouchers exist for this month ─────────────────── */
-
-    function showButtons() {
-        const show = (id, on) => { const b = $(id); if (b) b.style.display = on ? '' : 'none'; };
-        show('btn-bulk-edit-global', studentsWithVoucher(ALL_FEE_CLASSES_KEY).length > 0);
-        show('btn-bulk-edit-class', !!currentFeeClassName && studentsWithVoucher(currentFeeClassName).length > 0);
-    }
-    // Both run after every generate, class change and live refresh.
-    const headerBefore = window.updateFeeStatsHeader, classBefore = window.updateClassFeeStats;
-    window.updateFeeStatsHeader = function () { headerBefore.apply(this, arguments); showButtons(); };
-    window.updateClassFeeStats = function () { classBefore.apply(this, arguments); showButtons(); };
 })();

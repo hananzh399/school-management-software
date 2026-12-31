@@ -9571,3 +9571,13 @@ input[type="date"]::-webkit-calendar-picker-indicator {
     .bv-inline { grid-template-columns: 1fr; }
     .bv-preview { padding: 10px 14px; }
 }
+
+/* Main menu: the same card layout as Student Management (3 in a row) */
+@media (min-width: 1025px) {
+    #page-main .finance-cards-container { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+#page-main .finance-card .card-glow { opacity: 0.45; }
+#page-main .finance-card:hover .card-glow { opacity: 1; }
+
+/* Print Fees List on each class card */
+.class-card .card-feelist { margin-top: 10px; width: 100%; justify-content: center; }
