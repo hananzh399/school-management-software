@@ -690,6 +690,14 @@ function loadReceiptPapers() {
   renderReceiptPreviews();
 }
 
+function toggleReceiptPreview(button) {
+  const box = document.getElementById(button.getAttribute('aria-controls'));
+  box.hidden = !box.hidden;
+  button.setAttribute('aria-expanded', String(!box.hidden));
+  button.querySelector('span').textContent = box.hidden ? 'View preview' : 'Hide preview';
+  if (!box.hidden) renderReceiptPreviews();          // sized now that it is on screen
+}
+
 function renderReceiptPreviews() {
   const s = _serverSettings || {};
   const adm = window.SoftSchoolAdmin && window.SoftSchoolAdmin.getCurrentSchool ? window.SoftSchoolAdmin.getCurrentSchool() || {} : {};
@@ -1307,7 +1315,8 @@ const FINANCE_PAGES = {            // page → the page its Back button returns 
 };
 
 function openFinanceSub(page) {
-  if (!(page in FINANCE_PAGES)) return closeFinanceSub();
+  // Old #student-fees links land on the menu, which now lists the student pages itself.
+  if (page === 'student-fees' || !(page in FINANCE_PAGES)) return closeFinanceSub();
   const hub = document.getElementById('fin-hub');
   if (hub) hub.style.display = 'none';
   Object.keys(FINANCE_PAGES).forEach(p => {

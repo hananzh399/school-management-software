@@ -10,7 +10,7 @@
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
 <script src="admin-i18n.js?v=20261231b"></script>
-<link rel="stylesheet" href="settings.css?v=20261231b">
+<link rel="stylesheet" href="settings.css?v=fin2">
 <link rel="stylesheet" href="slips.css?v=20261230a">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
@@ -257,16 +257,12 @@
     <div class="tab-panel" id="tab-finance">
 
       <!-- HUB -->
-      <div class="fin-hub" id="fin-hub">
-        <button type="button" class="fin-hub-card" onclick="openFinanceSub('student-fees')">
-          <span class="fin-hub-icon fin-hub-icon--fees"><i class="fas fa-user-graduate"></i></span>
-          <span class="fin-hub-text">
-            <span class="fin-hub-title" data-i18n="set.studentFees">Student Fees</span>
-            <span class="fin-hub-sub" data-i18n="set.studentFeesSub">Late fees, vouchers and sibling payments.</span>
-          </span>
-          <i class="fas fa-chevron-right fin-hub-arrow"></i>
-        </button>
-        <button type="button" class="fin-hub-card" onclick="openFinanceSub('staff-pay')">
+      <div id="fin-hub">
+        <h2 class="fin-page-title">Vouchers &amp; Fines Settings</h2>
+        <div class="fin-columns">
+          <section class="fin-column">
+            <h3><i class="fas fa-chalkboard-user"></i> Staff</h3>
+          <button type="button" class="fin-hub-card" onclick="openFinanceSub('staff-pay')">
           <span class="fin-hub-icon fin-hub-icon--pay"><i class="fas fa-money-check-dollar"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.staffPay">Staff Pay</span>
@@ -274,7 +270,37 @@
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
-        <button type="button" class="fin-hub-card" onclick="openFinanceSub('receipts')">
+          </section>
+          <section class="fin-column">
+            <h3><i class="fas fa-user-graduate"></i> Students</h3>
+          <button type="button" class="fin-hub-card" onclick="openFinanceSub('late-fees')">
+          <span class="fin-hub-icon fin-hub-icon--late"><i class="fas fa-hourglass-half"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" >Late Fee Fines</span>
+            <span class="fin-hub-sub" data-i18n="set.lateFeesSub">Deadline, fine amount, grace days and repeat fine.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+          <button type="button" class="fin-hub-card" onclick="openFinanceSub('vouchers')">
+          <span class="fin-hub-icon fin-hub-icon--voucher"><i class="fas fa-file-invoice-dollar"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.voucherMgmt">Voucher Management</span>
+            <span class="fin-hub-sub" data-i18n="set.voucherMgmtSub">Billing month, copies and pages per voucher.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+          <button type="button" class="fin-hub-card" onclick="openFinanceSub('sibling-pay')">
+          <span class="fin-hub-icon fin-hub-icon--sibling"><i class="fas fa-users"></i></span>
+          <span class="fin-hub-text">
+            <span class="fin-hub-title" data-i18n="set.siblingPay">Sibling Payments</span>
+            <span class="fin-hub-sub" data-i18n="set.siblingPaySub">Pay all siblings' fees from one sibling.</span>
+          </span>
+          <i class="fas fa-chevron-right fin-hub-arrow"></i>
+        </button>
+          </section>
+        </div>
+        <div class="fin-shared">
+          <button type="button" class="fin-hub-card" onclick="openFinanceSub('receipts')">
           <span class="fin-hub-icon fin-hub-icon--receipt"><i class="fas fa-receipt"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.receipts">Receipt Printing</span>
@@ -282,8 +308,8 @@
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
+        </div>
       </div>
-
       <!-- SUB-PAGE: RECEIPT PRINTING — paper of the fee receipt and the salary slip (settings.js: syncReceipts) -->
       <div class="fin-sub" id="fin-sub-receipts">
       <div class="fin-sub-bar">
@@ -323,8 +349,10 @@
             </select>
           </div>
           <div id="dp-box-feeReceipt"></div>
-          <div class="rcpt-preview-title" data-i18n="set.rcptPreview">Preview (sample details)</div>
-          <div class="rcpt-preview" id="rcpt-student-preview"></div>
+          <button type="button" class="btn-outline rcpt-view-btn" aria-expanded="false" aria-controls="rcpt-student-preview" onclick="toggleReceiptPreview(this)">
+            <i class="fas fa-eye"></i> <span>View preview</span>
+          </button>
+          <div class="rcpt-preview" id="rcpt-student-preview" hidden></div>
         </div>
       </div>
       <div class="section-card">
@@ -357,53 +385,20 @@
             </select>
           </div>
           <div id="dp-box-salarySlip"></div>
-          <div class="rcpt-preview-title" data-i18n="set.rcptPreview">Preview (sample details)</div>
-          <div class="rcpt-preview" id="rcpt-staff-preview"></div>
+          <button type="button" class="btn-outline rcpt-view-btn" aria-expanded="false" aria-controls="rcpt-staff-preview" onclick="toggleReceiptPreview(this)">
+            <i class="fas fa-eye"></i> <span>View preview</span>
+          </button>
+          <div class="rcpt-preview" id="rcpt-staff-preview" hidden></div>
         </div>
       </div>
       </div><!-- /fin-sub-receipts -->
 
-      <!-- SUB-PAGE: STUDENT FEES — a menu with two buttons, each opening its own page below -->
-      <div class="fin-sub" id="fin-sub-student-fees">
-      <div class="fin-sub-bar">
-        <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
-          <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
-        </button>
-        <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.studentFees">Student Fees</span></span>
-      </div>
-      <div class="fin-hub">
-        <button type="button" class="fin-hub-card" onclick="openFinanceSub('late-fees')">
-          <span class="fin-hub-icon fin-hub-icon--late"><i class="fas fa-hourglass-half"></i></span>
-          <span class="fin-hub-text">
-            <span class="fin-hub-title" data-i18n="set.lateFees">Late Fees</span>
-            <span class="fin-hub-sub" data-i18n="set.lateFeesSub">Deadline, fine amount, grace days and repeat fine.</span>
-          </span>
-          <i class="fas fa-chevron-right fin-hub-arrow"></i>
-        </button>
-        <button type="button" class="fin-hub-card" onclick="openFinanceSub('vouchers')">
-          <span class="fin-hub-icon fin-hub-icon--voucher"><i class="fas fa-file-invoice-dollar"></i></span>
-          <span class="fin-hub-text">
-            <span class="fin-hub-title" data-i18n="set.voucherMgmt">Voucher Management</span>
-            <span class="fin-hub-sub" data-i18n="set.voucherMgmtSub">Billing month, copies and pages per voucher.</span>
-          </span>
-          <i class="fas fa-chevron-right fin-hub-arrow"></i>
-        </button>
-        <button type="button" class="fin-hub-card" onclick="openFinanceSub('sibling-pay')">
-          <span class="fin-hub-icon fin-hub-icon--sibling"><i class="fas fa-users"></i></span>
-          <span class="fin-hub-text">
-            <span class="fin-hub-title" data-i18n="set.siblingPay">Sibling Payments</span>
-            <span class="fin-hub-sub" data-i18n="set.siblingPaySub">Pay all siblings' fees from one sibling.</span>
-          </span>
-          <i class="fas fa-chevron-right fin-hub-arrow"></i>
-        </button>
-      </div>
-      </div><!-- /fin-sub-student-fees -->
 
       <!-- SUB-PAGE: STUDENT FEES › SIBLING PAYMENTS -->
       <div class="fin-sub" id="fin-sub-sibling-pay">
       <div class="fin-sub-bar">
-        <button type="button" class="fin-back-btn" onclick="openFinanceSub('student-fees')">
-          <i class="fas fa-arrow-left"></i> <span data-i18n="set.studentFees">Student Fees</span>
+        <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
         </button>
         <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.siblingPay">Sibling Payments</span></span>
       </div>
@@ -437,8 +432,8 @@
       <!-- SUB-PAGE: STUDENT FEES › VOUCHER MANAGEMENT -->
       <div class="fin-sub" id="fin-sub-vouchers">
       <div class="fin-sub-bar">
-        <button type="button" class="fin-back-btn" onclick="openFinanceSub('student-fees')">
-          <i class="fas fa-arrow-left"></i> <span data-i18n="set.studentFees">Student Fees</span>
+        <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
         </button>
         <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.voucherMgmt">Voucher Management</span></span>
       </div>
@@ -656,8 +651,8 @@
       <!-- SUB-PAGE: STUDENT FEES › LATE FEES -->
       <div class="fin-sub" id="fin-sub-late-fees">
       <div class="fin-sub-bar">
-        <button type="button" class="fin-back-btn" onclick="openFinanceSub('student-fees')">
-          <i class="fas fa-arrow-left"></i> <span data-i18n="set.studentFees">Student Fees</span>
+        <button type="button" class="fin-back-btn" onclick="closeFinanceSub()">
+          <i class="fas fa-arrow-left"></i> <span data-i18n="set.tabFinance">Fees &amp; Finance</span>
         </button>
         <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.lateFees">Late Fees</span></span>
       </div>
@@ -2257,7 +2252,7 @@
 <script src="share-image.js?v=3"></script>
 <script src="direct-print.js?v=20261231b"></script>
 <script src="subject-sets.js?v=2"></script>
-<script src="settings.js?v=20261231c"></script>
+<script src="settings.js?v=20261231d"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>
