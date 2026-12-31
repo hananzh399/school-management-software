@@ -2382,7 +2382,7 @@ function buildSubjectClassPicker(list) {
             <div class="class-assign-row subject-assign-row">
                 <div>
                     <span class="assign-select-label">Subject</span>
-                    <input type="text" id="f-assign-subject" list="f-assign-subject-list" maxlength="50"
+                    <input type="text" id="f-assign-subject" data-subject-from="#f-assign-cls" list="f-assign-subject-list" maxlength="50"
                            placeholder="e.g. Mathematics" autocomplete="off"
                            onkeydown="if(event.key==='Enter'){event.preventDefault();addSubjectAssignment();}">
                     <datalist id="f-assign-subject-list">${_knownSubjectNames().map(n => `<option value="${_esc(n)}"></option>`).join('')}</datalist>

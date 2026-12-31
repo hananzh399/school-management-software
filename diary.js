@@ -109,7 +109,7 @@
     var c = C(), en = peek(S.cls), d = parseDate(S.date);
     var rows = c.subjects.map(function (s, i) {
       return '<div class="dy-row" data-sid="' + s.id + '" style="--ac:' + COLORS[i % COLORS.length] + '">' +
-        '<div class="dy-row-top"><input class="dy-subj-name" value="' + esc(s.name) + '" maxlength="40" placeholder="Subject name" aria-label="Subject name">' +
+        '<div class="dy-row-top"><input class="dy-subj-name" data-subject-class="' + esc(S.cls) + '" value="' + esc(s.name) + '" maxlength="40" placeholder="Subject name" aria-label="Subject name">' +
         '<button type="button" class="dy-icon-btn" data-act="del-subj" title="Remove subject" aria-label="Remove subject"><i class="fas fa-trash-alt"></i></button></div>' +
         '<textarea data-act="text" maxlength="1200" placeholder="Today\u2019s diary for ' + esc(s.name || 'this subject') + '\u2026" aria-label="Diary text">' + esc(en[s.id] || '') + '</textarea></div>';
     }).join('');

@@ -232,9 +232,14 @@
             <h2><i class="fas fa-university"></i> <span data-i18n="set.classFeeStructure">Class Fee Structure</span></h2>
             <p data-i18n="set.classFeeSub">Monthly tuition and annual fund per class.</p>
           </div>
-          <button class="btn-primary" onclick="addClassCard()">
-            <i class="fas fa-plus"></i> <span data-i18n="set.addClassBtn">Add Class</span>
-          </button>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button type="button" class="btn-primary" onclick="SubjectSets.open()">
+              <i class="fas fa-book"></i> <span>Class Subjects</span>
+            </button>
+            <button class="btn-primary" onclick="addClassCard()">
+              <i class="fas fa-plus"></i> <span data-i18n="set.addClassBtn">Add Class</span>
+            </button>
+          </div>
         </div>
         <div class="class-grid" id="class-grid">
           <!-- injected by JS -->
@@ -2251,7 +2256,8 @@
 <script src="slip-templates.js?v=20261230a"></script>
 <script src="share-image.js?v=3"></script>
 <script src="direct-print.js?v=20261231b"></script>
-<script src="settings.js?v=20261231b"></script>
+<script src="subject-sets.js?v=1"></script>
+<script src="settings.js?v=20261231c"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

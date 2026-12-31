@@ -1253,7 +1253,7 @@
             field(T("Exam / Term"), '<select data-p="term">' + opts(TERMS, P.term) + "</select>") +
             field(T("Class"), classCtl('data-p="cls"', P.cls)) +
             field(T("Section"), '<select data-p="section" id="pg-section"></select>') +
-            field(T("Subject"), '<input data-p="subj" list="ex-subjects" placeholder="' + T("e.g. Mathematics") + '" value="' + esc(P.subj) + '">') +
+            field(T("Subject"), '<input data-p="subj" data-subject-from="[data-p=cls]" list="ex-subjects" placeholder="' + T("e.g. Mathematics") + '" value="' + esc(P.subj) + '">') +
             field(T("Date"), '<input type="date" data-p="date" value="' + esc(P.date) + '">') +
             field(T("Duration (mins)"), '<input type="number" min="5" data-p="mins" value="' + esc(P.mins) + '">') + "</div>" +
             '<div class="ex-grid one" style="margin-top:12px">' + field(T("Paper title") + ' <small>' + T("(optional)") + '</small>', '<input data-p="title" placeholder="' + T("Auto: Subject — Term (Class)") + '" value="' + esc(P.title) + '">') +
@@ -1469,7 +1469,7 @@
         openModal("<h3>Import PDF paper <button class='ex-icon-btn' data-close><i class='fas fa-xmark'></i></button></h3>" +
             "<p class='ex-modal-p'>The PDF is kept exactly as it is — nothing is scanned. Tell me what it is and it will be saved with your other papers.</p>" +
             "<p class='ex-modal-p'><i class='fas fa-file-pdf'></i> <b>" + esc(file.name) + "</b></p>" +
-            '<div class="ex-grid">' + field(T("Subject"), '<input id="imp-subj" list="ex-subjects" placeholder="' + T("e.g. Mathematics") + '">') +
+            '<div class="ex-grid">' + field(T("Subject"), '<input id="imp-subj" data-subject-from="#imp-cls" list="ex-subjects" placeholder="' + T("e.g. Mathematics") + '">') +
             field(T("Class"), names.length ? '<select id="imp-cls">' + opts(names, db.prefs.cls || "", "— choose —") + "</select>" : '<input id="imp-cls" placeholder="Class name" value="' + esc(db.prefs.cls || "") + '">') +
             field(T("Total marks"), '<input id="imp-total" type="number" min="1" placeholder="e.g. 50">') +
             field(T("Exam / Term"), '<select id="imp-term">' + opts(TERMS, db.prefs.term) + "</select>") +
@@ -1814,7 +1814,7 @@
     }
     function dsRowHtml(r, i) {
         return '<tr data-r="' + i + '"><td class="c">' + (i + 1) + '</td><td><input type="date" data-f="date" value="' + esc(r.date) + '"></td><td class="ds-day">' + esc(dow(r.date)) + '</td>' +
-            '<td><input data-f="subject" list="ex-subjects" value="' + esc(r.subject) + '" placeholder="' + T("Subject") + '"></td>' +
+            '<td><input data-f="subject" data-subject-class="' + esc(DS.cls) + '" list="ex-subjects" value="' + esc(r.subject) + '" placeholder="' + T("Subject") + '"></td>' +
             '<td><input type="time" data-f="start" value="' + esc(r.start) + '"></td><td><input type="time" data-f="end" value="' + esc(r.end) + '"></td>' +
             '<td class="ex-rowact"><button type="button" class="ex-icon-btn del" data-del="' + i + '" title="' + T("Remove") + '"><i class="fas fa-trash"></i></button></td></tr>';
     }
@@ -2011,7 +2011,7 @@
             names.map(n => "<th>" + esc(n) + "</th>").join("") + "<th></th></tr>" +
             '<tr class="ds-shiftrow"><th></th><th colspan="2">Shift</th>' + names.map((n, k) => '<th><select data-sh="' + k + '"><option value="M"' + (cfg.shift[n] === "M" ? " selected" : "") + '>Morning</option><option value="A"' + (cfg.shift[n] === "A" ? " selected" : "") + ">Afternoon</option></select></th>").join("") + "<th></th></tr></thead><tbody>" +
             DS.rows.map((r, i) => '<tr data-r="' + i + '"><td class="c">' + (i + 1) + '</td><td><input type="date" data-f="date" value="' + esc(r.date) + '"></td><td class="ds-day">' + esc(dow(r.date)) + "</td>" +
-                names.map((n, k) => '<td><input data-k="' + k + '" list="ex-subjects" placeholder="----" value="' + esc(r.v[n] || "") + '"></td>').join("") +
+                names.map((n, k) => '<td><input data-k="' + k + '" data-subject-class="' + esc(n) + '" list="ex-subjects" placeholder="----" value="' + esc(r.v[n] || "") + '"></td>').join("") +
                 '<td class="ex-rowact"><button type="button" class="ex-icon-btn del" data-del="' + i + '" title="' + T("Remove") + '"><i class="fas fa-trash"></i></button></td></tr>').join("") +
             '</tbody></table></div><div class="ds-foot"><button type="button" class="ex-btn ghost sm" id="da-add"><i class="fas fa-plus"></i> Add date</button></div>';
     }
@@ -2703,7 +2703,7 @@
     }
     function quickAdd() {
         ensurePrefs();
-        openModal('<h3>Add paper</h3><div class="ex-grid">' + field("Class", '<select id="qa-cls">' + opts(classNames(), db.prefs.cls, "Choose class") + "</select>") + field("Subject", '<input id="qa-subj" list="ex-subjects">') + field("Date", '<input type="date" id="qa-date" value="' + iso(new Date()) + '">') + field("Total marks", '<input type="number" id="qa-total" min="1" max="1000">') + '</div><div class="ex-acts"><button class="ex-btn ghost" data-close>Cancel</button><button class="ex-btn" id="qa-save">Add and upload result</button></div>', () => {
+        openModal('<h3>Add paper</h3><div class="ex-grid">' + field("Class", '<select id="qa-cls">' + opts(classNames(), db.prefs.cls, "Choose class") + "</select>") + field("Subject", '<input id="qa-subj" data-subject-from="#qa-cls" list="ex-subjects">') + field("Date", '<input type="date" id="qa-date" value="' + iso(new Date()) + '">') + field("Total marks", '<input type="number" id="qa-total" min="1" max="1000">') + '</div><div class="ex-acts"><button class="ex-btn ghost" data-close>Cancel</button><button class="ex-btn" id="qa-save">Add and upload result</button></div>', () => {
             $("#qa-save").addEventListener("click", () => {
                 const cls = $("#qa-cls").value, subj = $("#qa-subj").value.trim(), date = $("#qa-date").value, total = +$("#qa-total").value;
                 if (!cls || !subj || !date || !(total > 0 && total <= 1000)) return toast("Fill in class, subject, date and total marks (1 to 1000).", 1);

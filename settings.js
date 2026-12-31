@@ -999,6 +999,7 @@ function _classesApiToLocal(apiClasses) {
     fee:      c.fee  != null ? c.fee  : 0,
     fund:     c.fund != null ? c.fund : 0,
     sections: (c.sections || '').split(',').map(s => s.trim()).filter(Boolean),
+    subjectSet: c.subjectSet || '',
   }));
 }
 
@@ -1008,6 +1009,7 @@ function _classesLocalToApi(localClasses) {
     fee:       c.fee,
     fund:      c.fund,
     sections:  (c.sections || []).join(','),
+    subjectSet: c.subjectSet || '',
   }));
 }
 
@@ -1955,10 +1957,18 @@ function loadClasses() {
   const classes = _serverSettings ? _classesApiToLocal(_serverSettings.classes) : DEFAULT_CLASSES;
   const grid  = document.getElementById('class-grid');
   grid.innerHTML = '';
-  classes.forEach(c => appendClassCard(c.name, c.fee, c.fund, false, c.sections || []));
+  classes.forEach(c => appendClassCard(c.name, c.fee, c.fund, false, c.sections || [], c.subjectSet));
+  // Fill the set dropdowns once the sets have loaded.
+  SubjectSets.load().then(_fillSubjectSetSelects);
 }
 
-function appendClassCard(name, fee, fund, isNew = false, sections = []) {
+function _fillSubjectSetSelects() {
+  document.querySelectorAll('.class-card .subject-set-select').forEach(sel =>
+    SubjectSets.setOptions(sel, sel.dataset.set));
+}
+document.addEventListener('subjectsets:saved', _fillSubjectSetSelects);
+
+function appendClassCard(name, fee, fund, isNew = false, sections = [], subjectSet = '') {
   const grid  = document.getElementById('class-grid');
   const div   = document.createElement('div');
   div.className = 'class-card' + (isNew ? ' is-new' : '');
@@ -1997,6 +2007,11 @@ function appendClassCard(name, fee, fund, isNew = false, sections = []) {
       </div>
     </div>
 
+    <div style="margin:10px 0">
+      <div class="fee-label">Subject set</div>
+      <select class="class-name-select subject-set-select" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border-hover);background:var(--bg-secondary);color:var(--text-primary);font:inherit"></select>
+    </div>
+
     <div class="sections-block">
       <div class="sections-header">
         <div class="fee-label" style="margin:0;">${Ti('set.sectionsLbl', 'Sections')} <span class="sections-count">(${sections.length})</span></div>
@@ -2023,6 +2038,14 @@ function appendClassCard(name, fee, fund, isNew = false, sections = []) {
     listEl.appendChild(chip);
     chip.querySelector('input').focus();
     updateSectionsCount(div);
+  });
+
+  const setSelect = div.querySelector('.subject-set-select');
+  setSelect.dataset.set = subjectSet || '';
+  SubjectSets.setOptions(setSelect, subjectSet);
+  setSelect.addEventListener('change', () => {
+    setSelect.dataset.set = setSelect.value;
+    mainAutoSave.schedule(150);
   });
 
   grid.appendChild(div);
@@ -2688,7 +2711,8 @@ async function saveAll(opts = {}) {
       if (seen.has(k)) return false;
       seen.add(k); return true;
     });
-    if (name) classes.push({ name, fee, fund, sections: uniqueSections });
+    const subjectSet = card.querySelector('.subject-set-select').dataset.set || '';
+    if (name) classes.push({ name, fee, fund, sections: uniqueSections, subjectSet });
   });
 
   // — Late Fee —

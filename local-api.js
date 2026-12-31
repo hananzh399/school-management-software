@@ -608,7 +608,9 @@
     }
     if (typeof inc.voucherQrEnabled === 'boolean') next.voucherQrEnabled = inc.voucherQrEnabled;
     var classes = Array.isArray(inc.classes) ? inc.classes : [];
-    next.classes = classes.map(function (k) { return { className: k.className == null ? null : k.className, fee: k.fee == null ? null : k.fee, fund: k.fund == null ? null : k.fund, sections: k.sections == null ? null : k.sections }; });
+    var oldSets = {};
+    (cur.classes || []).forEach(function (k) { if (k && k.subjectSet) oldSets[norm(k.className)] = k.subjectSet; });
+    next.classes = classes.map(function (k) { return { className: k.className == null ? null : k.className, fee: k.fee == null ? null : k.fee, fund: k.fund == null ? null : k.fund, sections: k.sections == null ? null : k.sections, subjectSet: k.subjectSet == null ? (oldSets[norm(k.className)] || null) : (k.subjectSet || null) }; });
     // a changed class fee is applied to the students already in that class (same as the server)
     var changed = {};
     next.classes.forEach(function (k) {
@@ -630,6 +632,29 @@
     }
     await settingsStore(c.db, next);
     return json(200, next);
+  }
+  async function settingsSubjectSets(c) {
+    var g = settingsGuard(c); if (g) return g;
+    var locked = lockError(c.sc, 'settings'); if (locked) return locked;
+    var inc = c.body || {}, ids = {}, names = {};
+    function list(a) {
+      var seen = {};
+      return (Array.isArray(a) ? a : []).map(function (v) { return String(v).trim().slice(0, 80); })
+        .filter(function (v) { if (!v || seen[v.toLowerCase()]) return false; seen[v.toLowerCase()] = 1; return true; });
+    }
+    var clean = { version: 1, commonSubjects: list(inc.commonSubjects), sets: [] };
+    var sets = Array.isArray(inc.sets) ? inc.sets : [];
+    for (var i = 0; i < sets.length; i++) {
+      var name = String(sets[i].name || '').trim(), id = String(sets[i].id || '');
+      if (!name || name.length > 60 || names[name.toLowerCase()] || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || ids[id]) return fail(400, 'bad_sets', 'Give every set its own name.');
+      names[name.toLowerCase()] = ids[id] = 1;
+      clean.sets.push({ id: id, name: name, subjects: list(sets[i].subjects) });
+    }
+    var row = await settingsLoad(c.db, c.sc);
+    row.subjectSetConfig = JSON.stringify(clean);
+    (row.classes || []).forEach(function (k) { if (k.subjectSet && !ids[k.subjectSet]) k.subjectSet = null; });
+    await settingsStore(c.db, row);
+    return json(200, clean);
   }
   async function settingsTiming(c) {
     var g = settingsGuard(c); if (g) return g;
@@ -753,8 +778,9 @@
   async function settingsReset(c) {
     var g = settingsGuard(c); if (g) return g;
     var locked = lockError(c.sc, 'settings'); if (locked) return locked;
+    var keptSets = (await settingsLoad(c.db, c.sc)).subjectSetConfig || null;
     var kept = (await settingsLoad(c.db, c.sc)).portalConfig;   // portals are not "settings defaults": a reset keeps them
-    var fresh = Object.assign({ id: 1, schoolId: c.sc.schoolId }, SETTINGS_DEFAULTS, { classes: [], portalConfig: kept == null ? null : kept });
+    var fresh = Object.assign({ id: 1, schoolId: c.sc.schoolId }, SETTINGS_DEFAULTS, { classes: [], portalConfig: kept == null ? null : kept, subjectSetConfig: keptSets });
     fresh.voucherQrImage = '';
     SETTINGS_SOCIAL.forEach(function (k) { fresh[k] = ''; });   // '' (not null) so the hybrid upload clears them on the server too
     await settingsStore(c.db, fresh);
@@ -1742,6 +1768,7 @@
     { m: 'DELETE', re: /^\/api\/staff\/([^/]+)$/,                   fn: staffDelete, school: true },
     { m: 'GET',    re: /^\/api\/settings\/([^/]+)$/,                  fn: settingsGet },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)$/,                  fn: settingsSave,   body: true },
+    { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/subject-sets$/,    fn: settingsSubjectSets, body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/timing$/,          fn: settingsTiming, body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/language$/,        fn: settingsLanguage, body: true },
     { m: 'PUT',    re: /^\/api\/settings\/([^/]+)\/admission-fields$/, fn: settingsAdmissionFields, body: true },
