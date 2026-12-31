@@ -1298,10 +1298,9 @@ function switchTab(name, btn) {
 // ═══════════════════════════════════════════════
 //  FEES & FINANCE  —  a menu of pages, opened one at a time
 //    student-fees  → menu: Late Fees, Voucher Management
-//      late-fees   → deadline, fine, grace days, repeat fine
+//      late-fees   → student late fee fine and staff pay variables, side by side
 //      vouchers    → billing month cutoff day
 //      sibling-pay → pay all siblings' fees from one sibling (on/off)
-//    staff-pay     → global pay variables (leave penalty, bonus)
 //    receipts      → paper of the fee receipt and the salary slip, with a preview
 //  The inputs keep their old ids, so loading and auto-save are unchanged.
 // ═══════════════════════════════════════════════
@@ -1310,7 +1309,6 @@ const FINANCE_PAGES = {            // page → the page its Back button returns 
   'late-fees':    'student-fees',
   'vouchers':     'student-fees',
   'sibling-pay':  'student-fees',
-  'staff-pay':    null,
   'receipts':     null,
 };
 
@@ -1347,7 +1345,7 @@ function closeFinanceSub() {
 //  Old #latefee / #variables links still work.
 //  Used by the dashboard setup card so its buttons land on the right tab.
 // ═══════════════════════════════════════════════
-const LEGACY_TAB_HASH = { latefee: 'late-fees', variables: 'staff-pay' };
+const LEGACY_TAB_HASH = { latefee: 'late-fees', variables: 'late-fees', 'staff-pay': 'late-fees' };
 
 function openTabFromHash() {
   let name = (location.hash || '').replace('#', '');
@@ -2018,7 +2016,7 @@ function appendClassCard(name, fee, fund, isNew = false, sections = [], subjectS
 
     <div style="margin:10px 0">
       <div class="fee-label">Subject set</div>
-      <select class="class-name-select subject-set-select" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border-hover);background:var(--bg-secondary);color:var(--text-primary);font:inherit"></select>
+      <select class="subject-set-select"></select>
     </div>
 
     <div class="sections-block">
