@@ -9578,3 +9578,42 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 }
 #page-main .finance-card .card-glow { opacity: 0.45; }
 #page-main .finance-card:hover .card-glow { opacity: 1; }
+
+/* ── Print Fees List and Print Vouchers pickers: clearer choices (looks only) ── */
+#fee-list-modal .pv-box, #print-vouchers-modal .pv-box { width: min(640px, 100%); max-width: 100%; box-sizing: border-box; }
+#fee-list-modal .pv-scroll, #print-vouchers-modal .pv-scroll { padding: 16px 18px 20px; overflow-x: hidden; }
+#fee-list-modal .pv-step-label, #print-vouchers-modal .pv-step-label { font-size: 14px; font-weight: 700; color: var(--text-primary); margin: 0 0 10px; }
+#fee-list-modal .pv-sibling-toggle { padding: 10px 12px; margin-bottom: 14px; }
+#fee-list-modal .pv-class-list, #print-vouchers-modal #pv-class-list { gap: 12px; max-height: none; overflow: visible; }
+
+/* each class is its own box: the whole class on top, its sections underneath */
+#fee-list-modal .pv-class-block, #print-vouchers-modal .pv-class-block {
+  flex-shrink: 0; gap: 0; border: 1px solid rgba(129,140,248,.45); border-radius: 12px; overflow: hidden; }
+#fee-list-modal .pv-class-block > .pv-list-item, #print-vouchers-modal .pv-class-block > .pv-list-item {
+  margin: 0; border: 0; border-radius: 0; padding: 14px; background: rgba(99,102,241,.14); }
+#fee-list-modal .pv-section-row, #print-vouchers-modal .pv-section-row { padding: 10px 14px 12px; gap: 8px; }
+#fee-list-modal .pv-section-row::before, #print-vouchers-modal .pv-section-row::before {
+  content: "Or one section:"; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-right: 2px; }
+:root[lang="ur"] #fee-list-modal .pv-section-row::before, :root[lang="ur"] #print-vouchers-modal .pv-section-row::before { content: "یا ایک سیکشن:"; }
+#fee-list-modal .pv-section-chip, #print-vouchers-modal .pv-section-chip {
+  border: 1.5px solid #6366f1; border-radius: 8px; padding: 8px 14px; font-weight: 700; }
+
+/* All Classes: the one solid button */
+#fee-list-modal .pv-list-item.fl-all { flex-shrink: 0; padding: 16px 14px; border: 0; border-radius: 12px; background: #4f46e5; color: #fff; }
+#fee-list-modal .pv-list-item.fl-all i, #fee-list-modal .pv-list-item.fl-all .pv-list-item-sub,
+#fee-list-modal .pv-list-item.fl-all .pv-list-item-count { color: #fff; }
+
+/* an arrow marks everything that can be clicked */
+#fee-list-modal .pv-list-item:not(:disabled) .pv-list-item-count::after,
+#print-vouchers-modal #pv-class-list .pv-list-item:not(:disabled) .pv-list-item-count::after { content: "  ›"; white-space: pre; font-size: 18px; line-height: 0; }
+#fee-list-modal .pv-list-item:not(:disabled):hover, #print-vouchers-modal .pv-list-item:not(:disabled):hover,
+#fee-list-modal .pv-section-chip:not(:disabled):hover, #print-vouchers-modal .pv-section-chip:not(:disabled):hover { filter: brightness(1.18); }
+
+/* nothing to pick: flat, grey and dashed */
+#fee-list-modal .pv-list-item:disabled, #print-vouchers-modal .pv-list-item:disabled { background: transparent; cursor: not-allowed; }
+#fee-list-modal .pv-section-chip:disabled, #print-vouchers-modal .pv-section-chip:disabled { border: 1.5px dashed var(--border-subtle); cursor: not-allowed; }
+#fee-list-modal .pv-class-block:has(> .pv-list-item:disabled), #print-vouchers-modal .pv-class-block:has(> .pv-list-item:disabled) { border: 1px dashed var(--border-subtle); }
+
+/* Print Vouchers first step: each choice is a clearly separate button */
+#print-vouchers-modal .pv-option-btn { border: 1.5px solid rgba(129,140,248,.5); border-radius: 12px; margin-bottom: 10px; }
+#print-vouchers-modal .pv-option-btn:hover { border-color: #6366f1; background: rgba(99,102,241,.14); }
