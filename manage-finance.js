@@ -4422,12 +4422,12 @@ function preparePrintLayout() {
 }
 window.addEventListener('beforeprint', preparePrintLayout);
 
-/** Prints what is in #voucher-print-area: on the printer chosen in Settings for this kind of paper
- *  (direct-print.js), or with the browser's print window. */
-async function printPrintArea(kind, paper) {
-    if (!(await DirectPrint.print(kind, paper))) window.print();
+/** Prints what is in #voucher-print-area. The browser's print preview opens every time,
+ *  and the user picks the printer there (Destination). */
+function printPrintArea() {
+    preparePrintLayout();
+    window.print();
 }
-const voucherPaperNow = layout => ({ roll: getThermalWidth(), landscape: !!layout && layout.orientation === 'landscape' });
 
 function printVoucherFromModal() {
     const content = document.getElementById('voucher-render-target').innerHTML;
@@ -4435,7 +4435,7 @@ function printVoucherFromModal() {
     printArea.innerHTML = content;
     // The print layout makes the extra copies itself.
     printArea.querySelectorAll('.voucher-copy[data-pv-clone]').forEach(c => c.remove());
-    printPrintArea('voucher', voucherPaperNow(preparePrintLayout()));
+    printPrintArea();
 }
 
 /**
@@ -7082,13 +7082,17 @@ async function _saveSimpleStudentFeePayment() {
     // before we re-render, so the very next /status GET reflects it.
     // The opened student's share is only sent when there is one: with sibling
     // payment the whole amount can go to the siblings (this bill already paid).
+    // balanceAfter: what is still owed, as this window shows it (late fine included, which the ledger does not
+    // have). Only used by the server for the "Fee Paid" WhatsApp message.
+    const leftOf = (pending, got) => Math.round(Math.max(0, pending - got) * 100) / 100;
+    const mainLeft = leftOf(afmAdvanceOnly ? studentPendingThisMonth(afmCurrentStudent, monthKey) : afmCurrentPendingAmount, paid + discount);
     let mainSaved = null;       // the server's answers: a receipt is only offered for money it confirmed
     if (advance > 0) {
         // Bill and advance are saved together. Unlike a plain payment there is no local
         // copy to fall back on, so if the server did not save it, say so and keep the
         // window open with everything still typed in.
         const saved = await apiRequest("/pay", "POST", {
-            regNo: studentId, monthKey, amount: paid, discount, advance, paymentDate: paymentDateIso, notes
+            regNo: studentId, monthKey, amount: paid, discount, advance, paymentDate: paymentDateIso, notes, balanceAfter: mainLeft
         });
         if (!saved) {
             await refreshStudentFeeStatusCache();
@@ -7098,7 +7102,7 @@ async function _saveSimpleStudentFeePayment() {
         mainSaved = saved;
     } else if (paid > 0 || discount > 0 || siblingShares.length === 0) {
         try {
-            mainSaved = await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso });
+            mainSaved = await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: paid, discount, paymentDate: paymentDateIso, balanceAfter: mainLeft });
         } catch (e) {
             // Backend unreachable/failed — local save below still keeps the
             // UI correct via getFeeRowFinance()'s local fallback.
@@ -7110,6 +7114,7 @@ async function _saveSimpleStudentFeePayment() {
             share.saved = await apiRequest("/pay", "POST", {
                 regNo: share.student.regNo || share.student.id, monthKey,
                 amount: share.paid, discount: share.discount, paymentDate: paymentDateIso,
+                balanceAfter: leftOf(share.pending, share.paid + share.discount),
             });
         } catch (e) { /* local save below keeps the UI right until the next sync */ }
     }
@@ -9955,8 +9960,8 @@ async function printStudentsSequentially(students, emptyMessage, combineSiblings
             _pvShowPrintedPrompt(markedKeys);
         };
         window.addEventListener('afterprint', showPrompt);
-        setTimeout(async () => {
-            await printPrintArea('voucher', voucherPaperNow(preparePrintLayout()));
+        setTimeout(() => {
+            printPrintArea();
             // Fallback for browsers that don't fire afterprint reliably.
             setTimeout(showPrompt, 1000);
         }, 200);
@@ -10707,7 +10712,7 @@ function printCustomFeeVouchers(feeId) {
     }), rec]));
     const html = _sortForPrint([...recordOf.keys()]).map(s => _buildCustomFeeVoucherHTML(fee, recordOf.get(s))).join('<div style="page-break-after:always;"></div>');
     const printArea = document.getElementById('voucher-print-area');
-    if (printArea) { printArea.innerHTML = html; printPrintArea('voucher', voucherPaperNow(preparePrintLayout())); }
+    if (printArea) { printArea.innerHTML = html; printPrintArea(); }
 }
 
 /* ── Fee Defaulter Page ──────────────────────────────────── */
@@ -11261,7 +11266,7 @@ async function submitFdPayment() {
     // directly, so the local write below is what actually clears this row.
     let saved = null;
     try {
-        saved = await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: amountToApply, discount: 0 });
+        saved = await apiRequest("/pay", "POST", { regNo: studentId, monthKey, amount: amountToApply, discount: 0, balanceAfter: Math.max(0, remainingBalance - amountToApply) });
     } catch (e) { /* local save below still clears it from this list */ }
 
     if (!Array.isArray(student.feePayments)) student.feePayments = [];

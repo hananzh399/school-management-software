@@ -9,14 +9,15 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=min1"></script>
+<script src="admin-i18n.js?v=20261231d"></script>
 <link rel="stylesheet" href="manage-staff.css">
     <link rel="stylesheet" href="manage-finance.css?v=fin9">
     <link rel="stylesheet" href="slips.css?v=20261230a">
+    <link rel="stylesheet" href="money-report.css?v=1">
     <link rel="stylesheet" href="mobile-ui.css?v=3">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
 
-<script src="share-image.js?v=3"></script>
+<script src="share-image.js?v=4"></script>
     <script src="xss-safe.js"></script>
     <script>(function(){const s=localStorage.getItem('eduflow-theme');const t=(s==='light'||s==='dark')?s:'dark';document.documentElement.setAttribute('data-theme',t);})()</script>
     <script src="input-validation.js"></script>
@@ -585,6 +586,8 @@
                     <div class="expense-records-toolbar-label" id="income-records-toolbar-label">
                         <i class="fas fa-list-ul"></i> <span data-i18n="fin.monthlyIncome">Monthly Income</span> <span id="income-records-count"></span>
                     </div>
+                    <div class="mr-tools">
+                    <button type="button" class="mr-open" onclick="openMoneyReport('income')"><i class="fas fa-print"></i> <span data-i18n="fin.printShare">Print / Share</span></button>
                     <div class="segemented-control expense-view-switcher" id="income-view-switcher">
                         <button type="button" class="seg-btn active" data-view="monthly" onclick="setExpenseView('monthly', this, 'income')">
                             <i class="fas fa-calendar-alt"></i> <span data-i18n="fin.monthly">Monthly</span>
@@ -592,6 +595,7 @@
                         <button type="button" class="seg-btn" data-view="daily" onclick="setExpenseView('daily', this, 'income')">
                             <i class="fas fa-calendar-day"></i> <span data-i18n="fin.daily">Daily</span>
                         </button>
+                    </div>
                     </div>
                 </div>
 
@@ -731,6 +735,8 @@
                     <div class="expense-records-toolbar-label" id="expense-records-toolbar-label">
                         <i class="fas fa-list-ul"></i> <span data-i18n="fin.monthlyExpenses">Monthly Expenses</span> <span id="expense-records-count"></span>
                     </div>
+                    <div class="mr-tools">
+                    <button type="button" class="mr-open" onclick="openMoneyReport('expense')"><i class="fas fa-print"></i> <span data-i18n="fin.printShare">Print / Share</span></button>
                     <div class="segemented-control expense-view-switcher" id="expense-view-switcher">
                         <button type="button" class="seg-btn active" data-view="monthly" onclick="setExpenseView('monthly', this)">
                             <i class="fas fa-calendar-alt"></i> <span data-i18n="fin.monthly">Monthly</span>
@@ -738,6 +744,7 @@
                         <button type="button" class="seg-btn" data-view="daily" onclick="setExpenseView('daily', this)">
                             <i class="fas fa-calendar-day"></i> <span data-i18n="fin.daily">Daily</span>
                         </button>
+                    </div>
                     </div>
                 </div>
 
@@ -1585,6 +1592,32 @@
             </div>
         </div>
 
+        <!-- ===================== INCOME / EXPENSE REPORT (money-report.js) ===================== -->
+        <div id="money-report" class="voucher-modal-overlay" style="display:none;">
+            <div class="voucher-modal-box mr-box">
+                <div class="voucher-modal-header">
+                    <h3><i class="fas fa-file-invoice-dollar"></i> <span id="mr-heading"></span></h3>
+                    <button type="button" class="afm-close-btn fl-close" onclick="closeMoneyReport()" aria-label="Close"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="mr-bar">
+                    <div class="segemented-control">
+                        <button type="button" class="seg-btn" id="mr-daily" onclick="setMoneyReportMode('daily')"><i class="fas fa-calendar-day"></i> <span data-i18n="fin.daily">Daily</span></button>
+                        <button type="button" class="seg-btn" id="mr-monthly" onclick="setMoneyReportMode('monthly')"><i class="fas fa-calendar-alt"></i> <span data-i18n="fin.monthly">Monthly</span></button>
+                    </div>
+                    <input type="date" id="mr-day" onchange="pickMoneyReportPeriod()" aria-label="Date">
+                    <select id="mr-month" onchange="pickMoneyReportPeriod()" aria-label="Month"></select>
+                    <span id="mr-status" aria-live="polite"></span>
+                    <div class="fl-actions mr-actions">
+                        <button type="button" onclick="printMoneyReport()"><i class="fas fa-print"></i> <span data-i18n="fin.print">Print</span></button>
+                        <button type="button" class="fl-wa" onclick="sendMoneyReport('whatsapp')"><i class="fab fa-whatsapp"></i> WhatsApp</button>
+                        <button type="button" onclick="sendMoneyReport('share')"><i class="fas fa-share-alt"></i> <span data-i18n="fin.share">Share</span></button>
+                        <button type="button" onclick="sendMoneyReport('save')"><i class="fas fa-image"></i> <span data-i18n="fin.savePicture">Save Picture</span></button>
+                    </div>
+                </div>
+                <div id="mr-pages"></div>
+            </div>
+        </div>
+
         <div id="fl-preview" class="voucher-modal-overlay" style="display:none;">
             <div class="voucher-modal-box fl-preview-box">
                 <div class="voucher-modal-header">
@@ -2238,13 +2271,13 @@
 </div>
 
     <script src="shared-data.js"></script>
-    <script src="direct-print.js?v=min1"></script>
-    <script src="manage-finance.js?v=min1"></script>
+    <script src="manage-finance.js?v=20261231d"></script>
     <script src="bulk-voucher.js?v=fin6"></script>
     <script src="slip-templates.js?v=20261230a"></script>
-    <script src="salary-slip.js?v=20261231a"></script>
-    <script src="fee-receipt.js?v=20261231a"></script>
+    <script src="salary-slip.js?v=20261231c"></script>
+    <script src="fee-receipt.js?v=20261231b"></script>
     <script src="fee-list.js?v=20261229c"></script>
+    <script src="money-report.js?v=1"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=3"></script>
 <script src="mobile-ui.js?v=3"></script>

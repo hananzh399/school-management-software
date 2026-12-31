@@ -9,8 +9,8 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=min1"></script>
-<link rel="stylesheet" href="settings.css?v=fin10">
+<script src="admin-i18n.js?v=20261231d"></script>
+<link rel="stylesheet" href="settings.css?v=fin11">
 <link rel="stylesheet" href="slips.css?v=20261230a">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
 <link rel="stylesheet" href="wa-codes.css?v=1">
@@ -303,7 +303,6 @@
         </button>
         <span class="fin-crumb"><i class="fas fa-chevron-right"></i> <span data-i18n="set.receipts">Receipt Printing</span></span>
       </div>
-      <div class="section-card dp-switch-card"><div id="dp-switch-receipts"></div></div>
       <div class="section-card">
         <div class="section-header">
           <div class="section-header-info">
@@ -333,7 +332,6 @@
               <option value="thermal58" data-i18n="set.roll58">58 mm (2 inch)</option>
             </select>
           </div>
-          <div id="dp-box-feeReceipt"></div>
           <button type="button" class="btn-outline rcpt-view-btn" aria-expanded="false" aria-controls="rcpt-student-preview" onclick="toggleReceiptPreview(this)">
             <i class="fas fa-eye"></i> <span>View preview</span>
           </button>
@@ -369,7 +367,6 @@
               <option value="thermal58" data-i18n="set.roll58">58 mm (2 inch)</option>
             </select>
           </div>
-          <div id="dp-box-salarySlip"></div>
           <button type="button" class="btn-outline rcpt-view-btn" aria-expanded="false" aria-controls="rcpt-staff-preview" onclick="toggleReceiptPreview(this)">
             <i class="fas fa-eye"></i> <span>View preview</span>
           </button>
@@ -480,9 +477,6 @@
             <div class="var-hint" data-i18n="set.rollHint">Match your printer's paper roll.</div>
           </div>
         </div>
-
-        <div class="dp-switch-voucher"><div id="dp-switch-vouchers"></div></div>
-        <div class="vq-wrap dp-voucher-wrap"><div id="dp-box-voucher"></div></div>
 
         <div class="variables-panel" style="padding: 24px;">
           <div class="var-item">
@@ -993,6 +987,13 @@
           </div>
           <div class="latefee-toggle-bar">
             <div>
+              <div class="toggle-label" data-i18n="set.feePaid">Fee Paid</div>
+              <div class="toggle-sub" data-i18n="set.feePaidSub">Tell the parent when a fee is paid. Brothers and sisters paid together get one message.</div>
+            </div>
+            <label class="toggle-switch"><input type="checkbox" id="wa-payment"><span class="toggle-slider"></span></label>
+          </div>
+          <div class="latefee-toggle-bar">
+            <div>
               <div class="toggle-label" data-i18n="set.feeReminder">Fee Reminder</div>
               <div class="toggle-sub" data-i18n="set.feeReminderSub">Only for unpaid fees.</div>
             </div>
@@ -1049,10 +1050,15 @@
               <textarea id="wa-reminder-tpl" class="var-input wa-tpl-box" rows="6" maxlength="1000"></textarea>
               <div class="var-hint">Use: {student} {class} {balance} (pending amount) {month} {duedate} {phone} {school}</div>
             </div>
+            <div class="var-item wa-wide">
+              <label for="wa-payment-tpl" data-i18n="set.paymentMessage">Fee paid message</label>
+              <textarea id="wa-payment-tpl" class="var-input wa-tpl-box" rows="9" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {guardian} {student} {class} {month} {paid} (amount received) {date} {status} (fully paid, or the remaining balance) {phone} {school}</div>
+            </div>
           </div>
 
           <div class="wa-rem-title" style="margin:6px 0 4px">Parents with more than one child</div>
-          <div class="var-hint" style="margin-bottom:10px">When a parent has several children at the school (same guardian / sibling group and the same WhatsApp number), they get <b>one</b> message instead of one per child. Absent alerts and fee vouchers wait a little for the brothers and sisters first. Children whose fee is 0 get no voucher or reminder. Leave a box empty to use the standard wording.</div>
+          <div class="var-hint" style="margin-bottom:10px">When a parent has several children at the school (same guardian / sibling group and the same WhatsApp number), they get <b>one</b> message instead of one per child. Absent alerts, fee vouchers and fee paid messages wait a little for the brothers and sisters first. Children whose fee is 0 get no voucher or reminder. Leave a box empty to use the standard wording.</div>
           <div class="variables-panel">
             <div class="var-item wa-wide">
               <label for="wa-absent-fam-tpl">Absent message — several children</label>
@@ -1068,6 +1074,11 @@
               <label for="wa-reminder-fam-tpl">Fee reminder message — several children</label>
               <textarea id="wa-reminder-fam-tpl" class="var-input wa-tpl-box" rows="7" maxlength="1000"></textarea>
               <div class="var-hint">Use: {children} (one line per child who still owes, with the amount) {count} {balance} (family total pending) {month} {duedate} {phone} {school}</div>
+            </div>
+            <div class="var-item wa-wide">
+              <label for="wa-payment-fam-tpl" data-i18n="set.paymentFamMessage">Fee paid message — several children</label>
+              <textarea id="wa-payment-fam-tpl" class="var-input wa-tpl-box" rows="9" maxlength="1000"></textarea>
+              <div class="var-hint">Use: {guardian} {children} (one line per child with the amount received) {count} {month} {paid} (total received) {date} {status} (fully paid, or the total remaining) {phone} {school}</div>
             </div>
           </div>
           <div class="timing-actions">
@@ -2228,12 +2239,11 @@
 <script src="portal-catalog.js?v=20261229d"></script>
 <script src="slip-templates.js?v=20261230a"></script>
 <script src="share-image.js?v=3"></script>
-<script src="direct-print.js?v=min1"></script>
 <script src="subject-sets.js?v=2"></script>
-<script src="settings.js?v=min1"></script>
-<script src="whatsapp-settings.js?v=20261216g"></script>
-<script src="wa-codes.js?v=1"></script>
-<script src="wa-default-templates.js?v=20261216g"></script>
+<script src="settings.js?v=20261231b"></script>
+<script src="whatsapp-settings.js?v=20261231d"></script>
+<script src="wa-codes.js?v=2"></script>
+<script src="wa-default-templates.js?v=20261231d"></script>
 <script src="announce-badge.js"></script>
 <script src="nav-back.js?v=3"></script>
     <script src="sidebar-extras.js" defer></script>

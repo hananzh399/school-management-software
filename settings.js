@@ -715,10 +715,6 @@ function renderReceiptPreviews() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Printers of this computer (direct-print.js): one switch, shown on both pages, and a choice for each kind of paper.
-  ['dp-switch-receipts', 'dp-switch-vouchers'].forEach(id => DirectPrint.mountSwitch(document.getElementById(id)));
-  ['voucher', 'feeReceipt', 'salarySlip'].forEach(kind => DirectPrint.mountPicker(document.getElementById('dp-box-' + kind), kind));
-
   const page = document.getElementById('fin-sub-receipts');
   if (page) page.addEventListener('change', () => { _receiptPaperTouched = true; renderReceiptPreviews(); });   // saved by the page's auto-save
   window.addEventListener('resize', () => { if (page && page.classList.contains('active')) renderReceiptPreviews(); });
@@ -1322,7 +1318,6 @@ function openFinanceSub(page) {
     if (el) el.classList.toggle('active', p === page);
   });
   if (page === 'receipts') renderReceiptPreviews();
-  if (page === 'receipts' || page === 'vouchers') DirectPrint.opened();
   if (location.hash !== '#' + page) history.replaceState(null, '', '#' + page);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }

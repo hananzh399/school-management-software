@@ -150,11 +150,11 @@
     function printSalarySlip() {
         if (!_slip || _busy) return;
         const paper = el('ssl-paper-pick').value;
-        printSlip(slipHTML(paper), paper, 'salarySlip');
+        printSlip(slipHTML(paper), paper);
     }
 
     /** Prints one slip. Also used by the fee receipt (fee-receipt.js). */
-    async function printSlip(html, paper, kind) {
+    async function printSlip(html, paper) {
         // Thermal: the printer's own paper size, see THERMAL_PAGE_RULE in manage-finance.js.
         const rule = paper === 'a4' ? 'size: A4 portrait !important; margin: 12mm !important;' : THERMAL_PAGE_RULE;
         el('voucher-print-area').innerHTML = `<div class="ssl-print">${html}</div>`;
@@ -167,7 +167,7 @@
         }
         page.textContent = `@media print { @page { ${rule} } }`;
         await imagesReady(el('voucher-print-area'));
-        setTimeout(() => printPrintArea(kind, { roll: paper === 'a4' ? 0 : Number(paper.slice(7)) }), 100);
+        setTimeout(() => window.print(), 100);
     }
 
     /* ── Picture ───────────────────────────────────────────────────────────── */
@@ -268,7 +268,7 @@
             <i class="fas fa-file-invoice"></i> Slip</button>`;
     }
 
-    window.SlipTools = { whatsappNumber, printSlip, sendSlip };
+    window.SlipTools = { whatsappNumber, printSlip, sendSlip, loadHtml2canvas, onComputer };
     Object.assign(window, {
         openSalarySlip, closeSalarySlip, pickSalarySlipMonth, pickSalarySlipPaper, printSalarySlip, sendSalarySlip, salarySlipButton
     });

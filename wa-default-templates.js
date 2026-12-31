@@ -6,6 +6,7 @@
 //    1. Absent alert  - single student / siblings
 //    2. Fee voucher   - single student / siblings
 //    3. Fee reminder  - single student / siblings
+//    4. Fee paid      - single student / siblings
 //
 //  WhatsApp bold is *text*, so every detail that matters (names, class,
 //  dates, amounts, school, phone) is wrapped in asterisks.
@@ -36,6 +37,8 @@
 //                 "Tuition: Rs. 5,500 | Arrears: Rs. 0 | Fine: Rs. 0 | Other: Rs. 300\n"
 //                 "Subtotal: *Rs. 5,800*\n"      (blank line between children)
 //        reminder: "• *Zainab Tariq* (Class *6-B*): *Rs. 5,800*"  (one line per child who still owes)
+//    {paid}      fee paid only: amount received (family total for siblings)
+//    {status}    fee paid only: "The fee is fully paid." or "Remaining balance: Rs. 500."
 //    {count}     number of children (siblings only)
 //    Reminders: {balance} = amount still pending (family total for siblings)
 // ═══════════════════════════════════════════════════════════════
@@ -101,6 +104,33 @@
       '{children}',
       '*Total Pending Balance: Rs. {balance}*',
       'Please pay at your earliest. If you have already paid, kindly ignore this message. For queries, contact *{phone}*.'
+    ].join('\n'),
+
+    'wa-payment-tpl': [
+      'Assalam-o-Alaikum Mr. *{guardian}*,',
+      'We have received the fee of your child, *{student}* (Class *{class}*), for *{month}*:',
+      '',
+      '• Amount Received: *Rs. {paid}*',
+      '• Payment Date: *{date}*',
+      '• {status}',
+      '',
+      'Thank you for your payment. For queries, contact *{phone}*.',
+      'Regards,',
+      '*{school}*'
+    ].join('\n'),
+
+    'wa-payment-fam-tpl': [
+      'Assalam-o-Alaikum Mr. *{guardian}*,',
+      'We have received the fee of your *{count}* children for *{month}*:',
+      '{children}',
+      '',
+      '• *Total Received: Rs. {paid}*',
+      '• Payment Date: *{date}*',
+      '• {status}',
+      '',
+      'Thank you for your payment. For queries, contact *{phone}*.',
+      'Regards,',
+      '*{school}*'
     ].join('\n')
   };
 
@@ -116,7 +146,7 @@
     });
   }
 
-  /** Overwrite the four boxes with the defaults (the button). */
+  /** Overwrite every box with the defaults (the button). */
   function loadAll() {
     var go = function () {
       Object.keys(DEFAULTS).forEach(function (id) {
@@ -134,10 +164,10 @@
     };
     if (typeof window.showConfirmDialog === 'function') {
       window.showConfirmDialog(
-        'Replace the absent, fee voucher and fee reminder messages (single student and siblings) with the default wording?',
+        'Replace the absent, fee voucher, fee reminder and fee paid messages (single student and siblings) with the default wording?',
         { title: 'Load default templates', confirmLabel: 'Load defaults', danger: false }
       ).then(function (ok) { if (ok) go(); });
-    } else if (window.confirm('Replace the absent, fee voucher and fee reminder messages with the default wording?')) {
+    } else if (window.confirm('Replace the absent, fee voucher, fee reminder and fee paid messages with the default wording?')) {
       go();
     }
   }

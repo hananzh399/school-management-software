@@ -178,7 +178,7 @@
     /** For this one receipt; the usual paper is set in Settings. */
     window.pickFeeReceiptPaper = function () { if (receipt) draw(); };
     window.printFeeReceipt = function () {
-        if (receipt) SlipTools.printSlip(html(el('frc-paper').value), el('frc-paper').value, 'feeReceipt');
+        if (receipt) SlipTools.printSlip(html(el('frc-paper').value), el('frc-paper').value);
     };
     window.sendFeeReceipt = function (how) {
         if (!receipt) return;

@@ -50,6 +50,7 @@
   var TARGETS = [
     { id: 'wa-voucher-tpl',  sets: ['fee', 'student'] },
     { id: 'wa-reminder-tpl', sets: ['fee', 'student'] },
+    { id: 'wa-payment-tpl',  sets: ['student'] },
     { id: 'wa-absent-tpl',   sets: ['student'] },
     { id: 'wa-broadcast-tpl', sets: ['student'] },
     { id: 'wa-broadcast-msg', sets: ['student'] }

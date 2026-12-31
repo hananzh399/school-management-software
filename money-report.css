@@ -1,0 +1,86 @@
+/* ============================================================================
+   INCOME / EXPENSE REPORT (money-report.js)
+   The A4 page is used for the preview, for printing and for the picture that is
+   sent. Sizes in px/mm, not rem, so all three look the same.
+   ============================================================================ */
+.mr-page, .mr-page * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; letter-spacing: 0; }
+.mr-page { --c: #0f766e; --soft: #f0fdfa; --line: #99d5cd; display: flex; flex-direction: column; width: 210mm; height: 297mm; padding: 12mm; overflow: hidden;
+    background: #fff; color: #0f172a; border-top: 4mm solid var(--c); font-size: 14px; line-height: 1.35; text-align: left; direction: ltr; }
+.mr-page.mr-expense { --c: #b42318; --soft: #fef4f2; --line: #f0b8b1; }
+
+.mr-head { display: flex; align-items: center; gap: 5mm; }
+.mr-logo { display: block; max-width: 28mm; max-height: 21mm; width: auto; height: auto; }
+.mr-school { flex: 1; min-width: 0; }
+.mr-page h2 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 700; color: #0f172a; }
+.mr-school p { margin: 4px 0 0; font-size: 12px; color: #475569; }
+.mr-title { flex-shrink: 0; padding: 10px 18px; border-radius: 6px; background: var(--c); text-align: center; }
+.mr-title b { display: block; font-size: 18px; color: #fff; }
+.mr-title span { font-size: 13px; color: #fff; }
+.mr-period { margin-top: 5mm; padding: 9px 0; border-top: 0.5mm solid var(--c); border-bottom: 0.25mm solid #cbd5e1; font-size: 14px; }
+.mr-period span { margin-right: 10px; color: #475569; }
+.mr-period b { font-size: 16px; }
+
+.mr-tiles { display: flex; gap: 3mm; margin: 4mm 0 5mm; }
+.mr-tile { flex: 1; padding: 11px 13px; border: 0.3mm solid #cbd5e1; border-radius: 6px; }
+.mr-tile span { display: block; font-size: 12px; color: #475569; }
+.mr-tile b { display: block; margin-top: 4px; font-size: 18px; line-height: 1.2; white-space: nowrap; color: #0f172a; }
+.mr-tile.mr-main { flex: 1.7; border-color: var(--line); background: var(--soft); }
+.mr-tile.mr-main b { font-size: 25px; line-height: 1.1; color: var(--c); }
+
+.mr-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.mr-table thead tr { background: var(--c); }        /* also behind the cells: the picture shows a hairline between them otherwise */
+.mr-table .mr-alt { background: #f8fafc; }
+.mr-table .mr-day { background: var(--soft); }
+.mr-table th { padding: 9px 10px; background: var(--c); color: #fff; font-size: 13px; font-weight: 700; text-align: left; }
+.mr-table td { padding: 8px 10px; border-bottom: 0.2mm solid #e2e8f0; color: #0f172a; vertical-align: top; }
+.mr-table .mr-alt td { background: #f8fafc; }
+.mr-table .mr-sr { width: 13mm; text-align: center; }
+.mr-table .mr-time { width: 26mm; white-space: nowrap; }
+.mr-table td.mr-sr, .mr-table td.mr-time { color: #475569; }
+.mr-table .mr-what { overflow-wrap: anywhere; }
+.mr-table .mr-num { width: 42mm; text-align: right; white-space: nowrap; }
+.mr-table td.mr-num { font-weight: 700; }
+.mr-table .mr-day td { padding: 8px 10px; border-bottom: 0.3mm solid var(--line); background: var(--soft); color: var(--c); font-weight: 700; }
+.mr-table .mr-day span { font-size: 12px; font-weight: 400; color: #475569; }
+.mr-table .mr-none { padding: 16mm 0; text-align: center; color: #64748b; }
+
+.mr-total { display: flex; align-items: center; justify-content: space-between; gap: 6mm; margin-top: 4mm; padding: 12px 16px; border-radius: 6px; background: var(--c); }
+.mr-total span { font-size: 16px; font-weight: 700; color: #fff; }
+.mr-total small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: #fff; }
+.mr-total > b { font-size: 26px; line-height: 1.1; white-space: nowrap; color: #fff; }
+.mr-endbox { display: flow-root; }
+.mr-signs { display: flex; justify-content: space-between; padding-top: 20mm; }
+.mr-signs div { width: 55mm; padding-top: 4px; border-top: 0.3mm solid #0f172a; text-align: center; font-size: 13px; }
+.mr-foot { display: flex; justify-content: space-between; margin-top: auto; padding-top: 5mm; font-size: 11.5px; color: #64748b; }
+
+.mr-offscreen { position: absolute; left: -20000px; top: 0; }
+.mr-print .mr-page, .mr-print .mr-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mr-print .mr-page { break-after: page; break-inside: avoid; }
+.mr-print .mr-page:last-child { break-after: auto; }
+
+/* ── Button on the record pages ── */
+.mr-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mr-open { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border: 0; border-radius: 10px; background: #0f766e; color: #fff; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.mr-open:hover { background: #115e59; }
+
+/* ── Window ── (buttons: .fl-actions of the fees list) */
+.mr-box { width: min(980px, 100%); height: 94vh; max-height: 94vh; }
+.mr-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle, #e2e8f0); }
+.mr-bar input, .mr-bar select { padding: 8px 10px; border: 1px solid var(--border-subtle, #cbd5e1); border-radius: 9px; background: var(--bg-card, #fff); color: var(--text-primary, #0f172a); font: inherit; font-size: 0.85rem; }
+.mr-bar select option { background: #fff; color: #0f172a; }
+.mr-bar [hidden] { display: none; }
+#mr-status { font-size: 0.82rem; font-weight: 600; color: #0d9488; }
+#mr-pages { flex: 1; min-height: 0; overflow: auto; padding: 12px; background: #94a3b8; direction: ltr; }
+.mr-paper { margin: 0 auto 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, .3); }
+.mr-paper > .mr-page { transform-origin: top left; }
+@media screen and (max-width: 760px) {
+    .mr-tools { flex-direction: column; align-items: stretch; padding: 8px 8px 0 0; }
+    .mr-open { justify-content: center; }
+    .mr-bar .segemented-control { flex: 1 1 100%; }
+    .mr-bar .seg-btn { flex: 1; }
+    .mr-bar input, .mr-bar select { flex: 1 1 100%; }
+    .mr-bar .fl-actions { order: 0; }
+}
+
+/* The message "Report is ready" lies over the white pages: the dark theme's cards are see-through, so it needs a solid colour. */
+[data-theme="dark"] .ss-confirm-box { background: #1e2638; }

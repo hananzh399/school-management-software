@@ -13,6 +13,7 @@
  *
  * API  (window.SoftSchoolShare)
  *   shareBlob(blob, filename, {title, text})  -> 'shared' | 'cancelled' | 'saved' | 'shown'
+ *   shareBlobs([{blob, name}], {title, text}) -> the same, for several files sent together
  *   shareText(text, title)                    -> 'shared' | 'cancelled' | 'copied' | 'unsupported'
  *   canShareFiles()                           -> true when the native / Web Share file sheet is available
  *
@@ -109,8 +110,8 @@
             go.onclick = function () {
               // runs directly inside this tap, so the browser allows the share sheet
               try {
-                var file = new win.File([blob], filename, { type: blob.type || 'application/octet-stream' });
-                win.navigator.share({ files: [file], title: opts.title || '', text: opts.text || '' })
+                var files = opts.files || [new win.File([blob], filename, { type: blob.type || 'application/octet-stream' })];
+                win.navigator.share({ files: files, title: opts.title || '', text: opts.text || '' })
                   .then(function () { finish('shared'); })
                   .catch(function (e) { if (isCancel(e)) finish('cancelled'); else { msg.textContent = isImg ? 'Sharing was blocked. Use Save image, then send it from your gallery.' : 'Sharing was blocked. Use Save file, then attach it in WhatsApp.'; } });
               } catch (e) { msg.textContent = 'Sharing is not available here. Use Save ' + (isImg ? 'image.' : 'file.'); }
@@ -118,7 +119,7 @@
             row.appendChild(go);
           }
           var save = btn(d, isImg ? 'Save image' : 'Save file', false);
-          save.onclick = function () { try { browserDownload(blob, filename); } catch (e) { /* ignore */ } finish('saved'); };
+          save.onclick = function () { try { (opts.files || [blob]).forEach(function (f) { browserDownload(f, f.name || filename); }); } catch (e) { /* ignore */ } finish('saved'); };
           var close = btn(d, 'Close', false);
           close.onclick = function () { finish(canTapShare ? 'cancelled' : 'shown'); };
           if (!isNative()) row.appendChild(save);
@@ -216,6 +217,44 @@
       return showPanel(blob, filename, opts, false);
     }
 
+    /* ---------- public: share several files in one go ---------- */
+    async function shareBlobs(list, opts) {
+      opts = opts || {};
+      if (list.length === 1) return shareBlob(list[0].blob, list[0].name, opts);
+      var title = opts.title || '', text = opts.text || '', r = 'cancelled', i;
+
+      // 1) Native app: the Android share sheet (the direct WhatsApp plugin takes one file only)
+      var Share = plugin('Share'), FS = plugin('Filesystem');
+      if (isNative() && Share && FS) {
+        try {
+          var uris = [];
+          for (i = 0; i < list.length; i++) {
+            uris.push((await FS.writeFile({ path: Date.now() + '-' + safeName(list[i].name), data: await toBase64(list[i].blob), directory: 'CACHE' })).uri);
+          }
+          await Share.share({ title: title, text: text, files: uris, dialogTitle: opts.dialogTitle || 'Share' });
+          return 'shared';
+        } catch (e) { if (isCancel(e)) return 'cancelled'; }
+      }
+
+      // 2) Web Share API
+      var nav = win.navigator, files = null;
+      try {
+        files = list.map(function (f) { return new win.File([f.blob], safeName(f.name), { type: f.blob.type || 'application/octet-stream' }); });
+        if (!(nav.share && nav.canShare && nav.canShare({ files: files }))) files = null;
+      } catch (e) { files = null; }
+      if (files) {
+        try { await nav.share({ files: files, title: title, text: text }); return 'shared'; }
+        catch (e) {
+          if (isCancel(e)) return 'cancelled';
+          if (e && e.name === 'NotAllowedError') return showPanel(files[0], files[0].name, { title: title, text: text, files: files }, true);
+        }
+      }
+
+      // 3) One after the other
+      for (i = 0; i < list.length; i++) r = await shareBlob(list[i].blob, list[i].name, opts);
+      return r;
+    }
+
     /* ---------- public: share text ---------- */
     async function shareText(text, title) {
       var Share = plugin('Share');
@@ -260,7 +299,7 @@
       win.HTMLAnchorElement.prototype.__ssShareClick = true;
     }
 
-    win.SoftSchoolShare = { v: 1, shareBlob: shareBlob, shareText: shareText, canShareFiles: canShareFiles, isNative: isNative };
+    win.SoftSchoolShare = { v: 1, shareBlob: shareBlob, shareBlobs: shareBlobs, shareText: shareText, canShareFiles: canShareFiles, isNative: isNative };
   }
 
   make(window);

@@ -160,6 +160,7 @@
       $('wa-enabled').checked = !!st.config.enabled;
       $('wa-absent').checked = st.config.notifyAbsent !== false;
       $('wa-voucher').checked = !!st.config.notifyVoucher;
+      $('wa-payment').checked = st.config.notifyPayment !== false;
       $('wa-reminder').checked = !!st.config.notifyReminder;
       buildDayChips('wa-rem-before-days', BEFORE_DAYS, 'before');
       buildDayChips('wa-rem-after-days', AFTER_DAYS, 'after');
@@ -172,9 +173,11 @@
       $('wa-absent-tpl').value = st.config.absentTemplate || '';
       $('wa-voucher-tpl').value = st.config.voucherTemplate || '';
       $('wa-reminder-tpl').value = st.config.reminderTemplate || '';
+      $('wa-payment-tpl').value = st.config.paymentTemplate || '';
       $('wa-absent-fam-tpl').value = st.config.absentFamilyTemplate || '';
       $('wa-voucher-fam-tpl').value = st.config.voucherFamilyTemplate || '';
       $('wa-reminder-fam-tpl').value = st.config.reminderFamilyTemplate || '';
+      $('wa-payment-fam-tpl').value = st.config.paymentFamilyTemplate || '';
     }
     if (!connected) cfgLoaded = false;
   }
@@ -241,12 +244,13 @@
       const body = JSON.stringify({
         enabled: $('wa-enabled').checked, notifyAbsent: $('wa-absent').checked,
         dailyLimit: limit,
-        notifyVoucher: $('wa-voucher').checked, notifyReminder: remOn,
+        notifyVoucher: $('wa-voucher').checked, notifyPayment: $('wa-payment').checked, notifyReminder: remOn,
         reminderBeforeDays: before, reminderAfterDays: after, reminderOnDue: remOn && $('wa-rem-on').checked,
         absentTemplate: $('wa-absent-tpl').value,
         voucherTemplate: $('wa-voucher-tpl').value, reminderTemplate: $('wa-reminder-tpl').value,
         absentFamilyTemplate: $('wa-absent-fam-tpl').value, voucherFamilyTemplate: $('wa-voucher-fam-tpl').value,
         reminderFamilyTemplate: $('wa-reminder-fam-tpl').value,
+        paymentTemplate: $('wa-payment-tpl').value, paymentFamilyTemplate: $('wa-payment-fam-tpl').value,
       });
       if (body === lastSavedCfg) return;          // nothing changed since the last save
       await call('/config', { method: 'PUT', body });
