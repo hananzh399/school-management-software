@@ -10,7 +10,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=fin6"></script>
+<script src="admin-i18n.js?v=min1"></script>
 <link rel="stylesheet" href="manage-students.css">
     <link rel="stylesheet" href="mobile-ui.css?v=3">
 <link rel="stylesheet" href="admin-i18n.css?v=3">
@@ -236,7 +236,7 @@
                     <i class="fas fa-file-export"></i>
                     <h2 class="cert-page-title" data-i18n="stu.dataExportImport">Data Export &amp; Import</h2>
                 </div>
-                <p class="cert-page-subtitle" data-i18n="stu.exportImportHint">Export students as Excel or CSV, or import them from an Excel, CSV or PDF file.</p>
+                <p class="cert-page-subtitle" data-i18n="stu.exportImportHint">Excel, CSV or PDF.</p>
             </div>
             <div class="cert-page-grid">
                 <!-- Export Card -->
@@ -246,7 +246,7 @@
                         <i class="fas fa-file-excel"></i>
                     </div>
                     <h3 class="card-title" data-i18n="stu.exportData">Export Data</h3>
-                    <p class="card-description" data-i18n="stu.exportDataSub">Export student records as Excel or CSV — all classes, or just one class and section.</p>
+                    <p class="card-description" data-i18n="stu.exportDataSub">Export as Excel or CSV.</p>
                     <div class="card-template-action" onclick="event.stopPropagation()">
                         <button type="button" class="tpl-btn" onclick="openTemplateDialog('export')"><i class="fas fa-file-arrow-down"></i> <span data-i18n="stu.downloadTemplate">Download template</span></button>
                     </div>
@@ -1205,12 +1205,12 @@
                         <button type="button" class="exp-format-card" onclick="exportPickFormat('xlsx')">
                             <span class="exp-format-icon is-xlsx"><i class="fas fa-file-excel"></i></span>
                             <strong>Excel</strong><span class="exp-format-ext">.xlsx</span>
-                            <small data-i18n="stu.fullWorkbook">A full workbook: student directory, discount breakdown, class summary, fee overview and photo index. Optional photo gallery.</small>
+                            <small data-i18n="stu.fullWorkbook">Full report with summaries and optional photos.</small>
                         </button>
                         <button type="button" class="exp-format-card" onclick="exportPickFormat('csv')">
                             <span class="exp-format-icon is-csv"><i class="fas fa-file-csv"></i></span>
                             <strong>CSV</strong><span class="exp-format-ext">.csv</span>
-                            <small data-i18n="stu.oneSimpleFile">One simple file with every student detail. Opens in Excel, Google Sheets and other programs, and can be imported back.</small>
+                            <small data-i18n="stu.oneSimpleFile">One file with all details. Can be imported back.</small>
                         </button>
                     </div>
                 </div>

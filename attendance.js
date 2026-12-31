@@ -3720,7 +3720,7 @@ function initScanner() {
     async function startScanner() {
         stopScanner("Starting camera…");
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            placeholder.querySelector("p").textContent = "This browser can't access the camera (a secure https:// or localhost page is required).";
+            placeholder.querySelector("p").textContent = "This browser can't access the camera.";
             return;
         }
         try {
@@ -4503,7 +4503,7 @@ function normalizeBiometricPath(raw) {
                 body: JSON.stringify({ period, className: c.clsName, section: c.section, date: iso(c.ref > new Date() ? new Date() : c.ref) })
             });
             let j = null; try { j = await res.json(); } catch (e) { /* no body */ }
-            if (!res.ok) throw new Error(res.status === 404 ? "The server does not have this feature yet — update the backend." : res.status === 401 ? "Your session expired — log in again." : (j && (j.error || j.message)) || "HTTP " + res.status);
+            if (!res.ok) throw new Error(res.status === 404 ? "This feature is not available yet." : res.status === 401 ? "Your session expired — log in again." : (j && (j.error || j.message)) || "HTTP " + res.status);
             const sent = j.sent || 0, skipped = j.skipped || 0;
             body().innerHTML = '<div class="pr-done"><i class="fas fa-circle-check"></i><h4>' + (sent ? "Sent to " + plural(sent, "parent") : "Nothing was sent") + '</h4>' +
                 '<p>' + (period === "monthly" ? "Monthly" : "Weekly") + " report card · " + esc(j.from) + " to " + esc(j.to) +

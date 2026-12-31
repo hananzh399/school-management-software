@@ -9,7 +9,7 @@
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
 <!-- language + right-to-left support: loaded BEFORE the page stylesheet so
      <html dir> is already set when the first paint happens -->
-<script src="admin-i18n.js?v=fin10"></script>
+<script src="admin-i18n.js?v=min1"></script>
 <link rel="stylesheet" href="settings.css?v=fin10">
 <link rel="stylesheet" href="slips.css?v=20261230a">
 <link rel="stylesheet" href="whatsapp-settings.css?v=1">
@@ -398,7 +398,7 @@
         <div class="latefee-toggle-bar">
           <div>
             <div class="toggle-label" data-i18n="set.siblingPayToggle">Pay all siblings' fees from one sibling</div>
-            <div class="toggle-sub" data-i18n="set.siblingPayToggleSub">On: Pay Bill for any sibling also lists the other siblings, and one payment can cover all of them. Off: each child's fee is paid separately, as before.</div>
+            <div class="toggle-sub" data-i18n="set.siblingPayToggleSub">Pay all siblings' fees in one payment.</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="sibling-combined-pay">
@@ -407,9 +407,9 @@
         </div>
 
         <div class="sib-info">
-          <div><i class="fas fa-link"></i> <span data-i18n="set.sibInfo1">Siblings are the students linked together as siblings (same Family Code) in Student Management.</span></div>
-          <div><i class="fas fa-scale-balanced"></i> <span data-i18n="set.sibInfo2">The amount paid is split automatically: first the student you opened, then each ticked sibling. The split is shown before you confirm.</span></div>
-          <div><i class="fas fa-receipt"></i> <span data-i18n="set.sibInfo3">Each child's share is saved on that child's own fee record, so balances, receipts and defaulter lists stay correct for every child.</span></div>
+          <div><i class="fas fa-link"></i> <span data-i18n="set.sibInfo1">Siblings are linked in Student Management.</span></div>
+          <div><i class="fas fa-scale-balanced"></i> <span data-i18n="set.sibInfo2">The amount is split automatically and shown before you confirm.</span></div>
+          <div><i class="fas fa-receipt"></i> <span data-i18n="set.sibInfo3">Each child keeps their own fee record.</span></div>
         </div>
       </div>
       </div><!-- /fin-sub-sibling-pay -->
@@ -440,7 +440,7 @@
               <input type="number" id="billing-cutoff-day" class="var-input" value="25" min="0" max="31">
               <span class="input-suffix" data-i18n="set.ofEveryMonth">of every month</span>
             </div>
-            <div class="var-hint" data-i18n="set.billingCutoffHint">Vouchers generated before this day are for the current month; on or after it they are for next month. "Move to Next Month" is allowed from this day. Enter 0 to turn this rule off.</div>
+            <div class="var-hint" data-i18n="set.billingCutoffHint">From this day, vouchers are for next month. 0 = off.</div>
           </div>
         </div>
       </div>
@@ -468,7 +468,7 @@
               <input type="radio" name="voucher-paper" id="voucher-paper-thermal" value="thermal">
               <span class="vq-icon"><i class="fas fa-receipt"></i></span>
               <span class="vq-text"><strong data-i18n="set.paperThermal">Thermal Paper</strong>
-                <small data-i18n="set.paperThermalSub">Receipt printer. Narrow black and white voucher, one slip for each copy.</small></span>
+                <small data-i18n="set.paperThermalSub">Receipt printer, black and white.</small></span>
             </label>
           </div>
           <div class="var-item" id="voucher-roll-item" hidden>
@@ -477,7 +477,7 @@
               <option value="thermal80" data-i18n="set.roll80">80 mm (3 inch)</option>
               <option value="thermal58" data-i18n="set.roll58">58 mm (2 inch)</option>
             </select>
-            <div class="var-hint" data-i18n="set.rollHint">Choose the width of the paper roll in your printer. In the print window select the thermal printer, then More settings &gt; Paper size: 80 mm (or 58 mm) wide and 297 mm long. Keep Scale at 100.</div>
+            <div class="var-hint" data-i18n="set.rollHint">Match your printer's paper roll.</div>
           </div>
         </div>
 
@@ -493,7 +493,7 @@
               <option value="3" data-i18n="set.vc3">3 copies</option>
               <option value="4" data-i18n="set.vc4">4 copies</option>
             </select>
-            <div class="var-hint" data-i18n="set.voucherCopiesHint">Every copy shows the same voucher with its own label (name the copies below).</div>
+            <div class="var-hint" data-i18n="set.voucherCopiesHint">Name the copies below.</div>
           </div>
 
           <div class="var-item" id="voucher-pages-item">
@@ -504,7 +504,7 @@
               <option value="3" data-i18n="set.vp3">3 pages</option>
               <option value="4" data-i18n="set.vp4">4 pages</option>
             </select>
-            <div class="var-hint" data-i18n="set.voucherPagesHint">The copies are shared out over these pages and sized to fit A4 automatically. Cannot be more than the number of copies.</div>
+            <div class="var-hint" data-i18n="set.voucherPagesHint">Cannot exceed the number of copies.</div>
           </div>
         </div>
 
@@ -512,7 +512,7 @@
         <div class="latefee-toggle-bar" id="voucher-two-bar">
           <div>
             <div class="toggle-label" data-i18n="set.twoPerPage">Print 2 Students on 1 Page</div>
-            <div class="toggle-sub" data-i18n="set.twoPerPageSub">For printing all students, a class or a section: both copies of two students fit on one A4 page, with a cutting line between the students. Family Vouchers and single vouchers are not affected.</div>
+            <div class="toggle-sub" data-i18n="set.twoPerPageSub">Two students on one A4 page, with a cutting line.</div>
             <div class="toggle-sub vt-need" id="voucher-two-need" data-i18n="set.twoPerPageNeed">Only available when Copies of Each Voucher is 2.</div>
           </div>
           <label class="toggle-switch">
@@ -524,7 +524,7 @@
         <!-- Copy names: one box per copy; only the boxes for the chosen number of copies show. -->
         <div class="vc-names">
           <div class="vc-names-title" data-i18n="set.copyNames">Copy Names</div>
-          <div class="var-hint" data-i18n="set.copyNamesHint">The name printed on the label of each copy. Leave a box empty to use the standard name.</div>
+          <div class="var-hint" data-i18n="set.copyNamesHint">Leave empty for the standard name.</div>
           <div class="vc-names-grid">
             <label class="vc-name" data-copy="1"><span class="vc-dot vc-dot--1"></span><span class="vc-name-num">1</span>
               <input type="text" id="voucher-copy-name-1" class="var-input" maxlength="40" placeholder="Student Copy"></label>
@@ -558,13 +558,13 @@
           <div class="var-item">
             <label for="voucher-sort-by" data-i18n="set.sortBy">Sort Vouchers By</label>
             <select id="voucher-sort-by" class="var-input"></select>
-            <div class="var-hint" data-i18n="set.sortByHint">Smallest number first: 1, 2, 3… Students without a number print last. Your own admission fields appear here when their type is Number (whole number).</div>
+            <div class="var-hint" data-i18n="set.sortByHint">Smallest number first.</div>
           </div>
         </div>
         <div class="latefee-toggle-bar">
           <div>
             <div class="toggle-label" data-i18n="set.sortClassWise">Class Wise</div>
-            <div class="toggle-sub" data-i18n="set.sortClassWiseSub">On: the first class prints first, then the next, section by section, and the order above is used inside each section. Classes follow your Classes &amp; Fees list.</div>
+            <div class="toggle-sub" data-i18n="set.sortClassWiseSub">Print class by class, section by section.</div>
           </div>
           <label class="toggle-switch">
             <input type="checkbox" id="voucher-sort-classwise" checked aria-label="Class Wise">
@@ -608,8 +608,8 @@
                 </button>
               </div>
               <input type="file" id="vq-file" accept="image/png,image/jpeg,image/webp" hidden>
-              <div class="var-hint" data-i18n="set.vqHint">Use a clear PNG or JPG that shows only the QR code. Crop out posters and text around it, then scan the sample with your phone to check it.</div>
-              <div class="vq-warn" id="vq-warn"><i class="fas fa-triangle-exclamation"></i> <span data-i18n="set.vqMissing">No QR code uploaded yet. Vouchers keep showing the student photo until you upload one.</span></div>
+              <div class="var-hint" data-i18n="set.vqHint">Upload a clear image of the QR code only.</div>
+              <div class="vq-warn" id="vq-warn"><i class="fas fa-triangle-exclamation"></i> <span data-i18n="set.vqMissing">No QR code yet. The student photo is shown.</span></div>
             </div>
           </div>
         </div>
@@ -620,7 +620,7 @@
         <div class="section-header">
           <div class="section-header-info">
             <h2 id="vsf-dialog-title"><i class="fas fa-id-card"></i> <span data-i18n="set.voucherStudentInfo">Student Details on Voucher</span></h2>
-            <p data-i18n="set.voucherStudentInfoSub">Choose which Student Management details print on each voucher, rename them and set their order.</p>
+            <p data-i18n="set.voucherStudentInfoSub">Choose, rename and reorder details.</p>
           </div>
           <button type="button" class="vsample-close" onclick="document.getElementById('vsf-dialog').close()" aria-label="Close" data-i18n-aria="set.close"><i class="fas fa-times"></i></button>
         </div>
@@ -668,7 +668,7 @@
 
         <div id="latefee-disabled-msg" class="transport-disabled-msg">
           <i class="fas fa-circle-check"></i>
-          <span data-i18n="set.lateFeeDisabled">Late fee is currently disabled. Enable it above to set a fine and deadline.</span>
+          <span data-i18n="set.lateFeeDisabled">Late fee is off.</span>
         </div>
 
         <div class="latefee-body" id="latefee-body">
@@ -715,7 +715,7 @@
               <label class="switch-inline" style="display:flex;align-items:center;gap:8px;">
                 <input type="checkbox" id="latefee-repeat-enabled" data-i18n="set.addAgainAgain"> Add the fine again and again
               </label>
-              <div class="var-hint" data-i18n="set.repeatFineHint">Fine is added on top of the old fine until next month or until fees are paid.</div>
+              <div class="var-hint" data-i18n="set.repeatFineHint">Repeats until paid or next month.</div>
             </div>
 
             <div class="var-item" id="latefee-interval-item">
@@ -844,7 +844,7 @@
             <input type="checkbox" id="absent-notify-enabled">
             <span data-i18n="set.enableDailyAbsent">Enable daily send notification of student absent</span>
           </label>
-          <div class="var-hint" data-i18n="set.absentNotifyHint">When on, the parent of every student marked absent today receives one message in the parent portal (School Office chat) as soon as attendance is saved. Nothing is sent when this is off, and a parent is never notified twice for the same day.</div>
+          <div class="var-hint" data-i18n="set.absentNotifyHint">Sends absent students' parents one message a day.</div>
         </div>
 
         <div class="timing-actions">
@@ -861,7 +861,7 @@
         <div class="section-header">
           <div class="section-header-info">
             <h2><i class="fab fa-whatsapp"></i> <span data-i18n="set.waAutomation">WhatsApp Automation</span></h2>
-            <p data-i18n="set.waAutomationSub">Link your school's WhatsApp number once. Parents then get absent alerts, fee vouchers and fee reminders automatically.</p>
+            <p data-i18n="set.waAutomationSub">Send alerts, vouchers and reminders to parents.</p>
           </div>
         </div>
 
@@ -922,7 +922,7 @@
         <div class="section-header">
           <div class="section-header-info">
             <h2><i class="fab fa-whatsapp"></i> <span>Second WhatsApp Number</span></h2>
-            <p>Link a second number. Messages go out from the first number until its daily limit is reached, then the second number carries on. If both reach their limit, the rest waits in the queue and is sent automatically after the daily reset.</p>
+            <p>Takes over when the first reaches its daily limit.</p>
           </div>
         </div>
         <div class="latefee-toggle-bar">
@@ -987,14 +987,14 @@
           <div class="latefee-toggle-bar">
             <div>
               <div class="toggle-label" data-i18n="set.feeVoucher">Fee Voucher</div>
-              <div class="toggle-sub" data-i18n="set.feeVoucherSub">Send the fee voucher details to the parent as soon as a voucher is generated.</div>
+              <div class="toggle-sub" data-i18n="set.feeVoucherSub">Send when a voucher is generated.</div>
             </div>
             <label class="toggle-switch"><input type="checkbox" id="wa-voucher"><span class="toggle-slider"></span></label>
           </div>
           <div class="latefee-toggle-bar">
             <div>
               <div class="toggle-label" data-i18n="set.feeReminder">Fee Reminder</div>
-              <div class="toggle-sub" data-i18n="set.feeReminderSub">Remind only the parents whose fee is still pending, before, on or after the due date.</div>
+              <div class="toggle-sub" data-i18n="set.feeReminderSub">Only for unpaid fees.</div>
             </div>
             <label class="toggle-switch"><input type="checkbox" id="wa-reminder"><span class="toggle-slider"></span></label>
           </div>
@@ -1013,13 +1013,13 @@
               <span class="wa-rem-lbl" data-i18n="set.daysAfter">Days after due date</span>
               <div class="wa-days" id="wa-rem-after-days"></div>
             </div>
-            <div class="var-hint" data-i18n="set.remindersGoOut">Reminders go out at 10:00 AM on the chosen days, only to parents whose fee is still unpaid. You can pick more than one day.</div>
+            <div class="var-hint" data-i18n="set.remindersGoOut">Sent at 10:00 AM on the chosen days.</div>
           </div>
 
           <div class="wa-defaults-bar">
             <div>
               <div class="toggle-label">Default message templates</div>
-              <div class="toggle-sub">Absent alert, fee voucher and fee reminder, for one student and for brothers/sisters, are ready-made. An empty box uses the default. To make text <b>bold</b> in WhatsApp put it between stars, e.g. <b>*{student}*</b>.</div>
+              <div class="toggle-sub">Ready-made messages. An empty box uses the default. To make text <b>bold</b> in WhatsApp put it between stars, e.g. <b>*{student}*</b>.</div>
             </div>
             <div class="wa-defaults-actions">
               <button type="button" class="btn-outline" id="wa-load-defaults-btn"><i class="fas fa-wand-magic-sparkles"></i> <span>Load default templates</span></button>
@@ -1031,7 +1031,7 @@
             <div class="var-item wa-wide">
               <label for="wa-limit"data-i18n="set.dailyLimit">Daily sending limit (messages per day)</label>
               <input type="number" id="wa-limit" class="var-input" min="10" max="400" step="10" placeholder="Max 400" data-i18n-placeholder="set.noLimitPh">
-              <div class="var-hint" data-i18n="set.dailyLimitHint">Up to 400 messages a day for each WhatsApp number (leave empty to use 400). A single message is sent immediately. Bulk messages (or several in a row) wait in a queue and go out slowly, with short rests between batches, at any time of day. Messages over the limit are never refused: they wait in the queue and go out automatically after the daily reset. With two WhatsApp numbers, the first number sends until its limit is reached and then the second one carries on. Each parent number receives at most 4 messages a day.</div>
+              <div class="var-hint" data-i18n="set.dailyLimitHint">Max 400 a day per number; 4 per parent. Extra messages wait until tomorrow.</div>
               <div class="var-hint" id="wa-queue-info"></div>
             </div>
             <div class="var-item wa-wide">
@@ -1095,7 +1095,7 @@
         </div>
       </div>
 
-      <p class="var-hint wa-note"><i class="fas fa-info-circle"></i> <span data-i18n="set.waFootnote">Messages are sent a few seconds apart to protect your number. Keep the linked phone on and online — WhatsApp unlinks it after about 2 weeks offline. Parent numbers come from each student's Phone 1 / Phone 2.</span></p>
+      <p class="var-hint wa-note"><i class="fas fa-info-circle"></i> <span data-i18n="set.waFootnote">Keep the linked phone online.</span></p>
     </div>
 
     <!-- ═══════════════════ TAB: WEBSITE MANAGEMENT ═══════════════════
@@ -1137,7 +1137,7 @@
           <span class="fin-hub-icon web-icon--details"><i class="fas fa-circle-info"></i></span>
           <span class="fin-hub-text">
             <span class="fin-hub-title" data-i18n="set.webDetails">Details</span>
-            <span class="fin-hub-sub"><span data-i18n="set.webDetailsSub4">About us, vision, mission, leadership messages, founders, facilities, downloads and contact.</span> <b class="web-hub-count" id="web-hub-count-details"></b></span>
+            <span class="fin-hub-sub"><span data-i18n="set.webDetailsSub4">About, leadership, facilities and contact.</span> <b class="web-hub-count" id="web-hub-count-details"></b></span>
           </span>
           <i class="fas fa-chevron-right fin-hub-arrow"></i>
         </button>
@@ -1188,7 +1188,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-school"></i> <span data-i18n="set.webAboutTitle">About the School</span></h2>
-              <p data-i18n="set.webAboutSub2">The main text visitors read about your school. Each part can have up to 2 pictures.</p>
+              <p data-i18n="set.webAboutSub2">Up to 2 pictures each.</p>
             </div>
           </div>
           <div class="variables-panel">
@@ -1230,7 +1230,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-comment-dots"></i> <span data-i18n="set.webLeaders">Leadership Messages</span> <span class="web-count" id="web-leaders-count"></span></h2>
-              <p data-i18n="set.webLeadersSub">Messages from your Principal, Chairman and other leaders. Add a picture, name, designation and message for each.</p>
+              <p data-i18n="set.webLeadersSub">Principal, Chairman and others.</p>
             </div>
             <button type="button" class="btn-primary" id="web-add-leaders" onclick="webAddListItem('leaders')">
               <i class="fas fa-plus"></i> <span data-i18n="set.webAddLeader">Add Message</span>
@@ -1272,7 +1272,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-building"></i> <span data-i18n="set.webFacilities">Facilities</span> <span class="web-count" id="web-facilities-count"></span></h2>
-              <p data-i18n="set.webFacilitiesSub">What your school offers, e.g. science lab, library, transport. The picture is optional.</p>
+              <p data-i18n="set.webFacilitiesSub">Picture is optional.</p>
             </div>
             <button type="button" class="btn-primary" id="web-add-facility" onclick="webAddListItem('facilities')">
               <i class="fas fa-plus"></i> <span data-i18n="set.webAddFacility">Add Facility</span>
@@ -1290,7 +1290,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-file-pdf"></i> <span data-i18n="set.webDownloads">Downloads</span> <span class="web-count" id="web-downloads-count"></span></h2>
-              <p data-i18n="set.webDownloadsSub">PDF files visitors can open or download, e.g. prospectus, fee structure, admission form. Up to 25 MB each.</p>
+              <p data-i18n="set.webDownloadsSub">PDF, up to 25 MB each.</p>
             </div>
             <button type="button" class="btn-primary" id="web-add-downloads" onclick="document.getElementById('web-pdf-input').click()">
               <i class="fas fa-upload"></i> <span data-i18n="set.webUploadPdfs">Upload PDFs</span>
@@ -1326,7 +1326,7 @@
               <button type="button" class="btn-outline web-add-inline" id="web-add-phone" onclick="webAddPhone()">
                 <i class="fas fa-plus"></i> <span data-i18n="set.webAddPhone">Add Number</span>
               </button>
-              <div class="var-hint" data-i18n="set.webPhonesHint">Up to 5 numbers. Give each number its own ID, like 1 or 2. A number without an ID is not saved.</div>
+              <div class="var-hint" data-i18n="set.webPhonesHint">Up to 5. Each needs an ID.</div>
             </div>
             <div class="var-item web-wide">
               <label for="web-address" data-i18n="set.webAddress">Address</label>
@@ -1349,7 +1349,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-user-tie"></i> <span data-i18n="set.webMgmtFaculty">Management Faculty</span> <span class="web-count" id="web-management-count"></span></h2>
-              <p data-i18n="set.webMgmtFacultySub">Principal, directors, coordinators and other management. The picture is optional.</p>
+              <p data-i18n="set.webMgmtFacultySub">Picture is optional.</p>
             </div>
             <button type="button" class="btn-primary" id="web-add-management" onclick="webAddListItem('management')">
               <i class="fas fa-plus"></i> <span data-i18n="set.webAddMgmt">Add Management</span>
@@ -1392,7 +1392,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-images"></i> <span data-i18n="set.webGallery">Gallery</span> <span class="web-count" id="web-gallery-count"></span></h2>
-              <p data-i18n="set.webGalleryCardSub2">Pick many pictures at once, or add videos by their link. Add a caption under any item if you like.</p>
+              <p data-i18n="set.webGalleryCardSub2">Pictures and video links.</p>
             </div>
             <div class="web-row">
               <button type="button" class="btn-outline" id="web-gallery-add-video" onclick="webOpenVideoForm()">
@@ -1453,7 +1453,7 @@
             <div>
               <div class="toggle-label"><i class="fas fa-window-restore"></i> <span data-i18n="set.webPopup">News Popup</span>
                 <span class="web-pill" id="web-popup-pill"></span></div>
-              <div class="toggle-sub" data-i18n="set.webPopupSub">When on, this opens as a popup as soon as someone visits your website.</div>
+              <div class="toggle-sub" data-i18n="set.webPopupSub">Popup shown to visitors.</div>
             </div>
             <label class="toggle-switch" title="News popup on / off">
               <input type="checkbox" id="web-popup-enabled" aria-label="News popup on or off">
@@ -1574,7 +1574,7 @@
               <button type="button" class="btn-outline web-add-inline" id="web-add-heading" onclick="webAddHeading()">
                 <i class="fas fa-plus"></i> <span data-i18n="set.webAddHeading">Add Heading</span>
               </button>
-              <div class="var-hint" data-i18n="set.webHeadingsHint">Up to 3 headings. Choose the size of each one: H1 is the biggest, H6 the smallest.</div>
+              <div class="var-hint" data-i18n="set.webHeadingsHint">Up to 3. H1 is biggest.</div>
             </div>
 
             <div class="var-item web-wide">
@@ -1601,7 +1601,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-film"></i> <span data-i18n="set.webSlider">Slider</span> <span class="web-count" id="web-slider-count"></span></h2>
-              <p data-i18n="set.webSliderSub">Pictures that slide one after another on your website. Upload new ones or pick from your Gallery.</p>
+              <p data-i18n="set.webSliderSub">Sliding pictures.</p>
             </div>
             <div class="web-row">
               <button type="button" class="btn-outline" id="web-slider-pick" onclick="webOpenGalleryPicker()">
@@ -1644,7 +1644,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-trophy"></i> <span data-i18n="set.webAchievements">Achievements</span> <span class="web-count" id="web-achievements-count"></span></h2>
-              <p data-i18n="set.webAchievementsSub">Awards and achievements of your school, teachers and students. Every field is optional.</p>
+              <p data-i18n="set.webAchievementsSub">All fields are optional.</p>
             </div>
             <button type="button" class="btn-primary" id="web-add-achievements" onclick="webAddListItem('achievements')">
               <i class="fas fa-plus"></i> <span data-i18n="set.webAddAchievement">Add Achievement</span>
@@ -1663,7 +1663,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-calendar-alt"></i> <span data-i18n="set.webEvents">Events</span> <span class="web-count" id="web-events-count"></span></h2>
-              <p data-i18n="set.webEventsSub">School events. Only the title is required. Upcoming events change to Completed by themselves the day after their date.</p>
+              <p data-i18n="set.webEventsSub">Only the title is required.</p>
             </div>
             <button type="button" class="btn-primary" id="web-add-events" onclick="webAddEvent()">
               <i class="fas fa-plus"></i> <span data-i18n="set.webAddEvent">Add Event</span>
@@ -1696,10 +1696,10 @@
           <section class="web-api-step" id="web-api-step-info">
             <h4 data-i18n="set.webApiWhyTitle">Why connect your website?</h4>
             <ul class="web-api-benefits">
-              <li><i class="fas fa-rotate"></i><span><b data-i18n="set.webApiB1">Always up to date</b> <span data-i18n="set.webApiB1t">Change something here and your website shows it straight away, with no developer needed.</span></span></li>
-              <li><i class="fas fa-pen-to-square"></i><span><b data-i18n="set.webApiB2">One place to manage</b> <span data-i18n="set.webApiB2t">News, events, pictures, faculty and more are all managed from this app.</span></span></li>
-              <li><i class="fas fa-eye-slash"></i><span><b data-i18n="set.webApiB3">You stay in control</b> <span data-i18n="set.webApiB3t">Anything you hide here is not sent to the website. Nothing is deleted.</span></span></li>
-              <li><i class="fas fa-chart-simple"></i><span><b data-i18n="set.webApiB4">Live school numbers</b> <span data-i18n="set.webApiB4t">Show your total students and staff on your website, counted automatically.</span></span></li>
+              <li><i class="fas fa-rotate"></i><span><b data-i18n="set.webApiB1">Always up to date</b> <span data-i18n="set.webApiB1t">Changes show straight away.</span></span></li>
+              <li><i class="fas fa-pen-to-square"></i><span><b data-i18n="set.webApiB2">One place to manage</b> <span data-i18n="set.webApiB2t">Manage everything here.</span></span></li>
+              <li><i class="fas fa-eye-slash"></i><span><b data-i18n="set.webApiB3">You stay in control</b> <span data-i18n="set.webApiB3t">Hidden items are not deleted.</span></span></li>
+              <li><i class="fas fa-chart-simple"></i><span><b data-i18n="set.webApiB4">Live school numbers</b> <span data-i18n="set.webApiB4t">Show student and staff totals.</span></span></li>
             </ul>
             <h4 data-i18n="set.webApiDataTitle">What your website can get through the API</h4>
             <div class="web-api-data">
@@ -1723,7 +1723,7 @@
               <span class="web-api-data-hl"><i class="fas fa-envelope"></i> School email address</span>
               <span class="web-api-data-hl"><i class="fas fa-square-poll-vertical"></i> Student results (by name + reg number)</span>
             </div>
-            <p class="web-api-scope"><i class="fas fa-shield-halved"></i> <span data-i18n="set.webApiScope2">The public key opens only the information above. Student records, fees paid, staff details, attendance and everything else in the app stay private.</span></p>
+            <p class="web-api-scope"><i class="fas fa-shield-halved"></i> <span data-i18n="set.webApiScope2">Private records are never shared.</span></p>
             <div class="web-api-foot">
               <span class="web-api-foot-note" data-i18n="set.webApiInstantNote">You get your API key and documentation straight away.</span>
               <button type="button" class="btn-primary" onclick="webApiShowStep('form')">
@@ -1775,7 +1775,7 @@
               </div>
               <div class="var-item web-wide" id="web-api-pw-rules-wrap">
                 <ul class="web-api-rules" id="web-api-pw-rules" aria-live="polite"></ul>
-                <div class="var-hint" data-i18n="set.webApiPwHint">You need this password to see your public key again, change it, or make a new one. Keep it safe — it is saved only in a protected (hashed) form and cannot be shown to anyone.</div>
+                <div class="var-hint" data-i18n="set.webApiPwHint">Keep it safe. It cannot be shown again.</div>
               </div>
             </div>
             <div class="web-field-error" id="web-api-error" role="alert" hidden></div>
@@ -1854,7 +1854,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-id-badge"></i> <span data-i18n="set.portalsTitle">Portals</span></h2>
-              <p data-i18n="set.portalsSub">Create portals such as Accountant or Receptionist, and choose exactly which pages and features each one can use.</p>
+              <p data-i18n="set.portalsSub">Choose what each portal can use.</p>
             </div>
             <button type="button" class="btn-primary" onclick="openPortalEditor()">
               <i class="fas fa-plus"></i> <span data-i18n="set.createPortal">Create Portal</span>
@@ -1896,7 +1896,7 @@
           <div class="section-header">
             <div class="section-header-info">
               <h2><i class="fas fa-table-cells-large"></i> <span data-i18n="set.portalPages">Pages &amp; Features</span></h2>
-              <p data-i18n="set.portalPagesSub">Tick a page this portal can open, then choose what it can do on that page.</p>
+              <p data-i18n="set.portalPagesSub">Choose pages and actions.</p>
             </div>
             <div class="prt-bulk">
               <button type="button" class="btn-outline" onclick="portalSelectEverything(true)">
@@ -1913,7 +1913,7 @@
           </div>
           <div class="prt-note">
             <i class="fas fa-circle-info"></i>
-            <span data-i18n="set.portalSettingsNote">The Portals section of Settings is not listed: only the school admin can create or change portals.</span>
+            <span data-i18n="set.portalSettingsNote">Only the admin can manage portals.</span>
           </div>
         </div>
 
@@ -2043,7 +2043,7 @@
         <div class="section-header">
           <div class="section-header-info">
             <h2><i class="fas fa-database"></i> <span data-i18n="set.backupTitle">Backup &amp; Restore</span></h2>
-            <p data-i18n="set.backupSub">Save a copy of your school's data, or bring back data from an earlier backup.</p>
+            <p data-i18n="set.backupSub">Back up or restore your data.</p>
           </div>
         </div>
 
@@ -2089,7 +2089,7 @@
               <span class="backup-daily-icon"><i class="fas fa-clock-rotate-left"></i></span>
               <span class="backup-daily-text">
                 <span class="backup-daily-title" data-i18n="set.dailyTitle">Daily backup to Google Drive</span>
-                <span class="backup-daily-sub" id="backup-daily-sub" data-i18n="set.dailySubOff">Back up all school records to Google Drive automatically every day. You can keep using the software while it runs.</span>
+                <span class="backup-daily-sub" id="backup-daily-sub" data-i18n="set.dailySubOff">Automatic daily backup to Google Drive.</span>
               </span>
               <span class="backup-daily-badge" id="backup-daily-badge" hidden></span>
             </div>
@@ -2148,7 +2148,7 @@
   <div class="modal-box">
     <div class="modal-icon"><i class="fas fa-trash-alt"></i></div>
     <h3 id="modal-title" data-i18n="set.deleteClassQ">Delete this class?</h3>
-    <p id="modal-body" data-i18n="set.deleteClassHint">This permanently removes the class and its fee setup. Student records are kept.</p>
+    <p id="modal-body" data-i18n="set.deleteClassHint">Removes the class and its fees. Students are kept.</p>
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeModal()" data-i18n="set.cancelBtn">Cancel</button>
       <button class="btn-danger" id="modal-confirm-btn" data-i18n="set.deleteBtn">Delete</button>
@@ -2163,7 +2163,7 @@
       <h3 id="vsample-title"><i class="fas fa-file-invoice-dollar"></i> <span data-i18n="set.sampleVoucher">Sample Voucher</span></h3>
       <button type="button" class="vsample-close" onclick="closeVoucherSample()" aria-label="Close" data-i18n-aria="set.close"><i class="fas fa-times"></i></button>
     </div>
-    <p class="vsample-sub" data-i18n="set.sampleVoucherSub">Sample student and fees, with your current copy names, details and pages. Changes you make are shown here straight away.</p>
+    <p class="vsample-sub" data-i18n="set.sampleVoucherSub">Preview with sample data.</p>
     <div class="vsample-body" id="vsample-body"></div>
   </div>
 </div>
@@ -2188,7 +2188,7 @@
           <span class="backup-option-label" data-i18n="set.backupLocal">Local Backup</span>
         </button>
       </div>
-      <div class="backup-includes" data-i18n="set.backupIncludes">Includes students, staff, attendance, exams, finance, settings and sessions.</div>
+      <div class="backup-includes" data-i18n="set.backupIncludes">Includes all school records.</div>
     </div>
 
     <!-- step 2 (Google Drive, not signed in): sign in first -->
@@ -2228,9 +2228,9 @@
 <script src="portal-catalog.js?v=20261229d"></script>
 <script src="slip-templates.js?v=20261230a"></script>
 <script src="share-image.js?v=3"></script>
-<script src="direct-print.js?v=20261231b"></script>
+<script src="direct-print.js?v=min1"></script>
 <script src="subject-sets.js?v=2"></script>
-<script src="settings.js?v=fin4"></script>
+<script src="settings.js?v=min1"></script>
 <script src="whatsapp-settings.js?v=20261216g"></script>
 <script src="wa-codes.js?v=1"></script>
 <script src="wa-default-templates.js?v=20261216g"></script>

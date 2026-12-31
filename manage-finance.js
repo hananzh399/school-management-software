@@ -3361,10 +3361,7 @@ function renderClassCardGrid() {
                </p>`
             : `<p class="search-empty" style="grid-column:1/-1;">
                  <i class="fas fa-triangle-exclamation"></i>
-                 Couldn't load classes from the server. Open the browser console —
-                 if you see "GET ${SETTINGS_API_BASE}/${schoolId}" failing, that
-                 backend route needs to exist and return this school's settings;
-                 otherwise, add classes on the Settings page first.
+                 Couldn't load classes. Check your connection, or add classes in Settings.
                </p>`;
         return;
     }
@@ -7798,7 +7795,7 @@ async function payCurrentSalary() {
         // 3. Success UI updates
         showFinanceToast(remaining > 0.01
             ? `Paid RS ${Math.round(amountPaid).toLocaleString()}. RS ${Math.round(remaining).toLocaleString()} carried to ${nextLabel}.`
-            : "Salary processed and recorded in database!", 'success');
+            : "Salary processed!", 'success');
         
         // Refresh the table to show "Paid" status
         if (category === 'Teaching') {
@@ -7960,7 +7957,7 @@ async function payAdvanceSalary() {
             monthKey: monthKey
         });
 
-        showFinanceToast(`Advance of RS ${amount.toLocaleString()} recorded in database.`, 'success');
+        showFinanceToast(`Advance of RS ${amount.toLocaleString()} recorded.`, 'success');
         
         // Clear input and refresh panel
         amtEl.value = '';
@@ -8157,7 +8154,7 @@ function renderIevFineRow() {
     tr.id = 'iev-fine-row';
     tr.className = 'iev-arrears-row';
     tr.innerHTML = `
-        <td colspan="2" style="color:#dc2626;"><i class="fas fa-exclamation-triangle"></i> Fine / Penalty <span style="font-size:0.7rem; font-weight:400;">(from database, not editable here)</span></td>
+        <td colspan="2" style="color:#dc2626;"><i class="fas fa-exclamation-triangle"></i> Fine / Penalty <span style="font-size:0.7rem; font-weight:400;">(not editable here)</span></td>
         <td colspan="2" style="color:#dc2626;"><strong>Rs. ${ievFineAmount.toLocaleString()}</strong>${ievFineReason ? ` <span style="font-size:0.72rem;">(${escapeHtml(ievFineReason)})</span>` : ''}</td>
         <td></td>`;
     arrearsRow.parentNode.insertBefore(tr, arrearsRow);

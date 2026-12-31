@@ -457,7 +457,7 @@
     password_required:function () { return T('spa.pwNeed', 'Set a password for this person\'s portal sign-in.'); },
     bad_password:     function () { return T('spa.pwShort', 'The password must be at least 8 characters.'); },
     bad_username:     function () { return T('spa.userChars', 'Use only letters, numbers, dot ( . ), dash ( - ) or underscore ( _ ), no spaces.'); },
-    staff_not_found:  function () { return T('spa.errNotSynced', 'This staff member is not on the server yet. Open Edit and save the portal again in a minute.'); }
+    staff_not_found:  function () { return T('spa.errNotSynced', 'Please try again in a minute.'); }
   };
 
   /** Runs after the staff record itself was saved. */

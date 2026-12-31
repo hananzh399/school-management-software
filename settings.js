@@ -191,7 +191,7 @@ function _twoPerPagePreviewHTML() {
   return '<div class="vp-pages"><div class="vp-page-wrap"><div class="vp-page vp-two">' + half(1) +
       '<div class="vp-two-line"></div>' + half(2) + '</div><div class="vp-page-cap">' + SSX.esc(Tp('set.vpPage', 'Page')) + ' 1 · A4</div></div></div>' +
     '<p class="vp-note"><i class="fas fa-scissors"></i> ' + SSX.esc(Tp('set.twoNote',
-      'All students, class and section printing: the line is in the middle of the paper, so a stack can be cut in one go. A voucher too long for half a page gets its own page.')) + '</p>';
+      'Cut down the middle.')) + '</p>';
 }
 
 /** Three copies on one A4 page always print side by side (landscape). Same rule as manage-finance.js. */
@@ -209,7 +209,7 @@ function renderVoucherLayoutPreview() {
       '<div class="vp-page-wrap"><div class="vp-page vp-slip vp-slip--' + mm + '"><div class="vp-copy vp-copy--' + (i + 1) + '">' + SSX.esc(c) + '</div></div>' +
       '<div class="vp-page-cap">' + mm + ' mm</div></div>').join('') + '</div>' +
       '<p class="vp-note"><i class="fas fa-receipt"></i> ' + SSX.esc(Tp('set.slipNote',
-        'Each copy is its own slip, so the printer can cut between them. The student photo is not printed on thermal paper; the payment QR code is.')) + '</p>';
+        'One slip per copy, without photo.')) + '</p>';
     return;
   }
   if (_twoPerPageOn()) { box.innerHTML = _twoPerPagePreviewHTML(); return; }
@@ -231,7 +231,7 @@ function renderVoucherLayoutPreview() {
     '</div>' +
     '<p class="vp-note"><i class="fas fa-wand-magic-sparkles"></i> ' + SSX.esc(three ? Tp('set.vpNoteThree',
       'The 3 copies print side by side on one landscape A4 page.') : Tp('set.vpNote',
-      'When printing, each page picks the arrangement that keeps the voucher largest — stacked, side by side or 2 × 2, portrait or landscape.')) + '</p>';
+      'Layout is chosen automatically.')) + '</p>';
 }
 
 function loadVoucherPrint() {
@@ -440,7 +440,7 @@ function renderVsfList() {
         <span class="vsf-source${f.key.indexOf('custom_') === 0 ? ' is-custom' : ''}" title="${SSX.esc(f.key.indexOf('custom_') === 0 ? Tp('set.fromAdmissionForm', 'Custom field from Edit Admission Form') : Tp('set.fromStudentMgmt', 'From Student Management'))}"><i class="fas ${f.key.indexOf('custom_') === 0 ? 'fa-pen-ruler' : 'fa-user-graduate'}"></i> ${SSX.esc(voucherFieldName(f.key))}</span>
         <button type="button" class="vsf-btn vsf-remove" data-act="remove" title="${SSX.esc(Tp('set.remove', 'Remove'))}" aria-label="${SSX.esc(Tp('set.remove', 'Remove'))}"><i class="fas fa-times"></i></button>
       </div>`).join('')
-    : `<div class="vsf-empty">${SSX.esc(Tp('set.vsfEmpty', 'No student details — only the fees will be printed. Add a detail below.'))}</div>`;
+    : `<div class="vsf-empty">${SSX.esc(Tp('set.vsfEmpty', 'No details added.'))}</div>`;
 
   const used = new Set(_voucherStudentFields.map(f => f.key));
   const full = n >= VOUCHER_MAX_STUDENT_FIELDS;
@@ -1492,7 +1492,7 @@ async function _persistPortals(list) {
     const msg = String(err && err.message);
     if (/\((404|405)\)/.test(msg)) {
       // The frontend and backend are released separately: this server has no /portals route yet.
-      throw new Error(Tp('set.portalServerOld', 'The server has not been updated for portals yet, so the portal could not be saved.'));
+      throw new Error(Tp('set.portalServerOld', 'Could not save the portal. Contact Soft School.'));
     }
     if (/\(400\)/.test(msg)) throw new Error(Tp('set.portalRejected', 'The server did not accept this portal. Check the name and the pages, then try again.'));
     throw new Error(Tp('set.portalSaveFailed', 'Could not save the portal. Check your internet connection and try again.'));
@@ -1500,7 +1500,7 @@ async function _persistPortals(list) {
   if (saved && typeof saved === 'object') {
     if (!('portalConfig' in saved)) {
       // 200 but no column: the request was accepted and the value dropped.
-      throw new Error(Tp('set.portalServerOld', 'The server has not been updated for portals yet, so the portal could not be saved.'));
+      throw new Error(Tp('set.portalServerOld', 'Could not save the portal. Contact Soft School.'));
     }
     _serverSettings = saved;
     return _parsePortalConfig(saved.portalConfig);
@@ -1538,7 +1538,7 @@ function renderPortalList() {
       + '<div class="prt-empty-title"></div><div class="prt-empty-sub"></div>'
       + '<button type="button" class="btn-primary"><i class="fas fa-plus"></i> <span></span></button>';
     empty.querySelector('.prt-empty-title').textContent = Ti('set.portalsEmpty', 'No portals yet');
-    empty.querySelector('.prt-empty-sub').textContent = Ti('set.portalsEmptySub', 'Create a portal for a job such as Accountant or Receptionist, and give it only the pages it needs.');
+    empty.querySelector('.prt-empty-sub').textContent = Ti('set.portalsEmptySub', 'Add a portal, e.g. Accountant.');
     empty.querySelector('button span').textContent = Ti('set.createPortal', 'Create Portal');
     empty.querySelector('button').addEventListener('click', () => openPortalEditor());
     box.appendChild(empty);
@@ -3734,7 +3734,7 @@ async function _fetchGoogleProfile(token) {
 /** Opens Google's sign-in. Must be called straight from a click (popup blockers). */
 async function googleSignIn() {
   if (!GOOGLE_CLIENT_ID) {
-    throw new Error(_bt('set.googleNotConfigured', 'Google sign-in is not set up yet. Add the Google client ID in settings.js.'));
+    throw new Error(_bt('set.googleNotConfigured', 'Google sign-in is unavailable. Contact Soft School.'));
   }
 
   // ── Android / iOS app: native Google sign-in (@capgo/capacitor-social-login) ──
@@ -3883,11 +3883,11 @@ async function _driveRequest(url, token, opts = {}) {
     } catch (e) { /* body was not JSON */ }
     const r = String(reason);
     if (/accessNotConfigured|SERVICE_DISABLED/i.test(r) || /has not been used|is disabled/i.test(detail)) {
-      throw new Error(_bt('set.driveApiOff', 'The Google Drive API is turned off in your Google Cloud project. Turn it on (APIs & Services > Library > Google Drive API > Enable), wait a few minutes, then try again.'));
+      throw new Error(_bt('set.driveApiOff', 'Google Drive is unavailable. Contact Soft School.'));
     }
     if (/insufficientPermissions|insufficientScopes|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(r)) {
       _clearGoogleSession();
-      const e = new Error(_bt('set.driveNoPermission', 'Google Drive permission was not given. Sign in again and tick the Google Drive box on Google\'s screen.'));
+      const e = new Error(_bt('set.driveNoPermission', 'Please sign in again and allow Google Drive.'));
       e.needsSignIn = true;
       throw e;
     }
@@ -3944,7 +3944,7 @@ async function _runDriveBackup(token) {
     const acc = _googleAccount();
     let msg = _bt('set.backupDriveDone', 'Backup saved to Google Drive ({folder}) for {email}: {counts}.',
       { folder: DRIVE_FOLDER_NAME, email: (acc && acc.email) || 'Google', counts: _countsText(backup.counts) });
-    if (partial) msg += ' ' + _bt('set.backupPartial', 'The server could not be reached, so only the data on this device was included.');
+    if (partial) msg += ' ' + _bt('set.backupPartial', 'No connection. Only this device\'s data was included.');
     _backupBusy = false;
     _backupResult(true, msg);
   } catch (e) {
@@ -4011,7 +4011,7 @@ async function backupToLocal() {
     if (!saved) { showBackupView('choose'); return; }
     _markBackupDone();
     let msg = _bt('set.backupLocalDone', 'Backup saved as {name}: {counts}.', { name, counts: _countsText(backup.counts) });
-    if (partial) msg += ' ' + _bt('set.backupPartial', 'The server could not be reached, so only the data on this device was included.');
+    if (partial) msg += ' ' + _bt('set.backupPartial', 'No connection. Only this device\'s data was included.');
     _backupResult(true, msg);
   } catch (e) {
     _backupBusy = false;
@@ -4105,7 +4105,7 @@ function renderDailyBackup(st) {
   // offline-only school: its data lives on the phone, not on the server
   if (_backupMode() === 'offline' || (st && st.supported === false)) {
     box.classList.remove('is-on');
-    if (sub) { sub.removeAttribute('data-i18n'); sub.textContent = _bt('set.dailyOfflineOnly', 'Daily backup needs the online database. Your school keeps its data on this phone, so please use Export Backup to save a copy.'); }
+    if (sub) { sub.removeAttribute('data-i18n'); sub.textContent = _bt('set.dailyOfflineOnly', 'Not available offline. Use Export Backup.'); }
     _showEl('backup-daily-rows', false);
     ['backup-daily-on', 'backup-daily-run', 'backup-daily-off'].forEach(id => _showEl(id, false));
     if (badge) badge.hidden = true;
@@ -4123,8 +4123,8 @@ function renderDailyBackup(st) {
   if (sub) {
     sub.removeAttribute('data-i18n');
     sub.textContent = on
-      ? _bt('set.dailySubOn', 'All school records are backed up to Google Drive every day at your school\'s time. You can keep using the software while it runs.')
-      : _bt('set.dailySubOff', 'Back up all school records to Google Drive automatically every day. You can keep using the software while it runs.');
+      ? _bt('set.dailySubOn', 'Backing up to Google Drive daily.')
+      : _bt('set.dailySubOff', 'Automatic daily backup to Google Drive.');
   }
   _showEl('backup-daily-rows', on);
   _showEl('backup-daily-on', !on);
@@ -4179,7 +4179,7 @@ async function loadDailyBackup() {
 
 /** Asks Google for a one-time code that lets the SERVER back up every day (long-lived permission). */
 async function _googleOfflineCode() {
-  if (!GOOGLE_CLIENT_ID) throw new Error(_bt('set.googleNotConfigured', 'Google sign-in is not set up yet. Add the Google client ID in settings.js.'));
+  if (!GOOGLE_CLIENT_ID) throw new Error(_bt('set.googleNotConfigured', 'Google sign-in is unavailable. Contact Soft School.'));
   if (_isNativeApp()) {
     const SL = window.Capacitor.Plugins && window.Capacitor.Plugins.SocialLogin;
     if (!SL) throw new Error(_bt('set.googleAppUpdate', 'Google sign-in needs the latest version of the app.'));
@@ -5325,7 +5325,7 @@ async function webApiRun(kind) {
       : Tp('set.webApiEnabledDone', 'API turned on again. Your keys have not changed.');
   } else if (kind === 'delete') {
     const ok = await showConfirmDialog(
-      Tp('set.webApiDeleteQ', 'Delete your website API access? Your public key, secret key and API password are removed and your website stops getting data. You can get a new API later.'),
+      Tp('set.webApiDeleteQ', 'Delete API access? Your website will stop getting data.'),
       { title: Tp('set.webApiDelete', 'Delete API access'), confirmLabel: Tp('set.webApiDeleteBtn', 'Delete') });
     if (!ok) return;
     route = '/delete'; body = { password: v('web-api-panel-pw') };
@@ -5397,28 +5397,28 @@ function webApiPanelNode(kind) {
   const pwOnly = () => [webApiPwInput('web-api-panel-pw', Tp('set.webApiPassword', 'API Password'), 'current-password')];
   const P = {
     unlock: [Tp('set.webApiLocked2', 'Enter your API password to see your public key and password'),
-      Tp('set.webApiLockedX2', 'Your public key, API password and the documentation download are protected by the API password you set.'),
+      Tp('set.webApiLockedX2', 'Protected by your API password.'),
       pwOnly, Tp('set.webApiUnlock2', 'Show'), 'fa-eye'],
     change: [Tp('set.webApiChangePw', 'Change API password'),
-      Tp('set.webApiChangePwX', 'Your public key changes with the password. The old public key stops working at once.'),
+      Tp('set.webApiChangePwX', 'Your public key will also change.'),
       () => [webApiPwInput('web-api-cur-pw', Tp('set.webApiCurPw', 'Current API Password'), 'current-password'),
         webApiPwInput('web-api-new-pw', Tp('set.webApiNewPw', 'New API Password'), 'new-password'),
         webApiPwInput('web-api-new-pw2', Tp('set.webApiPassword2', 'Confirm API Password'), 'new-password'), rulesLive()],
       Tp('set.webApiChangePw', 'Change API password'), 'fa-lock'],
     newkey: [Tp('set.webApiNewKey2', 'Generate new public key'),
-      Tp('set.webApiNewKeyX', 'A new secret key is made on the server, which gives a new public key. The current public key stops working at once, so your website needs the new one.'),
+      Tp('set.webApiNewKeyX', 'The current public key stops working at once.'),
       pwOnly, Tp('set.webApiNewKey2', 'Generate new public key'), 'fa-rotate'],
     disable: [Tp('set.webApiDisable', 'Disable API'),
-      Tp('set.webApiDisableX', 'Block all API access. Your website gets no data until you turn it on again. Your keys are kept.'),
+      Tp('set.webApiDisableX', 'Your website gets no data until turned on again.'),
       pwOnly, Tp('set.webApiDisable', 'Disable API'), 'fa-ban'],
     enable: [Tp('set.webApiEnable', 'Turn API on'),
       Tp('set.webApiEnableX', 'Allow your website to get data again with the same keys.'),
       pwOnly, Tp('set.webApiEnable', 'Turn API on'), 'fa-power-off'],
     delete: [Tp('set.webApiDelete', 'Delete API access'),
-      Tp('set.webApiDeleteX', 'Removes your public key, secret key, API password and details. Your website stops getting data. You can get a new API later.'),
+      Tp('set.webApiDeleteX', 'Your website will stop getting data.'),
       pwOnly, Tp('set.webApiDelete', 'Delete API access'), 'fa-trash'],
     reset: [Tp('set.webApiForgot', 'Forgot password?'),
-      Tp('set.webApiForgotX2', 'Ask SoftSchool for a one-time reset code (made in the Super Admin portal; it works once, for 15 minutes). A new secret key is made too, so your current public key stops working and your website needs the new one.'),
+      Tp('set.webApiForgotX2', 'Ask Soft School for a one-time reset code. Your public key will change.'),
       () => [webEl('div', { class: 'var-item' }, [
           webEl('label', { for: 'web-api-reset-code', text: Tp('set.webApiResetCode', 'One-time reset code') }),
           webEl('input', { type: 'text', id: 'web-api-reset-code', class: 'var-input web-api-codeinput', maxlength: '20', autocomplete: 'off', placeholder: 'XXXXX-XXXXX', spellcheck: 'false', 'data-lpignore': 'true', 'data-1p-ignore': 'true' }),
@@ -5484,7 +5484,7 @@ function webApiRenderStatus() {
       webIcon('fa-ban'),
       webEl('div', {}, [
         webEl('b', { text: Tp('set.webApiDisabledT', 'Your website API is turned off') }),
-        webEl('p', { text: Tp('set.webApiDisabledX', 'All API access is blocked, so your website gets no data. Your keys are kept.') }),
+        webEl('p', { text: Tp('set.webApiDisabledX', 'Your website gets no data.') }),
         webEl('button', { type: 'button', class: 'btn-primary web-btn-sm', onclick: () => webApiOpenPanel('enable') }, [webIcon('fa-power-off'), ' ' + Tp('set.webApiEnable', 'Turn API on')]),
       ]),
     ]);
@@ -5493,7 +5493,7 @@ function webApiRenderStatus() {
       webIcon('fa-triangle-exclamation'),
       webEl('div', {}, [
         webEl('b', { text: Tp('set.webApiOffT', 'The API is off until you add your website URL') }),
-        webEl('p', { text: Tp('set.webApiOffX', 'Your keys are ready, but the API gives no data until the website URL is added.') }),
+        webEl('p', { text: Tp('set.webApiOffX', 'Add your website URL to turn it on.') }),
         webEl('button', { type: 'button', class: 'btn-primary web-btn-sm', onclick: () => { _webApiEditing = true; webApiShowStep('form'); setTimeout(() => document.getElementById('web-api-url').focus(), 40); } },
           [webIcon('fa-link'), ' ' + Tp('set.webApiAddUrl', 'Add website URL')]),
       ]),
@@ -5503,7 +5503,7 @@ function webApiRenderStatus() {
       webIcon('fa-circle-check'),
       webEl('div', {}, [
         webEl('b', { text: Tp('set.webApiOnT', 'Your website API is on') }),
-        webEl('p', { text: Tp('set.webApiReadyX2', 'Put your School ID and public key in your website code, or give them with the documentation to whoever builds your website. Anything you hide in Website Management is not sent.') }),
+        webEl('p', { text: Tp('set.webApiReadyX2', 'Give the documentation to your website developer.') }),
       ]),
     ]);
   }
@@ -5521,24 +5521,10 @@ function webApiRenderStatus() {
     webApiSecretRow(Tp('set.webApiPublicKey', 'Public key'), _webApiKey, 'web-api-key-value'),
     webApiSecretRow(Tp('set.webApiPassword', 'API Password'), _webApiPw, 'web-api-pw-value'),
     _webApiPanel ? webApiPanelNode(_webApiPanel) : null,
-    webEl('div', { class: 'web-api-secretrow' }, [
-      webIcon('fa-user-shield'),
-      webEl('span', { text: Tp('set.webApiSecretNote', 'Secret key: made by SoftSchool and kept safely on the server. It is never shown. Each API call is checked against your password and this secret key.') }),
-    ]),
-    webEl('p', { class: 'var-hint', text: Tp('set.webApiKeyHint2', 'Your website sends the School ID (in the address) and the public key (X-Public-Key header, or ?public_key=…). Never put your API password in website code.') }),
   ]);
 
   const docBtn = webEl('button', { type: 'button', class: 'btn-primary web-api-docbtn', disabled: !unlocked, onclick: webDownloadApiDocs }, [
     webIcon('fa-file-arrow-down'), ' ' + Tp('set.webApiDownloadDocs', 'Download API documentation'),
-  ]);
-
-  const eps = webEl('details', { class: 'web-api-epsbox' }, [
-    webEl('summary', { text: Tp('set.webApiAllAddresses', 'All API addresses ({n})').replace('{n}', WEB_API_ENDPOINTS.length) }),
-    webEl('div', { class: 'web-api-endpoints' }, WEB_API_ENDPOINTS.map(([path, title, what]) => webEl('div', { class: 'web-api-ep' }, [
-      webEl('span', { class: 'web-api-ep-label' }, [webEl('b', { text: title }), ' — ' + what]),
-      webEl('code', { text: 'GET ' + base + path }),
-      webEl('button', { type: 'button', class: 'btn-outline web-btn-sm', onclick: () => webCopy(base + path.replace(/\?.*$/, '')) }, [webIcon('fa-copy'), ' ' + Tp('set.webCopy', 'Copy')]),
-    ]))),
   ]);
 
   const statusText = { on: Tp('set.webApiStOn', 'On'), 'no-url': Tp('set.webApiStNoUrl', 'Off — website URL not added'), disabled: Tp('set.webApiStDisabled', 'Turned off (blocked)') }[status];
@@ -5554,9 +5540,8 @@ function webApiRenderStatus() {
     banner,
     keyBox,
     webEl('div', { class: 'web-api-docrow' }, [docBtn, webEl('span', { class: 'var-hint', text: unlocked
-      ? Tp('set.webApiDocHint3', 'One file with your School ID, public key, every address (website content, photos, videos, student results…), example answers and ready-to-use code.')
+      ? Tp('set.webApiDocHint3', 'For your website developer.')
       : Tp('set.webApiDocLocked2', 'Press Show and enter your API password to download the documentation.') })]),
-    eps,
     webEl('dl', { class: 'web-api-details' }, rows.flatMap(([k, v]) => [webEl('dt', { text: k }), webEl('dd', { text: v || '—' })])),
     webEl('div', { class: 'web-api-manage' }, [
       webEl('b', { text: Tp('set.webApiManage', 'Manage (needs your API password)') }),

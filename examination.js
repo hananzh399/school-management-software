@@ -123,21 +123,21 @@
         'Upcoming Papers': 'ex.upcomingPapers',
         'Active Students': 'ex.activeStudents',
         'Paper Generation': 'ex.paperGeneration',
-        'Write questions straight into sections, set marks and time, then print a clean A4 paper.': 'ex.paperGenerationSub',
-        'Result Upload': 'ex.resultUpload',
-        'Pick a generated paper and enter or import marks for the real students of its class.': 'ex.resultUploadSub',
-        'Date Sheet': 'ex.dateSheet',
-        'Plan the exam timetable for every class — dates, timings and rooms — and print it.': 'ex.dateSheetSub',
-        'Report Cards': 'ex.reportCards',
-        'Result cards with grades, percentage, position and remarks, ready to print.': 'ex.reportCardsSub',
-        'Send to Parents': 'ex.sendToParents',
-        'Open a recently marked paper — its class, term and students fill in automatically — then send the result to parents.': 'ex.sendToParentsSub',
-        'Result Analysis': 'ex.resultAnalysis',
-        'Subject averages, grade spread, toppers and students who need attention.': 'ex.resultAnalysisSub',
-        'Charts &amp; insights': 'ex.chartsInsights',
+        'Create and print exam papers.': 'ex.paperGenerationSub',
+        'Create and print exam papers.': 'ex.resultUpload',
+        'Enter or import marks.': 'ex.resultUploadSub',
+        'Enter or import marks.': 'ex.dateSheet',
+        'Plan and print exam timetables.': 'ex.dateSheetSub',
+        'Plan and print exam timetables.': 'ex.reportCards',
+        'Print result cards.': 'ex.reportCardsSub',
+        'Print result cards.': 'ex.sendToParents',
+        'Send results to parents.': 'ex.sendToParentsSub',
+        'Send results to parents.': 'ex.resultAnalysis',
+        'Averages, grades and toppers.': 'ex.resultAnalysisSub',
+        'Averages, grades and toppers.': 'ex.chartsInsights',
         'Grading Scheme': 'ex.gradingScheme',
-        'Set the grade scale (A+, A, B …) and choose which grades are Pass or Fail on marks sheets, report cards and analysis.': 'ex.gradingSchemeSub',
-        'Recent Papers': 'ex.recentPapers',
+        'Set grades and pass marks.': 'ex.gradingSchemeSub',
+        'Set grades and pass marks.': 'ex.recentPapers',
         'All results': 'ex.allResults',
         'No papers yet': 'ex.noPapersYet',
         'Create one in': 'ex.createOneIn',
@@ -299,8 +299,8 @@
         'Withdraw': 'ex.msgWithdraw',
         'Loading classes and students…': 'ex.msgLoadingClasses',
         'Fetching live data from your school account.': 'ex.msgFetchingLive',
-        'Could not reach the exam server - showing the copy saved on this device.': 'ex.msgOfflineCopy',
-        'Read each question carefully. Write neatly. Attempt all sections as instructed.': 'ex.msgReadCarefully',
+        'Offline - showing the saved copy.': 'ex.msgOfflineCopy',
+        'Offline - showing the saved copy.': 'ex.msgReadCarefully',
         'Attempt all': 'ex.msgAttemptAll',
         'Papers, results & report cards': 'ex.heroTitle',
         'Charts & insights': 'ex.chartsInsights',
@@ -316,7 +316,7 @@
         'Working with {n} active students across {c} classes.': 'ex.workingWith',
         'Retry': 'ex.retry',
         'Showing whatever is available. Classes and students come straight from Student Management &amp; Settings.': 'ex.showingAvailable',
-        'Showing whatever is available. Classes and students come straight from Student Management & Settings.': 'ex.showingAvailable'
+        'Showing what is available.': 'ex.showingAvailable'
 ,
         'No papers for this class': 'ex.noPapersClass',
         'No papers generated yet': 'ex.noPapersGenerated',
@@ -852,13 +852,13 @@
         const pubd = db.papers.filter(p => paperStatus(p).key === "published").length;
         const waiting = db.papers.length - pubd;
         const tiles = [
-            ["paper", "file-pen", "#3b82f6", T("Paper Generation"), T("Write questions straight into sections, set marks and time, then print a clean A4 paper."), db.papers.length + " " + T("saved"), ""],
-            ["results", "file-arrow-up", "#10b981", T("Result Upload"), T("Pick a generated paper and enter or import marks for the real students of its class."), waiting + " " + T("awaiting"), waiting ? "warn" : "ok"],
-            ["datesheet", "calendar-days", "#8b5cf6", T("Date Sheet"), T("Plan the exam timetable for every class — dates, timings and rooms — and print it."), up.length + " " + T("upcoming"), "info"],
-            ["cards", "award", "#17716A", T("Report Cards"), T("Result cards with grades, percentage, position and remarks, ready to print."), pubd + " " + T("published"), ""],
-            ["parents", "people-roof", "#0ea5e9", T("Send to Parents"), T("Open a recently marked paper — its class, term and students fill in automatically — then send the result to parents."), pubd + " " + T("ready to send"), pubd ? "ok" : ""],
-            ["analysis", "chart-column", "#ec4899", T("Result Analysis"), T("Subject averages, grade spread, toppers and students who need attention."), T("Charts & insights"), ""],
-            ["grading", "ranking-star", "#f59e0b", T("Grading Scheme"), T("Set the grade scale (A+, A, B …) and choose which grades are Pass or Fail on marks sheets, report cards and analysis."), SCALE.length + " " + T("grades") + " · " + SCALE.filter(s => s.pass === false).length + " " + T("fail"), ""]
+            ["paper", "file-pen", "#3b82f6", T("Paper Generation"), T("Create and print exam papers."), db.papers.length + " " + T("saved"), ""],
+            ["results", "file-arrow-up", "#10b981", T("Result Upload"), T("Enter or import marks."), waiting + " " + T("awaiting"), waiting ? "warn" : "ok"],
+            ["datesheet", "calendar-days", "#8b5cf6", T("Date Sheet"), T("Plan and print exam timetables."), up.length + " " + T("upcoming"), "info"],
+            ["cards", "award", "#17716A", T("Report Cards"), T("Print result cards."), pubd + " " + T("published"), ""],
+            ["parents", "people-roof", "#0ea5e9", T("Send to Parents"), T("Send results to parents."), pubd + " " + T("ready to send"), pubd ? "ok" : ""],
+            ["analysis", "chart-column", "#ec4899", T("Result Analysis"), T("Averages, grades and toppers."), T("Charts & insights"), ""],
+            ["grading", "ranking-star", "#f59e0b", T("Grading Scheme"), T("Set grades and pass marks."), SCALE.length + " " + T("grades") + " · " + SCALE.filter(s => s.pass === false).length + " " + T("fail"), ""]
         ];
         const recent = markedFirst(db.papers).slice(0, 5);
         ROOT().innerHTML =
@@ -2718,7 +2718,7 @@
     chrome(); window.addEventListener("hashchange", route); route();
     Promise.all([
         loadLive().catch(e => { LIVE.loading = false; LIVE.error = "Could not load live data (" + e.message + ")."; }),
-        loadServer().catch(() => { toast(T("Could not reach the exam server - showing the copy saved on this device."), true); })
+        loadServer().catch(() => { toast(T("Offline - showing the saved copy."), true); })
     ]).then(() => { if (!sheetBusy()) route(); });
 
     /* auto-refresh.js reloads the whole page when a page has no softRefresh(). On this screen that threw

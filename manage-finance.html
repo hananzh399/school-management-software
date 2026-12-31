@@ -9,7 +9,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
     <!-- language + right-to-left support: before the page stylesheet so
      <html dir> is set before the first paint -->
-<script src="admin-i18n.js?v=fin6"></script>
+<script src="admin-i18n.js?v=min1"></script>
 <link rel="stylesheet" href="manage-staff.css">
     <link rel="stylesheet" href="manage-finance.css?v=fin9">
     <link rel="stylesheet" href="slips.css?v=20261230a">
@@ -508,7 +508,7 @@
                     <i class="fas fa-list-alt"></i> <span data-i18n="fin.viewRecords">View Records</span>
                 </button>
                 <h2 class="page-title" data-i18n="fin.otherIncome">Other Income</h2>
-                <p class="page-description" data-i18n="fin.logIncome">Record money received other than student fees — donations, rent, canteen and more.</p>
+                <p class="page-description" data-i18n="fin.logIncome">Donations, rent, canteen and more.</p>
                 <div class="title-divider"></div>
             </section>
 
@@ -803,7 +803,7 @@
     <!-- End-of-month update indicator -->
     <div class="salary-update-notice">
         <i class="fas fa-info-circle"></i>
-        <span data-i18n="fin.salaryLockNote">Salary status is updated at the end of each month after processing. Paid entries are locked until the next month.</span>
+        <span data-i18n="fin.salaryLockNote">Paid entries are locked until next month.</span>
     </div>
 
     <!-- Two action buttons above the table -->
@@ -857,7 +857,7 @@
     <!-- End-of-month update indicator -->
     <div class="salary-update-notice">
         <i class="fas fa-info-circle"></i>
-        <span data-i18n="fin.salaryLockNote">Salary status is updated at the end of each month after processing. Paid entries are locked until the next month.</span>
+        <span data-i18n="fin.salaryLockNote">Paid entries are locked until next month.</span>
     </div>
 
     <!-- Two action buttons above the table -->
@@ -1187,7 +1187,7 @@
                             <div class="afm-left-panel afm-sibling-panel" id="afm-sibling-panel" style="display:none;">
                                 <div class="afm-panel-title"><i class="fas fa-users"></i> <span data-i18n="fin.paySiblingsToo">Pay for Siblings Too</span></div>
                                 <div id="afm-sibling-list" class="afm-sibling-list"></div>
-                                <p class="afm-helper-text" data-i18n="fin.siblingSplitHint">Tick the siblings to include. The amount paid is shared out in this order; each child's share is saved on their own record.</p>
+                                <p class="afm-helper-text" data-i18n="fin.siblingSplitHint">Tick siblings to include.</p>
                             </div>
 
                             <div class="afm-left-panel afm-paybill-panel">
@@ -1313,7 +1313,7 @@
                         <i class="fas fa-plus"></i> <span data-i18n="fin.addRow">Add Row</span>
                     </button>
 
-                    <p class="bv-hint" data-i18n="fin.rowsThisMonth">These rows are for this month only. Next month's voucher starts again with the normal fees.</p>
+                    <p class="bv-hint" data-i18n="fin.rowsThisMonth">For this month only.</p>
 
                     <div class="iev-note-section">
                         <label for="iev-note-input" class="iev-note-label">
@@ -1359,7 +1359,7 @@
                     </label>
 
                     <h4 class="bv-title" data-i18n="fin.bvAddRows">Add rows to every voucher</h4>
-                    <p class="bv-hint" data-i18n="fin.rowsThisMonth">These rows are for this month only. Next month's voucher starts again with the normal fees.</p>
+                    <p class="bv-hint" data-i18n="fin.rowsThisMonth">For this month only.</p>
                     <table class="iev-table">
                         <thead>
                             <tr>
@@ -1577,7 +1577,7 @@
                         <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
                         <span class="pv-sibling-toggle-text">
                             <strong><i class="fas fa-tags"></i> Include unpaid fees from the Custom Fee page</strong>
-                            <span>This month's are shown in their own column, older ones in Arrears. Both are added to Net Payable.</span>
+                            <span>Added to Net Payable.</span>
                         </span>
                     </label>
                     <div class="pv-class-list" id="fl-choices"></div>
@@ -1627,7 +1627,7 @@
                             <div class="pv-option-icon"><i class="fas fa-school"></i></div>
                             <div class="pv-option-text">
                                 <strong>Print All Students' Vouchers</strong>
-                                <span>The whole school, class by class and section by section. Siblings are left out unless you tick the box below.</span>
+                                <span>Whole school.</span>
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
@@ -1635,7 +1635,7 @@
                             <div class="pv-option-icon"><i class="fas fa-layer-group"></i></div>
                             <div class="pv-option-text">
                                 <strong>Print Class / Section Vouchers</strong>
-                                <span>Pick a class, or one section of a class. Siblings are left out unless you tick the box below.</span>
+                                <span>One class or section.</span>
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
@@ -1644,14 +1644,14 @@
                             <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
                             <span class="pv-sibling-toggle-text">
                                 <strong><i class="fas fa-users"></i> Include siblings (print a single voucher for every student)</strong>
-                                <span>For the two options above. Off: siblings are left out. On: every student gets their own voucher, siblings too.</span>
+                                <span>For the two options above.</span>
                             </span>
                         </label>
                         <button type="button" class="pv-option-btn" onclick="showPrintStudentSearch()">
                             <div class="pv-option-icon"><i class="fas fa-user-graduate"></i></div>
                             <div class="pv-option-text">
                                 <strong>Print Student Voucher</strong>
-                                <span>Search for any student by name or ID and print their own voucher, even if they have siblings.</span>
+                                <span>Search by name or ID.</span>
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
@@ -1661,7 +1661,7 @@
                             <div class="pv-option-icon"><i class="fas fa-users"></i></div>
                             <div class="pv-option-text">
                                 <strong>Print Family Vouchers</strong>
-                                <span>Only families with two or more siblings (linked in Student Management) — every child is listed, a Rs. 0 fee included.</span>
+                                <span>One voucher per family.</span>
                             </div>
                             <i class="fas fa-chevron-right pv-option-arrow"></i>
                         </button>
@@ -1672,7 +1672,7 @@
                             <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
                             <span class="pv-sibling-toggle-text">
                                 <strong><i class="fas fa-redo"></i> Reprint already-printed Family Vouchers</strong>
-                                <span>Off by default: a Family Voucher already printed this month is skipped so no pages are wasted.</span>
+                                <span>Include vouchers printed this month.</span>
                             </span>
                         </label>
 
@@ -1691,7 +1691,7 @@
                             <span class="pv-sibling-toggle-box"><i class="fas fa-check"></i></span>
                             <span class="pv-sibling-toggle-text">
                                 <strong><i class="fas fa-users"></i> Include siblings (print a single voucher for every student)</strong>
-                                <span>Off: students with a sibling anywhere in the school are left out. On: every student in the class or section gets their own voucher.</span>
+                                <span>Give each sibling a voucher.</span>
                             </span>
                         </label>
                         <div class="pv-class-list" id="pv-class-list"></div>
@@ -2238,8 +2238,8 @@
 </div>
 
     <script src="shared-data.js"></script>
-    <script src="direct-print.js?v=20261231b"></script>
-    <script src="manage-finance.js?v=fin8"></script>
+    <script src="direct-print.js?v=min1"></script>
+    <script src="manage-finance.js?v=min1"></script>
     <script src="bulk-voucher.js?v=fin6"></script>
     <script src="slip-templates.js?v=20261230a"></script>
     <script src="salary-slip.js?v=20261231a"></script>

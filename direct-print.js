@@ -292,7 +292,7 @@
                 say(T('partly', 'Only {sent} of {total} pages were sent to {printer}. Check the printer before printing again.', { sent, total, printer }), 'error');
                 return true;
             }
-            say(T('fallback', 'Could not print on {printer}. Check that QZ Tray is running and the printer is on. Opening the normal print window.', { printer }), 'error');
+            say(T('fallback', 'Could not print on {printer}. Opening the normal print window.', { printer }), 'error');
             return false;
         } finally { busy = false; }
     }
@@ -314,10 +314,10 @@
             const gone = !!(mine && found && !names.includes(mine));
             if (mine && !names.includes(mine)) names.unshift(mine);
             const status = state === 'looking' ? ['fa-spinner fa-spin', T('looking', 'Looking for printers…'), '']
-                : state === 'missing' ? ['fa-triangle-exclamation', T('missing', 'QZ Tray was not found on this computer. Install it, start it, then press Find Printers. If the browser asks to connect to this device, press Allow.'), 'is-bad']
+                : state === 'missing' ? ['fa-triangle-exclamation', T('missing', 'QZ Tray not found. Install and start it, then press Find Printers.'), 'is-bad']
                 : gone ? ['fa-triangle-exclamation', T('gone', 'The chosen printer is not on this computer any more.'), 'is-bad']
                 : found ? ['fa-circle-check', T('ready', '{n} printers found on this computer.', { n: found.names.length }), 'is-good']
-                : ['fa-circle-info', T('intro', 'Press Find Printers to see the printers of this computer. It needs QZ Tray, a small free program.'), ''];
+                : ['fa-circle-info', T('intro', 'Needs QZ Tray (free). Press Find Printers.'), ''];
             box.innerHTML = `
                 <label class="dp-label" for="dp-${kind}">${esc(T('printer', 'Printer'))}</label>
                 <div class="dp-row">
@@ -330,8 +330,8 @@
                 </div>
                 <p class="dp-status ${status[2]}"><i class="fas ${status[0]}"></i> <span>${esc(status[1])}</span></p>
                 ${state === 'missing' ? `<p class="dp-status"><a href="https://qz.io/download/" target="_blank" rel="noopener">${esc(T('get', 'Download QZ Tray'))}</a></p>` : ''}
-                ${found && certificate && certificate.configured ? `<p class="dp-status"><a href="#" data-dp="cert">${esc(T('cert', 'Download certificate'))}</a> <span>${esc(T('certHint', 'If QZ Tray asks "Allow" when printing: right-click its icon beside the clock, open Advanced > Site Manager and drag this file into it. Once per computer.'))}</span></p>` : ''}
-                ${found && certificate && !certificate.configured ? `<p class="dp-status"><i class="fas fa-circle-info"></i> <span>${esc(T('unsigned', 'QZ Tray will ask "Allow" for each print until the printing certificate is set up on the server.'))}</span></p>` : ''}
+                ${found && certificate && certificate.configured ? `<p class="dp-status"><a href="#" data-dp="cert">${esc(T('cert', 'Download certificate'))}</a> <span>${esc(T('certHint', 'To stop "Allow" prompts: QZ Tray > Advanced > Site Manager, drag this file in.'))}</span></p>` : ''}
+                ${found && certificate && !certificate.configured ? `<p class="dp-status"><i class="fas fa-circle-info"></i> <span>${esc(T('unsigned', 'QZ Tray will ask "Allow" for each print.'))}</span></p>` : ''}
                 <p class="dp-status"><span>${esc(T('local', 'Saved automatically, for this computer only.'))}</span></p>`;
         });
     }
@@ -379,7 +379,7 @@
         box.innerHTML = `
             <div>
                 <div class="toggle-label">${esc(T('multi', 'Use multiple printers'))}</div>
-                <div class="toggle-sub">${esc(T('multiSub', 'On: choose a printer for vouchers, fee receipts and salary slips, and each one prints there by itself. Off: the normal print window opens every time. For this computer only.'))}</div>
+                <div class="toggle-sub">${esc(T('multiSub', 'A separate printer for vouchers, receipts and slips. This computer only.'))}</div>
             </div>
             <label class="toggle-switch">
                 <input type="checkbox" aria-label="${esc(T('multi', 'Use multiple printers'))}">
