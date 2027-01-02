@@ -2224,7 +2224,7 @@
     const IMPORT_BTN = '<button class="ex-btn ghost" id="sh-imp">Import Excel / CSV</button><input type="file" id="sh-file" accept=".xlsx,.xls,.csv" hidden>';
     function bindImport() {
         $("#sh-imp").addEventListener("click", () => $("#sh-file").click());
-        $("#sh-file").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; smartImport(f); });
+        $("#sh-file").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; bulkImport(f); });
     }
     function bindSheetInputs() {
         const sj = $("#rc-subj"); if (sj) sj.addEventListener("change", e => { CARD.subj = e.target.value; vCards(); });
@@ -2239,6 +2239,108 @@
         bindTpl(); bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs(); bindSheetInputs();
         $("#sh-all").addEventListener("change", e => { CARD.all = !!e.target.value; vCards(); });
         $("#sh-print").addEventListener("click", () => printDoc("Result Sheet - " + (all ? "All classes" : db.prefs.cls), doc));
+    }
+
+    /* ───────── Result Upload: import a whole result workbook, creating missing papers ───────── */
+    const looseName = v => String(v || "").toLowerCase().replace(/[^a-z\u0600-\u06ff]/g, "");
+    const shortName = v => looseName(String(v || "").replace(/\b(muhammad|mohammad|m)\b\.?/gi, ""));
+    function readTabs(book) {   // every tab that has a Name column and at least one subject column
+        const key = v => String(v).toLowerCase().replace(/[^a-z]/g, "");
+        const tabs = book.SheetNames.map(tab => {
+            const rows = XLSX.utils.sheet_to_json(book.Sheets[tab], { header: 1, raw: false, defval: "" });
+            const at = rows.slice(0, 20).findIndex(r => r.some(c => /^(name|studentname)$/.test(key(c))));
+            if (at < 0) return null;
+            const h = rows[at].map(key), col = re => h.findIndex(x => re.test(x));
+            const c = { name: col(/^(name|studentname)$/), father: col(/^fathers?(name)?$|^guardian/), id: col(/^(studentid|id|regno|reg|rollno|roll)$/), max: col(/^(max|maxmarks)$/), cls: col(/^class$/) };
+            const data = rows.slice(at + 1).filter(r => String(r[c.name] || "").trim());
+            const cols = rows[at].map((label, k) => ({ k, label: String(label).trim() })).filter(x => x.label && Object.values(c).indexOf(x.k) < 0 && !/^(|sno|sr|srno|total|obtained|position|remarks|percentage|grade|result|wdays|days)$/.test(h[x.k]))
+                .map(x => { const nums = data.map(r => String(r[x.k]).trim()).filter(isNum).map(Number); return Object.assign(x, { top: nums.length ? Math.max.apply(null, nums) : 0, used: nums.length }); }).filter(x => x.used);
+            const fileMax = c.max < 0 ? 0 : Math.max(0, ...data.map(r => +r[c.max] || 0));
+            /* no per-subject totals in the file: suggest them from the highest marks and the Max column */
+            cols.forEach(x => { x.guess = Math.max(5, Math.ceil(x.top / 5) * 5); });
+            const sum = () => cols.reduce((a, x) => a + x.guess, 0);
+            if (fileMax && sum() < fileMax) {
+                const count = {}; cols.forEach(x => { count[x.guess] = (count[x.guess] || 0) + 1; });
+                const usual = +Object.keys(count).sort((a, b) => count[b] - count[a] || b - a)[0];
+                cols.forEach(x => { if (x.guess < usual) x.guess = usual; });
+            }
+            return cols.length ? { tab, c, data, cols, fileMax, head: tab + rows.slice(0, at).join(" ") } : null;
+        }).filter(Boolean);
+        /* a class with few students gets its totals from a class with the same subjects and file total */
+        const total = t => t.cols.reduce((a, x) => a + x.guess, 0);
+        tabs.filter(t => t.fileMax && total(t) !== t.fileMax).forEach(t => {
+            const like = tabs.find(o => o.fileMax === t.fileMax && total(o) === o.fileMax && o.cols.length === t.cols.length && t.cols.every(x => o.cols.some(y => y.label === x.label && y.guess >= x.top)));
+            if (like) t.cols.forEach(x => { x.guess = like.cols.find(y => y.label === x.label).guess; });
+        });
+        return tabs;
+    }
+    function findStudent(list, t, r) {
+        let hit = list.filter(s => looseName(s.name) === looseName(r[t.c.name]));
+        if (!hit.length) hit = list.filter(s => shortName(s.name) === shortName(r[t.c.name]));
+        const father = t.c.father >= 0 ? shortName(r[t.c.father]) : "", id = t.c.id >= 0 ? String(r[t.c.id]).trim() : "";
+        if (hit.length > 1 && father) hit = hit.filter(s => shortName(s.father) === father);
+        if (hit.length > 1 && id) hit = hit.filter(s => s.reg === id || s.roll === id);
+        return hit.length === 1 ? hit[0] : null;
+    }
+    async function bulkImport(file) {
+        if (!file) return;
+        let tabs;
+        try {
+            await loadFirst(["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"], () => window.XLSX);
+            tabs = readTabs(/\.csv$/i.test(file.name) ? XLSX.read(await file.text(), { type: "string", raw: true }) : XLSX.read(await file.arrayBuffer(), { type: "array" }));
+        } catch (e) { return toast("Could not read this file. Check your internet connection and the file.", 1); }
+        if (!tabs.length) return toast("No sheet with a Name column and subject marks was found.", 1);
+        const named = tabs.map(t => ({ t, cls: classNames().find(n => looseName(n) === looseName(t.tab)) })).filter(x => x.cls);
+        const title = tKey(file.name + tabs[0].head);
+        const found = TERMS.find(t => title.indexOf(tKey(t)) >= 0) || "";
+        const first = db.prefs.rfilter || (named.length > 1 ? "*" : named.length ? named[0].cls : "");
+        openModal("<h3>Import results</h3><div class='ex-grid'>" + field("Exam type", '<select id="bi-term">' + opts(TERMS, found, "Choose exam type") + "</select>") +
+            field("Class", '<select id="bi-cls"><option value="">Choose class</option>' + (named.length ? '<option value="*"' + (first === "*" ? " selected" : "") + ">All classes in the file</option>" : "") + opts(classNames(), first) + "</select>") +
+            "</div><div id='bi-view' style='max-height:50vh;overflow:auto'></div><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn ghost' id='bi-save'>Save</button><button class='ex-btn' id='bi-up'>Save and upload result</button></div>", box => {
+            let jobs = [];
+            const draw = () => {
+                const term = $("#bi-term", box).value, pick = $("#bi-cls", box).value;
+                let list = pick === "*" ? named : named.filter(x => x.cls === pick);
+                if (!list.length && pick && pick !== "*" && tabs.length === 1) list = [{ t: tabs[0], cls: pick }];
+                jobs = list.map(({ t, cls }) => {
+                    const ro = studentsOf(cls), rows = [], missing = [];
+                    t.data.forEach(r => { const s = findStudent(ro, t, r); if (s) rows.push({ s, r }); else if (t.cols.some(x => isNum(String(r[x.k]).trim()))) missing.push(r[t.c.name]); });
+                    const subs = t.cols.map(x => { const p = term ? paperFor(term, cls, "", x.label) : null; return { x, p, total: p ? +((db.results[p.id] || {}).total || p.total) : x.guess }; });
+                    return { t, cls, rows, missing, subs };
+                });
+                $("#bi-view", box).innerHTML = !pick ? "" : !jobs.length ? "<p class='ex-modal-p'>This file has no sheet for that class.</p>" : jobs.map((j, n) => "<p class='ex-modal-p'><b>" + esc(j.cls) + "</b> · " + j.rows.length + " students matched" + (j.t.fileMax ? " · file total " + j.t.fileMax : "") +
+                    (j.t.fileMax && j.subs.reduce((a, u) => a + u.total, 0) !== j.t.fileMax ? "<br><b style='color:#f59e0b'>Subject totals do not add up to the file total. Please correct them.</b>" : "") +
+                    (j.missing.length ? "<br><small>Not found in this class (skipped): " + esc(j.missing.join(", ")) + "</small>" : "") + "</p><div class='ex-grid'>" +
+                    j.subs.map((u, k) => field(esc(u.x.label) + (u.p ? " (paper exists)" : " (new)"), '<input type="number" min="1" max="1000" data-j="' + n + '" data-k="' + k + '" value="' + u.total + '"' + (u.p ? " disabled" : "") + ">")).join("") + "</div>").join("");
+                $$("[data-j]", box).forEach(i => i.addEventListener("input", () => { jobs[i.dataset.j].subs[i.dataset.k].total = +i.value; }));
+            };
+            $("#bi-term", box).addEventListener("change", draw); $("#bi-cls", box).addEventListener("change", draw); draw();
+            const run = status => {
+                const term = $("#bi-term", box).value;
+                if (!term) return toast("Choose the exam type.", 1);
+                if (!jobs.some(j => j.rows.length)) return toast("No students matched. Choose the class and check the names.", 1);
+                const low = jobs.filter(j => j.rows.length).flatMap(j => j.subs.filter(u => !u.p && !(u.total >= u.x.top && u.total > 0 && u.total <= 1000)).map(u => j.cls + " " + u.x.label + " (highest mark " + u.x.top + ")"));
+                if (low.length) return toast("Fix the total marks for " + low.join(", "), 1);
+                let done = 0; const skipped = [];
+                jobs.filter(j => j.rows.length).forEach(j => j.subs.forEach(u => {
+                    let p = u.p;
+                    const old = p && db.results[p.id], marks = {};
+                    if (old && old.status === "published") return skipped.push(j.cls + " " + u.x.label);
+                    j.rows.forEach(({ s, r }) => { const v = String(r[u.x.k]).trim(); if (isAbs(v) || okMark(v, u.total)) marks[s.reg] = isAbs(v) ? "A" : String(+v); });
+                    if (!Object.keys(marks).length) return;
+                    if (!p) {
+                        p = { id: uid(), term, cls: j.cls, section: "", subj: u.x.label, date: iso(new Date()), total: u.total, at: Date.now(), mins: 90, instr: "", items: [], sections: [{ type: "Short Questions", attempt: 0, marks: u.total, questions: [{ text: "Written paper (marks only)", opts: [] }] }] };
+                        p.title = defTitle(p); db.papers.unshift(p); pend("PUT", "/papers/" + p.id, p);
+                    }
+                    const res = { total: u.total, marks: Object.assign({}, (old || {}).marks, marks), status };
+                    db.results[p.id] = Object.assign({ at: Date.now() }, res); pend("PUT", "/results/" + p.id, res); done++;
+                }));
+                db.prefs.term = term; db.prefs.rterm = term; save(); closeModal(); vResults();
+                toast(done + " subject results " + (status === "published" ? "uploaded" : "saved") + (skipped.length ? ". Already uploaded, not changed: " + skipped.join(", ") : "") + ".", !done);
+            };
+            $("#bi-save", box).addEventListener("click", () => run("draft"));
+            $("#bi-up", box).addEventListener("click", () => run("published"));
+        });
     }
 
     /* ───────── Excel / CSV import: finds class, term, subject columns and students ───────── */
