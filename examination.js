@@ -2810,11 +2810,12 @@
     }
     function quickAdd() {
         ensurePrefs();
-        openModal('<h3>Add paper</h3><div class="ex-grid">' + field("Class", '<select id="qa-cls">' + opts(classNames(), db.prefs.cls, "Choose class") + "</select>") + field("Subject", '<input id="qa-subj" data-subject-from="#qa-cls" list="ex-subjects">') + field("Date", '<input type="date" id="qa-date" value="' + iso(new Date()) + '">') + field("Total marks", '<input type="number" id="qa-total" min="1" max="1000">') + '</div><div class="ex-acts"><button class="ex-btn ghost" data-close>Cancel</button><button class="ex-btn" id="qa-save">Add and upload result</button></div>', () => {
+        openModal('<h3>Add paper</h3><div class="ex-grid">' + field("Exam type", '<select id="qa-term">' + opts(TERMS, db.prefs.term) + "</select>") + field("Class", '<select id="qa-cls">' + opts(classNames(), db.prefs.cls, "Choose class") + "</select>") + field("Subject", '<input id="qa-subj" data-subject-from="#qa-cls" list="ex-subjects">') + field("Date", '<input type="date" id="qa-date" value="' + iso(new Date()) + '">') + field("Total marks", '<input type="number" id="qa-total" min="1" max="1000">') + '</div><div class="ex-acts"><button class="ex-btn ghost" data-close>Cancel</button><button class="ex-btn" id="qa-save">Add and upload result</button></div>', () => {
             $("#qa-save").addEventListener("click", () => {
-                const cls = $("#qa-cls").value, subj = $("#qa-subj").value.trim(), date = $("#qa-date").value, total = +$("#qa-total").value;
+                const cls = $("#qa-cls").value, subj = $("#qa-subj").value.trim(), date = $("#qa-date").value, total = +$("#qa-total").value, term = $("#qa-term").value;
                 if (!cls || !subj || !date || !(total > 0 && total <= 1000)) return toast("Fill in class, subject, date and total marks (1 to 1000).", 1);
-                const rec = { id: uid(), term: db.prefs.term, cls, section: "", subj, date, total, at: Date.now(), mins: 90, instr: "", items: [], sections: [{ type: "Short Questions", attempt: 0, marks: total, questions: [{ text: "Written paper (marks only)", opts: [] }] }] };
+                db.prefs.term = term;
+                const rec = { id: uid(), term, cls, section: "", subj, date, total, at: Date.now(), mins: 90, instr: "", items: [], sections: [{ type: "Short Questions", attempt: 0, marks: total, questions: [{ text: "Written paper (marks only)", opts: [] }] }] };
                 rec.title = defTitle(rec);
                 db.papers.unshift(rec); save(); pend("PUT", "/papers/" + rec.id, rec); closeModal(); location.hash = "#results/" + rec.id;
             });
