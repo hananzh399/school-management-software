@@ -1622,15 +1622,15 @@
         }
         RS.paper = paper;
         const ro = sheetRows(), locked = RS.status === "published";
-        ROOT().innerHTML = head("file-arrow-up", esc(paper.title), esc(paper.term) + " · " + esc(clsLabel(paper.cls, paper.section)) + " · " + esc(paper.subj),
-            '<a class="ex-btn ghost" href="#results"><i class="fas fa-list"></i> All papers</a><button class="ex-btn ghost" id="ru-tpl"><i class="fas fa-download"></i> CSV Template</button><button class="ex-btn ghost" id="ru-share"><i class="fas fa-share-nodes"></i> Share picture</button><button class="ex-btn ghost" id="ru-print"><i class="fas fa-print"></i> Print</button>' +
-            (locked ? '<button class="ex-btn ghost" id="ru-unpub"><i class="fas fa-lock-open"></i> Unpublish</button><button class="ex-btn" id="ru-parents"><i class="fas fa-people-roof"></i> Send to parents</button>' : '<button class="ex-btn ghost" id="ru-draft"><i class="fas fa-floppy-disk"></i> Save Draft</button><button class="ex-btn" id="ru-pub"><i class="fas fa-paper-plane"></i> Publish</button>')) +
+        ROOT().innerHTML = head("file-arrow-up", esc(paper.subj) + " — " + esc(paper.title), esc(paper.term) + " · " + esc(clsLabel(paper.cls, paper.section)) + " · " + esc(paper.subj),
+            '<button class="ex-btn ghost" id="ru-print">Print</button>' +
+            (locked ? '<button class="ex-btn ghost" id="ru-unpub">Unpublish</button><button class="ex-btn" id="ru-parents">Send to parents</button>' : '<button class="ex-btn ghost" id="ru-draft">Save</button><button class="ex-btn" id="ru-pub">Save and upload result</button>')) +
             dataBanner() +
             '<div class="ex-panel"><div class="ex-grid">' + field(T("Paper"), '<input value="' + esc(paper.subj) + '" disabled>') + field(T("Class"), '<input value="' + esc(clsLabel(paper.cls, paper.section)) + '" disabled>') +
             field(T("Maximum marks"), '<input type="number" id="ru-total" min="1" value="' + SSX.esc(RS.total) + '"' + (locked ? " disabled" : "") + ">") + field("Status", '<div class="ex-statusbox"><span class="ex-chip ' + (locked ? "ok" : RS.status === "draft" ? "warn" : "info") + '">' + (locked ? T("Published") : RS.status === "draft" ? T("Draft") : "Not saved") + "</span></div>") + "</div>" +
             (locked ? '<p class="ex-note"><b>Published.</b> These results are final. Unpublish to edit.</p>' :
-                '<div class="ex-seg" style="margin-top:14px"><button data-tab="manual" class="' + (RS.tab === "manual" ? "on" : "") + '"><i class="fas fa-keyboard"></i> Enter Manually</button><button data-tab="upload" class="' + (RS.tab === "upload" ? "on" : "") + '"><i class="fas fa-file-csv"></i> Import CSV</button></div>' +
-                '<div id="ru-drop-wrap"' + (RS.tab === "upload" ? "" : " hidden") + '><div class="ex-drop" id="ru-drop"><i class="fas fa-cloud-arrow-up"></i><b>Drop a CSV file here or click to browse</b><small>Columns: roll_no (or reg_no), name, marks · use A or AB for absent · only students of this class are accepted</small><input type="file" id="ru-file" accept=".csv,text/csv" hidden></div></div>') + "</div>" +
+                '<div class="ex-seg" style="margin-top:14px"><button data-tab="manual" class="' + (RS.tab === "manual" ? "on" : "") + '">Enter Manually</button><button data-tab="upload" class="' + (RS.tab === "upload" ? "on" : "") + '">Import Excel / CSV</button></div>' +
+                '<div id="ru-drop-wrap"' + (RS.tab === "upload" ? "" : " hidden") + '><div class="ex-drop" id="ru-drop"><i class="fas fa-cloud-arrow-up"></i><b>Drop an Excel or CSV file here or click to browse</b><small>Headings: Name, Roll No or Reg No, and Marks or the subject name · use A or AB for absent · only students of this class are accepted</small><input type="file" id="ru-file" accept=".xlsx,.xls,.csv" hidden></div><button class="ex-btn sm ghost" id="ru-tpl">Download template</button></div>') + "</div>" +
             '<div class="ex-panel"><h3><i class="fas fa-table-list"></i> Marks Sheet <small>' + ro.length + " student" + (ro.length === 1 ? "" : "s") + '</small></h3><div id="ru-sum" class="ex-mini"></div>' +
             (ro.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>#</th><th>' + T("Roll No") + '</th><th>' + T("Reg No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th>' + T("Marks") + '</th><th>%</th><th>' + T("Grade") + '</th><th>' + T("Result") + '</th></tr></thead><tbody id="ru-body"></tbody></table></div>'
                 : empty("user-slash", "No students in " + esc(clsLabel(paper.cls, paper.section)), T("Add students in Student Management — they show up here automatically."))) + "</div>";
@@ -1638,17 +1638,16 @@
         if (ro.length) { drawRows(ro, locked); sum(ro); }
         $$("[data-tab]").forEach(b => b.addEventListener("click", () => { RS.tab = b.dataset.tab; $$("[data-tab]").forEach(x => x.classList.toggle("on", x === b)); $("#ru-drop-wrap").hidden = RS.tab !== "upload"; }));
         const tot = $("#ru-total"); tot.addEventListener("input", () => { RS.total = +tot.value || 1; RS.dirty = true; $$("#ru-body tr").forEach(refreshRow); sum(ro); });
-        $("#ru-tpl").addEventListener("click", () => download("marks-" + paper.cls.replace(/\s+/g, "") + "-" + paper.subj.replace(/\s+/g, "") + ".csv", "roll_no,reg_no,name,marks\n" + ro.map(s => [s.roll, s.reg, s.name, RS.marks[s.reg] || ""].map(csvCell).join(",")).join("\n")));
+        const tpl = $("#ru-tpl"); if (tpl) tpl.addEventListener("click", () => download("marks-" + paper.cls.replace(/\s+/g, "") + "-" + paper.subj.replace(/\s+/g, "") + ".csv", "roll_no,reg_no,name,marks\n" + ro.map(s => [s.roll, s.reg, s.name, RS.marks[s.reg] || ""].map(csvCell).join(",")).join("\n")));
         $("#ru-print").addEventListener("click", () => printSheet(ro));
-        $("#ru-share").addEventListener("click", () => printSheet(ro, true));
         const drop = $("#ru-drop"), file = $("#ru-file");
         if (drop) {
             drop.addEventListener("click", () => file.click());
             file.addEventListener("click", e => e.stopPropagation());           // the input sits inside the box: do not re-open the picker
-            file.addEventListener("change", () => { const f = file.files[0]; file.value = ""; readFile(f, ro); });
+            file.addEventListener("change", () => { const f = file.files[0]; file.value = ""; smartImport(f, paper); });
             ["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
             ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
-            drop.addEventListener("drop", e => readFile(e.dataTransfer.files[0], ro));
+            drop.addEventListener("drop", e => smartImport(e.dataTransfer.files[0], paper));
         }
         const d = $("#ru-draft"); if (d) d.addEventListener("click", () => persist("draft", ro));
         const p = $("#ru-pub"); if (p) p.addEventListener("click", () => publish(ro));
@@ -1692,37 +1691,6 @@
         row.push(cell); if (row.some(x => x.trim() !== "")) rows.push(row.map(x => x.trim()));
         return rows;
     }
-    function readFile(f, ro) {
-        if (!f) return;
-        if (!/\.csv$/i.test(f.name)) return toast(T("Please choose a .csv file."), 1);
-        const rd = new FileReader();
-        rd.onload = () => {
-            const rows = parseCSV(String(rd.result).replace(/^﻿/, ""));
-            if (!rows.length) return toast(T("The file is empty."), 1);
-            const h = rows[0].map(x => x.toLowerCase().replace(/[^a-z]/g, ""));
-            const hasHead = h.some(x => /^(roll|rollno|regno|reg|name|marks|mark)/.test(x)) && !rows[0].some((x, i) => i === rows[0].length - 1 && isNum(x));
-            let ci = { roll: 0, reg: -1, marks: rows[0].length >= 3 ? 2 : 1 };
-            if (hasHead) {
-                const find = re => h.findIndex(x => re.test(x));
-                ci = { roll: find(/^roll/), reg: find(/^reg/), marks: find(/^marks?$|^obtained|^score/) };
-                if (ci.marks < 0) return toast(T("Could not find a 'marks' column in the header row."), 1);
-                if (ci.roll < 0 && ci.reg < 0) return toast(T("Could not find a 'roll_no' or 'reg_no' column."), 1);
-            }
-            let ok = 0, miss = 0, bad = 0;
-            rows.slice(hasHead ? 1 : 0).forEach(c => {
-                const m = c[ci.marks]; if (m == null || m === "") return;
-                const key = ((ci.reg >= 0 && c[ci.reg]) ? c[ci.reg] : c[ci.roll] || "").toLowerCase();
-                const alt = (ci.roll >= 0 ? c[ci.roll] : "").toLowerCase();
-                const s = ro.find(x => x.reg.toLowerCase() === key || (x.roll && x.roll.toLowerCase() === key) || (alt && x.roll && x.roll.toLowerCase() === alt));
-                if (!s) { miss++; return; }
-                if (!(isAbs(m) || okMark(m, RS.total))) { bad++; return; }
-                RS.marks[s.reg] = isAbs(m) ? "A" : String(+m); ok++; RS.dirty = true;
-            });
-            RS.tab = "manual"; vSheet(RS.paper.id);
-            toast(ok + " marks imported" + (miss ? " · " + miss + " not in this class (skipped)" : "") + (bad ? " · " + bad + " invalid (skipped)" : "") + ".", ok === 0 || bad > 0);
-        };
-        rd.readAsText(f);
-    }
     function persist(status, ro, quiet) {
         const badRows = ro.filter(s => calc(RS.marks[s.reg]).res === T("Invalid")).length;
         if (badRows) { toast(badRows + " row(s) have invalid marks (above the maximum, negative or more than 2 decimals). Fix them first.", 1); return false; }
@@ -1736,13 +1704,13 @@
         const vals = ro.map(s => RS.marks[s.reg]), bad = vals.filter(m => calc(m).res === T("Invalid")).length, entered = vals.filter(m => m != null && String(m).trim() !== "").length, blank = ro.length - entered;
         if (bad) return toast(bad + " row(s) have invalid marks (more than the maximum or not a number).", 1);
         if (!entered) return toast(T("Enter at least one mark before publishing."), 1);
-        openModal("<h3>Publish results?</h3><p class='ex-modal-p'><b>" + esc(RS.paper.title) + "</b><br>" + entered + " of " + ro.length + " students have marks" + (blank ? "; <b>" + blank + " still blank</b>" : "") + ". Published results feed Report Cards and Result Analysis. <b>Parents do not see them until you send them</b> from Send to Parents.</p><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='pub-ok'>Publish</button></div>", s => {
+        openModal("<h3>Publish results?</h3><p class='ex-modal-p'><b>" + esc(RS.paper.title) + "</b><br>" + entered + " of " + ro.length + " students have marks" + (blank ? "; <b>" + blank + " still blank</b>" : "") + ". Published results feed Report Cards and Result Analysis. <b>Parents do not see them until you send them</b> from Send to Parents.</p><div class='row'><button class='ex-btn ghost' data-close>Cancel</button><button class='ex-btn' id='pub-ok'>Save and upload</button></div>", s => {
             $("#pub-ok", s).addEventListener("click", () => { if (!persist("published", ro, true)) { closeModal(); return; } closeModal(); vSheet(RS.paper.id); toast(T("Results published. Parents see them only after you send them.")); });
         });
     }
     function printSheet(ro, share) {
         const p = RS.paper;
-        (share ? shareDoc : printDoc)("Marks — " + p.title, '<div class="doc"><div class="' + tplC() + '">' + docHead("Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
+        (share ? shareDoc : printDoc)("Marks — " + p.title, '<div class="doc"><div class="' + tplC() + '">' + docHead(esc(p.subj) + " — Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
             '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th></tr></thead><tbody>' +
             ro.map((s, i) => { const m = RS.marks[s.reg], c = calc(m); return '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(s.roll || "") + "</td><td>" + esc(s.name) + "</td><td>" + esc(s.father) + '</td><td class="c">' + (m == null || m === "" ? "" : esc(isAbs(m) ? T("Abs") : m)) + '</td><td class="c">' + SSX.esc(c.pct) + '</td><td class="c">' + SSX.esc(c.grade) + "</td></tr>"; }).join("") +
             '</tbody></table><div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div></div>', "marks-" + p.subj + "-" + clsLabel(p.cls, p.section));
@@ -2083,7 +2051,7 @@
        A paper reaches a card only when its exam/term matches the card's term (a Final Term card holds
        Final Term papers only, and all of them) and it was written for the student's class / section.
        ============================================================ */
-    let CARD = { tab: "class", subj: "", q: "", reg: "", pick: {} };
+    let CARD = { tab: "sheet", all: false, subj: "", q: "", reg: "", pick: {} };
     const tKey = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
     const sameTerm = (a, b) => tKey(a) === tKey(b);
     const sameSubj = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -2200,11 +2168,143 @@
         }).join("") + "</div>";
     }
 
+    /* ───────── class result sheet: every subject of a term on one page ───────── */
+    const subjKey = v => { const k = String(v || "").toLowerCase().replace(/[^a-z]/g, "");
+        const g = [["mathematics", "maths", "math"], ["generalknowledge", "gk"], ["artcraft", "art", "craft", "artandcraft", "artscrafts", "drawing"], ["english", "eng"], ["islamiat", "islamiyat", "isl"], ["socialstudies", "sst"], ["nazra", "nazraquran", "nazradua"], ["siratemustaqeem", "sirat", "siratemustaqim"]].find(x => x.indexOf(k) >= 0);
+        return g ? g[0] : k; };
+    function paperFor(term, cls, section, subj) {   // newest paper of the subject; one with marks wins
+        const l = termPapers(term, cls).filter(p => subjKey(p.subj) === subjKey(subj) && secOk(p, { section }))
+            .map(p => ({ p, r: db.results[p.id] })).sort((a, b) => (!!b.r - !!a.r) || (newer(a, b) ? -1 : 1));
+        return l.length ? l[0].p : null;
+    }
+    const sheetSubjects = (term, cls) => { const seen = {}; return subjectsOfTerm(term, cls).filter(x => !seen[subjKey(x)] && (seen[subjKey(x)] = 1)); };
+    const info = cls => { db.prefs.sheet = db.prefs.sheet || {}; return db.prefs.sheet[cls] || (db.prefs.sheet[cls] = { teacher: "", days: "" }); };
+    function resultSheet(term, cls) {
+        const ro = studentsOf(cls), subs = sheetSubjects(term, cls);
+        if (!ro.length || !subs.length) return "";
+        const maxOf = p => { const r = db.results[p.id]; return +((r && r.total) || p.total) || 0; };
+        const max = subs.map(x => maxOf(paperFor(term, cls, "", x) || termPapers(term, cls).find(p => sameSubj(p.subj, x))));
+        const i = info(cls), days = db.days || {};
+        const row = Math.min(8, Math.max(3.4, 225 / ro.length)), font = Math.min(12, row * 2.3), zoom = Math.min(1, 225 / (ro.length * row));
+        const body = ro.map((s, n) => {
+            let got = 0, any = false;
+            const cells = subs.map(x => { const p = paperFor(term, cls, s.section, x), r = p && db.results[p.id], m = r && r.marks ? r.marks[s.reg] : null;
+                if (!filledMark(m)) return "<td></td>";
+                any = true; if (isNum(m)) got = r1(got + +m);
+                return "<td>" + esc(isAbs(m) ? "A" : m) + "</td>"; }).join("");
+            return "<tr><td>" + (n + 1) + '</td><td class="l">' + esc(s.name) + '</td><td class="l">' + esc(s.father) + "</td>" + cells + "<td><b>" + (any ? got : "") + "</b></td><td>" + esc(days[tKey(term) + "|" + s.reg] || "") + "</td><td></td></tr>";
+        }).join("");
+        const logo = school.logo || school.logoUrl || "";
+        return '<div class="rs-page pg-break" style="zoom:' + zoom + '"><div class="rs-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : "") + "<div><h1>" + esc(school.name || school.schoolName || "") + "</h1><h2>Result Sheet · " + esc(term) + " " + new Date().getFullYear() + "</h2></div></div>" +
+            '<div class="rs-info"><span>Class: <b>' + esc(cls) + "</b></span><span>Teacher: <b>" + esc(i.teacher) + "</b></span><span>Attendance Days: <b>" + esc(i.days) + "</b></span><span>Date: <b>" + fmt(iso(new Date())) + "</b></span></div>" +
+            '<table style="font-size:' + font + 'px"><thead><tr><th>S.No</th><th>Name</th><th>Father Name</th>' + subs.map((x, k) => "<th>" + esc(x) + "<br>" + max[k] + "</th>").join("") + "<th>Total<br>" + r1(max.reduce((a, b) => a + b, 0)) + "</th><th>W.Days</th><th>Remarks</th></tr></thead><tbody>" +
+            body.replace(/<tr>/g, '<tr style="height:' + row + 'mm">') + "</tbody></table></div>";
+    }
+    const SHEET_CSS = "<style>@page{size:A4 portrait;margin:0}.rs-page{padding:9mm 7mm;font-family:Arial,sans-serif;color:#111;background:#fff}.rs-top{display:flex;justify-content:center;align-items:center;gap:12px;text-align:center}.rs-top img{width:56px;height:56px;object-fit:contain}.doc .rs-page h1{font-size:19px;color:#17477e}.rs-page h2{font-size:13px;margin:3px 0 8px}.rs-info{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;font-size:12px;border-block:2px solid #17477e;padding:5px 0;margin-bottom:8px}.doc .rs-page th,.doc .rs-page td{border:1px solid #555;padding:0 3px;text-align:center;line-height:1.15}.doc .rs-page td.l{text-align:left}.doc .rs-page th{background:#e8eef7;font-size:.9em;padding:4px 2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>";
+    const sheetDoc = (term, list) => { const pages = list.map(c => resultSheet(term, c)).join(""); return pages ? '<div class="doc">' + SHEET_CSS + pages + "</div>" : ""; };
+    function vClassSheet(seg) {
+        const term = db.prefs.term, all = CARD.all, list = all ? classNames() : [db.prefs.cls], doc = sheetDoc(term, list), i = info(db.prefs.cls);
+        ROOT().innerHTML = head("award", "Report <span>Cards</span>", "Result sheet of a class with every subject.", '<button class="ex-btn ghost" id="sh-imp">Import Excel</button><input type="file" id="sh-file" accept=".xlsx,.xls,.csv" hidden><button class="ex-btn" id="sh-print"' + (doc ? "" : " disabled") + ">Print</button>") + dataBanner() +
+            '<div class="ex-panel">' + seg + termClassBar(field("Show", '<select id="sh-all"><option value="">Selected class</option><option value="1"' + (all ? " selected" : "") + ">All classes</option></select>") +
+                (all ? "" : field("Teacher", '<input data-info="teacher" value="' + esc(i.teacher) + '">') + field("Attendance days", '<input data-info="days" inputmode="numeric" value="' + esc(i.days) + '">'))) + "</div>" +
+            '<div class="ex-panel" style="overflow-x:auto">' + (doc || empty("file-circle-question", "Nothing to show yet", "Create and save a paper for each subject of this exam, and add students to the class.")) + "</div>";
+        bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs();
+        $("#sh-all").addEventListener("change", e => { CARD.all = !!e.target.value; vCards(); });
+        $$("[data-info]").forEach(x => x.addEventListener("change", () => { i[x.dataset.info] = x.value.trim(); save(); vCards(); }));
+        $("#sh-print").addEventListener("click", () => printDoc("Result Sheet - " + (all ? "All classes" : db.prefs.cls), doc));
+        $("#sh-imp").addEventListener("click", () => $("#sh-file").click());
+        $("#sh-file").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; smartImport(f); });
+    }
+
+    /* ───────── Excel / CSV import: finds class, term, subject columns and students ───────── */
+    async function smartImport(file, only) {   // only = the paper open in the marks sheet
+        if (!file) return;
+        let book;
+        try {
+            await loadFirst(["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"], () => window.XLSX);
+            book = /\.csv$/i.test(file.name) ? XLSX.read(await file.text(), { type: "string", raw: true }) : XLSX.read(await file.arrayBuffer(), { type: "array" });
+        } catch (e) { return toast("Could not read this file. Check your internet connection and the file.", 1); }
+        const plain = v => String(v || "").toLowerCase().replace(/[^a-z\u0600-\u06ff ]/g, " ").replace(/\b(muhammad|mohammad|m)\b/g, " ").replace(/\s+/g, "");
+        const jobs = [], notes = [];
+        book.SheetNames.forEach(tab => {
+            const rows = XLSX.utils.sheet_to_json(book.Sheets[tab], { header: 1, raw: false, defval: "" });
+            const key = v => String(v).toLowerCase().replace(/[^a-z]/g, "");
+            const at = rows.slice(0, 20).findIndex(r => r.some(c => /^(name|studentname|student|rollno|roll|regno)$/.test(key(c))));
+            if (at < 0) return notes.push(tab + ": no Name, Roll No or Reg No heading found");
+            const h = rows[at].map(key), col = re => h.findIndex(x => re.test(x));
+            const c = { name: col(/^(name|studentname|student)$/), father: col(/^(father|fathername|guardian|fatherguardian)$/), roll: col(/^roll(no)?$/), reg: col(/^reg(no)?$/), days: col(/^(wdays|days|attendance|presentdays)$/) };
+            const title = tKey(file.name + tab + rows.slice(0, at).join(""));
+            const term = only ? only.term : TERMS.find(t => title.indexOf(tKey(t)) >= 0) || db.prefs.term;
+            const find = (cls, r) => {
+                const list = only ? sheetRows() : studentsOf(cls);
+                if (c.reg >= 0 && r[c.reg]) return list.find(s => s.reg.toLowerCase() === String(r[c.reg]).trim().toLowerCase());
+                let hit = [];
+                if (c.name >= 0) {
+                    hit = list.filter(s => plain(s.name) === plain(r[c.name]));
+                    if (hit.length > 1 && c.father >= 0) hit = hit.filter(s => plain(s.father) === plain(r[c.father]));
+                } else if (c.roll >= 0) hit = list.filter(s => s.roll && s.roll === String(r[c.roll]).trim());
+                return hit.length === 1 ? hit[0] : null;
+            };
+            const data = rows.slice(at + 1).filter(r => String(r[c.name >= 0 ? c.name : c.reg >= 0 ? c.reg : c.roll] || "").trim());
+            const score = cls => data.filter(r => find(cls, r)).length;
+            const cls = only ? only.cls : classNames().slice().sort((a, b) => score(b) - score(a))[0];
+            if (!cls || !score(cls)) return notes.push(tab + ": no students matched");
+            const cols = [];
+            rows[at].forEach((label, k) => {
+                if (Object.values(c).indexOf(k) >= 0 || !String(label).trim()) return;
+                const name = String(label).replace(/[\d()\/]+\s*$/, "").trim();
+                const p = only ? (subjKey(name) === subjKey(only.subj) || /^(marks?|obtained|score)/.test(h[k]) ? only : null) : paperFor(term, cls, "", name) || sheetSubjects(term, cls).map(x => subjKey(x) === subjKey(name) && termPapers(term, cls).find(p => sameSubj(p.subj, x))).find(Boolean);
+                if (p) cols.push({ k, subj: p.subj });
+                else if (!/^(sno|sr|srno|total|position|remarks|percentage|grade|result)$/.test(h[k])) notes.push("Column “" + label + "” skipped (no " + (only ? "match for " + only.subj : term + " paper for " + cls) + ")");
+            });
+            if (!cols.length && c.days < 0) return notes.push(tab + ": no subject columns matched");
+            const marks = {}, days = {};
+            let matched = 0;
+            data.forEach(r => {
+                const s = find(cls, r);
+                if (!s) return notes.push("Student not matched: " + (r[c.name >= 0 ? c.name : c.reg >= 0 ? c.reg : c.roll]));
+                matched++;
+                if (c.days >= 0 && isNum(r[c.days])) days[tKey(term) + "|" + s.reg] = String(r[c.days]).trim();
+                cols.forEach(({ k, subj }) => {
+                    const v = String(r[k]).trim(), p = only || paperFor(term, cls, s.section, subj);
+                    if (v === "" || !p) return;
+                    const old = db.results[p.id], total = only ? RS.total : +((old && old.total) || p.total);
+                    if (!only && old && old.status === "published") return notes.push(subj + " is already uploaded. Unpublish it to change marks.");
+                    if (!(isAbs(v) || okMark(v, total))) return notes.push(s.name + ", " + subj + ": “" + v + "” is not a valid mark out of " + total);
+                    (marks[p.id] = marks[p.id] || { total, subj, m: {} }).m[s.reg] = isAbs(v) ? "A" : String(+v);
+                });
+            });
+            jobs.push({ cls, term, marks, days, matched, subs: cols.map(x => x.subj) });
+        });
+        const uniq = Array.from(new Set(notes));
+        openModal("<h3>Check before importing</h3>" + jobs.map(j => "<p class='ex-modal-p'><b>" + esc(j.cls) + " · " + esc(j.term) + "</b><br>" + j.matched + " students matched<br>Subjects: " + esc(j.subs.join(", ") || "none") + "</p>").join("") +
+            (uniq.length ? "<ul style='max-height:180px;overflow:auto;font-size:13px'>" + uniq.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>" : "") +
+            "<div class='row'><button class='ex-btn ghost' data-close>Cancel</button>" + (jobs.length ? "<button class='ex-btn' id='imp-go'>Import marks</button>" : "") + "</div>", box => {
+            const go = $("#imp-go", box); if (!go) return;
+            go.addEventListener("click", () => {
+                jobs.forEach(j => {
+                    db.days = Object.assign(db.days || {}, j.days);
+                    Object.keys(j.marks).forEach(id => {
+                        const x = j.marks[id];
+                        if (only) { Object.assign(RS.marks, x.m); RS.dirty = true; return; }
+                        const marks = Object.assign({}, (db.results[id] || {}).marks, x.m);
+                        db.results[id] = { total: x.total, marks, status: "draft", at: Date.now() };
+                        pend("PUT", "/results/" + id, { total: x.total, marks, status: "draft" });
+                    });
+                });
+                save(); closeModal();
+                if (only) { RS.tab = "manual"; vSheet(only.id); toast("Marks filled in. Press Save to keep them."); }
+                else { db.prefs.term = jobs[0].term; db.prefs.cls = jobs[0].cls; save(); vCards(); toast("Marks imported and saved."); }
+            });
+        });
+    }
+
     /* ───────── the screen ───────── */
     function vCards() {
         ensurePrefs();
         const term = db.prefs.term, cls = db.prefs.cls, isClass = CARD.tab !== "student";
-        const seg = '<div class="ex-seg"><button type="button" data-ctab="class" class="' + (isClass ? "on" : "") + '"><i class="fas fa-table-list"></i> ' + T("Class Results") + '</button><button type="button" data-ctab="student" class="' + (isClass ? "" : "on") + '"><i class="fas fa-id-card"></i> ' + T("Student Report Card") + "</button></div>";
+        const seg = '<div class="ex-seg">' + [["sheet", "Result Sheet"], ["class", T("Class Results")], ["student", T("Student Report Card")]].map(x => '<button type="button" data-ctab="' + x[0] + '" class="' + (CARD.tab === x[0] ? "on" : "") + '">' + x[1] + "</button>").join("") + "</div>";
+        if (CARD.tab === "sheet") return vClassSheet(seg);
         if (isClass) {
             const subs = subjectsOfTerm(term, cls);
             if (!subs.some(x => sameSubj(x, CARD.subj))) CARD.subj = subs[0] || "";
