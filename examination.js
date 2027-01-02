@@ -1593,16 +1593,17 @@
         ensurePrefs();
         const fl = db.prefs.rfilter || "";
         const list = markedFirst(db.papers.filter(p => !fl || p.cls === fl));
-        ROOT().innerHTML = head("file-arrow-up", "Result <span>Upload</span>", T("Choose a generated paper to enter or import marks for its class.")) + dataBanner() +
+        ROOT().innerHTML = head("file-arrow-up", "Result <span>Upload</span>", T("Choose a generated paper to enter or import marks for its class."), IMPORT_BTN) + dataBanner() +
             '<div class="ex-panel"><div class="ex-grid" style="max-width:560px">' + field(T("Show papers of"), '<select id="ru-f">' + opts(classNames(), fl, T("All classes")) + "</select>") + "</div></div>" +
-            (list.length ? '<div class="ex-papers">' + list.map(p => {
+            (list.length ? '<div class="ex-papers">' + Array.from(new Map(list.map(p => [p.cls + "|" + tKey(p.term), p])).values()).map(p => '<a class="ex-pcard" href="#cards" data-all="' + esc(p.id) + '"><div class="ex-pcard-top"><span></span><small>' + esc(p.term) + "</small></div><h4>All subjects — " + esc(p.cls) + '</h4><div class="ex-pcard-meta"><span>' + esc(sheetSubjects(p.term, p.cls).join(", ")) + '</span></div><div class="ex-pcard-foot"><span></span><b>Open result sheet</b></div></a>').join("") + list.map(p => {
                 const s = paperStatus(p), pct = s.of ? Math.round(s.done / s.of * 100) : 0;
                 return '<a class="ex-pcard" href="#results/' + SSX.esc(p.id) + '"><div class="ex-pcard-top"><span class="ex-chip ' + SSX.esc(s.cls) + '">' + s.label + '</span><small>' + esc(p.term) + "</small></div><h4>" + esc(p.title) + "</h4>" +
                     '<div class="ex-pcard-meta"><span><i class="fas fa-users-rectangle"></i> ' + esc(clsLabel(p.cls, p.section)) + '</span><span><i class="fas fa-book"></i> ' + esc(p.subj) + '</span><span><i class="fas fa-star-half-stroke"></i> ' + SSX.esc(p.total) + ' ' + T("marks") + '</span></div>' +
                     '<div class="ex-prog"><i style="width:' + pct + '%"></i></div><div class="ex-pcard-foot"><span>' + SSX.esc(s.done) + " of " + s.of + " students entered</span><b>" + (s.key === "none" ? T("Upload marks") : s.key === "published" ? T("View") : T("Continue")) + ' <i class="fas fa-arrow-right"></i></b></div></a>';
             }).join("") + "</div>" : '<div class="ex-panel">' + empty("file-circle-plus", db.papers.length ? T("No papers for this class") : T("No papers generated yet"), T("Results are uploaded against a paper. Create one in") + " " + link("#paper", T("Paper Generation")) + " " + T("and save it.")) + "</div>");
         const f = $("#ru-f"); if (f) f.addEventListener("change", () => { db.prefs.rfilter = f.value; save(); vResults(); });
-        bindReload();
+        bindReload(); bindImport();
+        $$("[data-all]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); const p = db.papers.find(q => q.id === a.dataset.all); db.prefs.term = p.term; db.prefs.cls = p.cls; CARD.all = false; save(); showSheet(); }));
     }
     function sheetRows() { return studentsOf(RS.paper.cls, RS.paper.section); }
     function calc(m) {
@@ -2051,7 +2052,7 @@
        A paper reaches a card only when its exam/term matches the card's term (a Final Term card holds
        Final Term papers only, and all of them) and it was written for the student's class / section.
        ============================================================ */
-    let CARD = { tab: "sheet", all: false, subj: "", q: "", reg: "", pick: {} };
+    let CARD = { tab: "class", all: false, subj: "*", q: "", reg: "", pick: {} };
     const tKey = t => String(t || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
     const sameTerm = (a, b) => tKey(a) === tKey(b);
     const sameSubj = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
@@ -2149,22 +2150,17 @@
             '<div class="ex-ctx">' + tile("clipboard-list", T("Exam / Term"), esc(T(p.term))) + tile("users-rectangle", T("Class"), esc(clsLabel(p.cls, p.section))) + tile("book", T("Subject"), esc(p.subj)) + tile("star-half-stroke", T("Maximum marks"), SSX.esc(d.total)) + tile("calendar", T("Date"), fmt(p.date)) + "</div>" +
             (!d.r ? '<p class="ex-note">' + T("No marks have been uploaded for this paper yet.") + " " + link("#results/" + p.id, T("Upload marks")) + "</p>" :
                 '<div class="ex-mini" style="margin-top:12px">' + [[T("Entered"), st.entered + " / " + st.of], [T("Average"), st.avg == null ? "—" : st.avg.toFixed(1)], [T("Highest"), st.hi == null ? "—" : st.hi], ["Lowest", st.lo == null ? "—" : st.lo], ["Pass rate", st.pass == null ? "—" : st.pass + "%"]].map(x => "<div><b>" + x[1] + "</b><span>" + x[0] + "</span></div>").join("") + "</div>" +
-                (d.rows.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>#</th><th>' + T("Roll No") + "</th><th>" + T("Student") + "</th><th>" + T("Father / Guardian") + "</th><th>" + T("Marks") + "</th><th>%</th><th>" + T("Grade") + "</th><th>" + T("Result") + "</th><th>" + T("Position") + "</th></tr></thead><tbody>" +
+                (d.rows.length ? '<div class="ex-tablewrap"><table class="ex-table"><thead><tr><th>#</th><th>' + T("Roll No") + "</th><th>" + T("Student") + "</th><th>" + T("Father / Guardian") + "</th><th>" + T("Marks") + "</th><th>%</th><th>" + T("Grade") + "</th><th>" + T("Result") + "</th></tr></thead><tbody>" +
                     d.rows.map((x, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(x.s.roll || "—") + "</td><td><b>" + esc(x.s.name) + "</b></td><td>" + esc(x.s.father || "—") + "</td><td><b>" + markCell(x) + '</b> <span class="muted">/ ' + SSX.esc(d.total) + "</span></td><td>" + (x.state === "ok" ? x.pct.toFixed(1) + "%" : "—") + "</td><td>" + (x.state === "ok" ? "<b>" + esc(x.g) + "</b>" : "—") + "</td><td>" +
                         (x.state === "ok" ? '<span class="ex-chip ' + (x.pass ? "ok" : "bad") + '">' + (x.pass ? T("Pass") : T("Fail")) + "</span>" : x.state === "abs" ? '<span class="ex-chip warn">' + T("Absent") + "</span>" : x.state === "bad" ? '<span class="ex-chip bad">' + T("Invalid") + "</span>" : '<span class="muted">' + T("Not entered") + "</span>") +
-                        "</td><td>" + (x.pos || "—") + "</td></tr>").join("") + "</tbody></table></div>"
+                        "</td></tr>").join("") + "</tbody></table></div>"
                     : empty("user-slash", "No students in " + esc(clsLabel(p.cls, p.section)), T("Add students in Student Management.")))) + "</div>";
     }
     function subjectDoc(papers) {
-        return '<div class="doc">' + papers.map(p => {
-            const d = subjectRows(p), st = d.stats;
-            return '<div class="pg-break ' + tplC() + '">' + docHead(esc(p.title)) +
-                '<div class="meta"><span>' + T("Exam") + ": " + esc(T(p.term)) + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section)) + "</span><span>" + T("Subject") + ": " + esc(p.subj) + "</span><span>" + T("Max Marks").replace(/\s*[:：]\s*$/, "") + ": " + SSX.esc(d.total) + "</span><span>" + T("Date") + ": " + fmt(p.date) + "</span></div>" +
-                '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + "</th><th>" + T("Student") + "</th><th>" + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th><th class="c">' + T("Result") + '</th><th class="c">' + T("Position") + "</th></tr></thead><tbody>" +
-                d.rows.map((x, i) => '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(x.s.roll || "") + "</td><td>" + esc(x.s.name) + "</td><td>" + esc(x.s.father || "") + '</td><td class="c">' + (x.state === "none" ? "" : markCell(x)) + '</td><td class="c">' + (x.state === "ok" ? x.pct.toFixed(1) : "") + '</td><td class="c">' + (x.state === "ok" ? esc(x.g) : "") + '</td><td class="c">' + (x.state === "ok" ? (x.pass ? T("Pass") : T("Fail")) : x.state === "abs" ? T("Absent") : "") + '</td><td class="c">' + (x.pos || "") + "</td></tr>").join("") +
-                "</tbody></table>" +
-                '<p style="margin:10px 0 0;font-size:12.5px;font-weight:700">' + T("Entered") + ": " + st.entered + " / " + st.of + " · " + T("Average") + ": " + (st.avg == null ? "—" : st.avg.toFixed(1)) + " · " + T("Highest") + ": " + (st.hi == null ? "—" : st.hi) + " · Pass rate: " + (st.pass == null ? "—" : st.pass + "%") + "</p>" +
-                '<div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>';
+        return '<div class="doc">' + SHEET_CSS + papers.map(p => {
+            const d = subjectRows(p);
+            return sheetPage(p.term, p.cls, p.subj, ["S.No", "Name", "Father Name", "Roll No", "Marks<br>" + SSX.esc(d.total), "%", "Grade", "Result"],
+                d.rows.map((x, i) => [i + 1, esc(x.s.name), esc(x.s.father), esc(x.s.roll), x.state === "none" ? "" : markCell(x), x.state === "ok" ? x.pct.toFixed(1) : "", x.state === "ok" ? esc(x.g) : "", x.state === "ok" ? (x.pass ? T("Pass") : T("Fail")) : ""]));
         }).join("") + "</div>";
     }
 
@@ -2179,41 +2175,53 @@
     }
     const sheetSubjects = (term, cls) => { const seen = {}; return subjectsOfTerm(term, cls).filter(x => !seen[subjKey(x)] && (seen[subjKey(x)] = 1)); };
     const info = cls => { db.prefs.sheet = db.prefs.sheet || {}; return db.prefs.sheet[cls] || (db.prefs.sheet[cls] = { teacher: "", days: "" }); };
+    /* one A4 page: rows shrink to fit the number of students */
+    function sheetPage(term, cls, subject, heads, rows) {
+        const i = info(cls), logo = school.logo || school.logoUrl || "", n = rows.length || 1;
+        const row = Math.min(8, Math.max(3.4, 215 / n)), font = Math.min(12, row * 2.3), zoom = Math.min(1, 215 / (n * row));
+        const color = ["#17477e", "#14213d", "#6d1830", "#0b5e59", "#4b3f91"][(+db.prefs.tpl || 1) - 1] || "#17477e";
+        return '<div class="rs-page pg-break" style="--c:' + color + ";zoom:" + zoom + '"><div class="rs-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : "") + "<div><h1>" + esc(school.name || school.schoolName || "") + "</h1><h2>Result Sheet " + esc(term) + " " + new Date().getFullYear() + (subject ? " — " + esc(subject) : "") + "</h2></div></div>" +
+            '<div class="rs-info"><span>Class: <b>' + esc(cls) + "</b></span><span>Attendance Days: <b>" + esc(i.days) + "</b></span><span>Teacher: <b>" + esc(i.teacher) + "</b></span><span>Date: <b>" + fmt(iso(new Date())) + "</b></span></div>" +
+            '<table style="font-size:' + font + 'px"><thead><tr>' + heads.map(h => "<th>" + h + "</th>").join("") + "</tr></thead><tbody>" +
+            rows.map(r => '<tr style="height:' + row + 'mm">' + r.map((v, k) => "<td" + (k === 1 || k === 2 ? ' class="l"' : "") + ">" + v + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>";
+    }
     function resultSheet(term, cls) {
         const ro = studentsOf(cls), subs = sheetSubjects(term, cls);
         if (!ro.length || !subs.length) return "";
-        const maxOf = p => { const r = db.results[p.id]; return +((r && r.total) || p.total) || 0; };
-        const max = subs.map(x => maxOf(paperFor(term, cls, "", x) || termPapers(term, cls).find(p => sameSubj(p.subj, x))));
-        const i = info(cls), days = db.days || {};
-        const row = Math.min(8, Math.max(3.4, 225 / ro.length)), font = Math.min(12, row * 2.3), zoom = Math.min(1, 225 / (ro.length * row));
-        const body = ro.map((s, n) => {
+        const max = subs.map(x => { const p = paperFor(term, cls, "", x) || termPapers(term, cls).find(q => sameSubj(q.subj, x)), r = db.results[p.id]; return +((r && r.total) || p.total) || 0; });
+        const rows = ro.map((s, n) => {
             let got = 0, any = false;
-            const cells = subs.map(x => { const p = paperFor(term, cls, s.section, x), r = p && db.results[p.id], m = r && r.marks ? r.marks[s.reg] : null;
-                if (!filledMark(m)) return "<td></td>";
+            const marks = subs.map(x => { const p = paperFor(term, cls, s.section, x), r = p && db.results[p.id], m = r && r.marks ? r.marks[s.reg] : null;
+                if (!filledMark(m)) return "";
                 any = true; if (isNum(m)) got = r1(got + +m);
-                return "<td>" + esc(isAbs(m) ? "A" : m) + "</td>"; }).join("");
-            return "<tr><td>" + (n + 1) + '</td><td class="l">' + esc(s.name) + '</td><td class="l">' + esc(s.father) + "</td>" + cells + "<td><b>" + (any ? got : "") + "</b></td><td>" + esc(days[tKey(term) + "|" + s.reg] || "") + "</td><td></td></tr>";
-        }).join("");
-        const logo = school.logo || school.logoUrl || "";
-        return '<div class="rs-page pg-break" style="zoom:' + zoom + '"><div class="rs-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : "") + "<div><h1>" + esc(school.name || school.schoolName || "") + "</h1><h2>Result Sheet · " + esc(term) + " " + new Date().getFullYear() + "</h2></div></div>" +
-            '<div class="rs-info"><span>Class: <b>' + esc(cls) + "</b></span><span>Teacher: <b>" + esc(i.teacher) + "</b></span><span>Attendance Days: <b>" + esc(i.days) + "</b></span><span>Date: <b>" + fmt(iso(new Date())) + "</b></span></div>" +
-            '<table style="font-size:' + font + 'px"><thead><tr><th>S.No</th><th>Name</th><th>Father Name</th>' + subs.map((x, k) => "<th>" + esc(x) + "<br>" + max[k] + "</th>").join("") + "<th>Total<br>" + r1(max.reduce((a, b) => a + b, 0)) + "</th><th>W.Days</th><th>Remarks</th></tr></thead><tbody>" +
-            body.replace(/<tr>/g, '<tr style="height:' + row + 'mm">') + "</tbody></table></div>";
+                return esc(isAbs(m) ? "A" : m); });
+            return [n + 1, esc(s.name), esc(s.father)].concat(marks, ["<b>" + (any ? got : "") + "</b>", ""]);
+        });
+        return sheetPage(term, cls, "", ["S.No", "Name", "Father Name"].concat(subs.map((x, k) => esc(x) + "<br>" + max[k]), ["Total<br>" + r1(max.reduce((a, b) => a + b, 0)), "Remarks"]), rows);
     }
-    const SHEET_CSS = "<style>@page{size:A4 portrait;margin:0}.rs-page{padding:9mm 7mm;font-family:Arial,sans-serif;color:#111;background:#fff}.rs-top{display:flex;justify-content:center;align-items:center;gap:12px;text-align:center}.rs-top img{width:56px;height:56px;object-fit:contain}.doc .rs-page h1{font-size:19px;color:#17477e}.rs-page h2{font-size:13px;margin:3px 0 8px}.rs-info{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;font-size:12px;border-block:2px solid #17477e;padding:5px 0;margin-bottom:8px}.doc .rs-page th,.doc .rs-page td{border:1px solid #555;padding:0 3px;text-align:center;line-height:1.15}.doc .rs-page td.l{text-align:left}.doc .rs-page th{background:#e8eef7;font-size:.9em;padding:4px 2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>";
+    const SHEET_CSS = "<style>@page{size:A4 portrait;margin:0}.rs-page{box-sizing:border-box;padding:9mm 7mm;font-family:Arial,sans-serif;color:#111;background:#fff}.rs-top{display:flex;justify-content:center;align-items:center;gap:12px;text-align:center}.rs-top img{width:56px;height:56px;object-fit:contain}.doc .rs-page h1{font-size:19px;color:var(--c)}.rs-page h2{font-size:14px;margin:3px 0 8px}.rs-info{display:flex;justify-content:space-between;gap:10px;font-size:12px;border-block:2px solid var(--c);padding:5px 0;margin-bottom:8px}.doc .rs-page th,.doc .rs-page td{border:1px solid #555;padding:0 3px;text-align:center;line-height:1.1;white-space:nowrap}.doc .rs-page td.l{text-align:left}.doc .rs-page th{background:var(--c);color:#fff;white-space:normal;font-size:.9em;padding:4px 2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style>";
     const sheetDoc = (term, list) => { const pages = list.map(c => resultSheet(term, c)).join(""); return pages ? '<div class="doc">' + SHEET_CSS + pages + "</div>" : ""; };
-    function vClassSheet(seg) {
-        const term = db.prefs.term, all = CARD.all, list = all ? classNames() : [db.prefs.cls], doc = sheetDoc(term, list), i = info(db.prefs.cls);
-        ROOT().innerHTML = head("award", "Report <span>Cards</span>", "Result sheet of a class with every subject.", '<button class="ex-btn ghost" id="sh-imp">Import Excel</button><input type="file" id="sh-file" accept=".xlsx,.xls,.csv" hidden><button class="ex-btn" id="sh-print"' + (doc ? "" : " disabled") + ">Print</button>") + dataBanner() +
-            '<div class="ex-panel">' + seg + termClassBar(field("Show", '<select id="sh-all"><option value="">Selected class</option><option value="1"' + (all ? " selected" : "") + ">All classes</option></select>") +
-                (all ? "" : field("Teacher", '<input data-info="teacher" value="' + esc(i.teacher) + '">') + field("Attendance days", '<input data-info="days" inputmode="numeric" value="' + esc(i.days) + '">'))) + "</div>" +
-            '<div class="ex-panel" style="overflow-x:auto">' + (doc || empty("file-circle-question", "Nothing to show yet", "Create and save a paper for each subject of this exam, and add students to the class.")) + "</div>";
-        bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs();
-        $("#sh-all").addEventListener("change", e => { CARD.all = !!e.target.value; vCards(); });
-        $$("[data-info]").forEach(x => x.addEventListener("change", () => { i[x.dataset.info] = x.value.trim(); save(); vCards(); }));
-        $("#sh-print").addEventListener("click", () => printDoc("Result Sheet - " + (all ? "All classes" : db.prefs.cls), doc));
+    const subjectField = subs => field(T("Subject"), '<select id="rc-subj"><option value="*">All subjects (Result Sheet)</option>' + opts(subs, CARD.subj) + "</select>");
+    const infoFields = i => field("Teacher", '<input data-info="teacher" value="' + esc(i.teacher) + '">') + field("Attendance days", '<input data-info="days" inputmode="numeric" value="' + esc(i.days) + '">');
+    const IMPORT_BTN = '<button class="ex-btn ghost" id="sh-imp">Import Excel / CSV</button><input type="file" id="sh-file" accept=".xlsx,.xls,.csv" hidden>';
+    function bindImport() {
         $("#sh-imp").addEventListener("click", () => $("#sh-file").click());
         $("#sh-file").addEventListener("change", e => { const f = e.target.files[0]; e.target.value = ""; smartImport(f); });
+    }
+    function bindSheetInputs() {
+        const sj = $("#rc-subj"); if (sj) sj.addEventListener("change", e => { CARD.subj = e.target.value; vCards(); });
+        $$("[data-info]").forEach(x => x.addEventListener("change", () => { info(db.prefs.cls)[x.dataset.info] = x.value.trim(); save(); vCards(); }));
+        bindImport();
+    }
+    function showSheet() { CARD.tab = "class"; CARD.subj = "*"; if (location.hash === "#cards") vCards(); else location.hash = "#cards"; }
+    function vClassSheet(seg, subs) {
+        const term = db.prefs.term, all = CARD.all, doc = sheetDoc(term, all ? classNames() : [db.prefs.cls]);
+        ROOT().innerHTML = head("award", "Report <span>Cards</span>", "Result sheet of a class with every subject.", tplSel() + IMPORT_BTN + '<button class="ex-btn" id="sh-print"' + (doc ? "" : " disabled") + ">Print</button>") + dataBanner() +
+            '<div class="ex-panel">' + seg + termClassBar(subjectField(subs) + field("Show", '<select id="sh-all"><option value="">Selected class</option><option value="1"' + (all ? " selected" : "") + ">All classes</option></select>") + (all ? "" : infoFields(info(db.prefs.cls)))) + "</div>" +
+            '<div class="ex-panel" style="overflow-x:auto">' + (doc || empty("file-circle-question", "Nothing to show yet", "Create and save a paper for each subject of this exam, and add students to the class.")) + "</div>";
+        bindTpl(); bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs(); bindSheetInputs();
+        $("#sh-all").addEventListener("change", e => { CARD.all = !!e.target.value; vCards(); });
+        $("#sh-print").addEventListener("click", () => printDoc("Result Sheet - " + (all ? "All classes" : db.prefs.cls), doc));
     }
 
     /* ───────── Excel / CSV import: finds class, term, subject columns and students ───────── */
@@ -2232,7 +2240,7 @@
             const at = rows.slice(0, 20).findIndex(r => r.some(c => /^(name|studentname|student|rollno|roll|regno)$/.test(key(c))));
             if (at < 0) return notes.push(tab + ": no Name, Roll No or Reg No heading found");
             const h = rows[at].map(key), col = re => h.findIndex(x => re.test(x));
-            const c = { name: col(/^(name|studentname|student)$/), father: col(/^(father|fathername|guardian|fatherguardian)$/), roll: col(/^roll(no)?$/), reg: col(/^reg(no)?$/), days: col(/^(wdays|days|attendance|presentdays)$/) };
+            const c = { name: col(/^(name|studentname|student)$/), father: col(/^(father|fathername|guardian|fatherguardian)$/), roll: col(/^roll(no)?$/), reg: col(/^reg(no)?$/) };
             const title = tKey(file.name + tab + rows.slice(0, at).join(""));
             const term = only ? only.term : TERMS.find(t => title.indexOf(tKey(t)) >= 0) || db.prefs.term;
             const find = (cls, r) => {
@@ -2257,14 +2265,13 @@
                 if (p) cols.push({ k, subj: p.subj });
                 else if (!/^(sno|sr|srno|total|position|remarks|percentage|grade|result)$/.test(h[k])) notes.push("Column “" + label + "” skipped (no " + (only ? "match for " + only.subj : term + " paper for " + cls) + ")");
             });
-            if (!cols.length && c.days < 0) return notes.push(tab + ": no subject columns matched");
-            const marks = {}, days = {};
+            if (!cols.length) return notes.push(tab + ": no subject columns matched");
+            const marks = {};
             let matched = 0;
             data.forEach(r => {
                 const s = find(cls, r);
                 if (!s) return notes.push("Student not matched: " + (r[c.name >= 0 ? c.name : c.reg >= 0 ? c.reg : c.roll]));
                 matched++;
-                if (c.days >= 0 && isNum(r[c.days])) days[tKey(term) + "|" + s.reg] = String(r[c.days]).trim();
                 cols.forEach(({ k, subj }) => {
                     const v = String(r[k]).trim(), p = only || paperFor(term, cls, s.section, subj);
                     if (v === "" || !p) return;
@@ -2274,28 +2281,29 @@
                     (marks[p.id] = marks[p.id] || { total, subj, m: {} }).m[s.reg] = isAbs(v) ? "A" : String(+v);
                 });
             });
-            jobs.push({ cls, term, marks, days, matched, subs: cols.map(x => x.subj) });
+            jobs.push({ cls, term, marks, matched, subs: cols.map(x => x.subj) });
         });
         const uniq = Array.from(new Set(notes));
         openModal("<h3>Check before importing</h3>" + jobs.map(j => "<p class='ex-modal-p'><b>" + esc(j.cls) + " · " + esc(j.term) + "</b><br>" + j.matched + " students matched<br>Subjects: " + esc(j.subs.join(", ") || "none") + "</p>").join("") +
             (uniq.length ? "<ul style='max-height:180px;overflow:auto;font-size:13px'>" + uniq.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>" : "") +
-            "<div class='row'><button class='ex-btn ghost' data-close>Cancel</button>" + (jobs.length ? "<button class='ex-btn' id='imp-go'>Import marks</button>" : "") + "</div>", box => {
+            "<div class='row'><button class='ex-btn ghost' data-close>Cancel</button>" + (!jobs.length ? "" : only ? "<button class='ex-btn' id='imp-go'>Fill in marks</button>" : "<button class='ex-btn ghost' id='imp-go'>Save</button><button class='ex-btn' id='imp-up'>Save and upload result</button>") + "</div>", box => {
             const go = $("#imp-go", box); if (!go) return;
-            go.addEventListener("click", () => {
+            const run = status => {
                 jobs.forEach(j => {
-                    db.days = Object.assign(db.days || {}, j.days);
                     Object.keys(j.marks).forEach(id => {
                         const x = j.marks[id];
                         if (only) { Object.assign(RS.marks, x.m); RS.dirty = true; return; }
                         const marks = Object.assign({}, (db.results[id] || {}).marks, x.m);
-                        db.results[id] = { total: x.total, marks, status: "draft", at: Date.now() };
-                        pend("PUT", "/results/" + id, { total: x.total, marks, status: "draft" });
+                        db.results[id] = { total: x.total, marks, status, at: Date.now() };
+                        pend("PUT", "/results/" + id, { total: x.total, marks, status });
                     });
                 });
                 save(); closeModal();
                 if (only) { RS.tab = "manual"; vSheet(only.id); toast("Marks filled in. Press Save to keep them."); }
-                else { db.prefs.term = jobs[0].term; db.prefs.cls = jobs[0].cls; save(); vCards(); toast("Marks imported and saved."); }
-            });
+                else { db.prefs.term = jobs[0].term; db.prefs.cls = jobs[0].cls; save(); showSheet(); toast(status === "published" ? "Results uploaded." : "Marks saved."); }
+            };
+            go.addEventListener("click", () => run("draft"));
+            const up = $("#imp-up", box); if (up) up.addEventListener("click", () => run("published"));
         });
     }
 
@@ -2303,20 +2311,19 @@
     function vCards() {
         ensurePrefs();
         const term = db.prefs.term, cls = db.prefs.cls, isClass = CARD.tab !== "student";
-        const seg = '<div class="ex-seg">' + [["sheet", "Result Sheet"], ["class", T("Class Results")], ["student", T("Student Report Card")]].map(x => '<button type="button" data-ctab="' + x[0] + '" class="' + (CARD.tab === x[0] ? "on" : "") + '">' + x[1] + "</button>").join("") + "</div>";
-        if (CARD.tab === "sheet") return vClassSheet(seg);
+        const seg = '<div class="ex-seg">' + [["class", T("Class Results")], ["student", T("Student Report Card")]].map(x => '<button type="button" data-ctab="' + x[0] + '" class="' + (CARD.tab === x[0] ? "on" : "") + '">' + x[1] + "</button>").join("") + "</div>";
         if (isClass) {
             const subs = subjectsOfTerm(term, cls);
-            if (!subs.some(x => sameSubj(x, CARD.subj))) CARD.subj = subs[0] || "";
+            if (CARD.subj !== "*" && !subs.some(x => sameSubj(x, CARD.subj))) CARD.subj = "*";
+            if (CARD.subj === "*") return vClassSheet(seg, subs);
             const papers = termPapers(term, cls).filter(p => sameSubj(p.subj, CARD.subj)).sort((a, b) => String(a.section || "").localeCompare(String(b.section || "")) || pDate(a).localeCompare(pDate(b)));
             ROOT().innerHTML = head("award", "Report <span>Cards</span>", T("Pick the exam, class and subject to see every student's marks."),
-                tplSel() + '<button class="ex-btn ghost" id="rc-share"' + (papers.length ? "" : " disabled") + '><i class="fas fa-share-nodes"></i> ' + T("Share picture") + '</button><button class="ex-btn" id="rc-print"' + (papers.length ? "" : " disabled") + '><i class="fas fa-print"></i> ' + T("Print") + "</button>") + dataBanner() +
-                '<div class="ex-panel">' + seg + termClassBar(field(T("Subject"), '<select id="rc-subj"' + (subs.length ? "" : " disabled") + ">" + (subs.length ? opts(subs, CARD.subj) : "<option value=''>" + T("No papers") + "</option>") + "</select>")) + "</div>" +
+                tplSel() + IMPORT_BTN + '<button class="ex-btn ghost" id="rc-share"' + (papers.length ? "" : " disabled") + '><i class="fas fa-share-nodes"></i> ' + T("Share picture") + '</button><button class="ex-btn" id="rc-print"' + (papers.length ? "" : " disabled") + '><i class="fas fa-print"></i> ' + T("Print") + "</button>") + dataBanner() +
+                '<div class="ex-panel">' + seg + termClassBar(subjectField(subs) + infoFields(info(cls))) + "</div>" +
                 (!subs.length ? '<div class="ex-panel">' + empty("file-circle-question", T("No papers for this exam"), "No " + esc(T(term)) + " paper has been made for " + esc(cls) + " yet. Create one in " + link("#paper", T("Paper Generation")) + ".") + "</div>"
                     : papers.map(subjectScreen).join("") + '<details class="ex-panel"><summary>' + T("Preview printed sheet") + '</summary><div class="ex-cards">' + subjectDoc(papers) + "</div></details>");
             bindTpl();
-            bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs();
-            const sj = $("#rc-subj"); if (sj) sj.addEventListener("change", e => { CARD.subj = e.target.value; vCards(); });
+            bindPrefs(ROOT(), vCards); bindReload(); bindCardTabs(); bindSheetInputs();
             const name = (CARD.subj + "-" + cls + "-" + term).replace(/\s+/g, "-");
             $("#rc-print").addEventListener("click", () => papers.length && printDoc(CARD.subj + " — " + cls, subjectDoc(papers)));
             $("#rc-share").addEventListener("click", () => papers.length && shareDoc(CARD.subj + " — " + cls, subjectDoc(papers), "result-" + name));
