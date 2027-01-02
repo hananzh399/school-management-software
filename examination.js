@@ -750,7 +750,10 @@
 .doc.a4-fit table.dsa td.d{white-space:nowrap;font-size:.92em}
 .doc .rs-page.a4-few td.l{white-space:normal;line-height:1.2;padding:0 6px}
 .doc .rs-page.a4-few td.l span{font-size:1em!important}
-.a4-fit .rc2{min-height:0!important;flex:1 0 auto}
+.rc-page.a4-fit{padding:7mm}
+.rc-page.a4-fit>.doc-rc{flex:1 0 auto;display:flex;flex-direction:column;width:100%;max-width:none;margin:0}
+.rc-page.a4-fit .sig{margin-top:auto;padding-top:46px}
+.rc-page.a4-fit .wm{top:36%}
 .doc.a4-fit>.tpl{flex:1 0 auto;display:flex;flex-direction:column}
 .a4-fit .a4-sig{margin-top:auto!important;padding-top:46px}
 `;
@@ -765,9 +768,9 @@
        Returns 0 when a long data-a4 document needs several pages (it then prints with normal margins);
        flat = use one common scale and no zoom (for the picture maker), and return that scale. */
     const A4W = 210, A4H = 296, MM = 96 / 25.4;      // 296: 1 mm spare so rounding never adds a blank page
-    const sheetRowCap = el => el.classList.contains("rc2-page") ? 16 : 45;      // tallest row, in mm
+    const sheetRowCap = el => el.classList.contains("rc-page") ? 16 : 45;      // tallest row, in mm
     function fitA4(root, flat) {
-        const pages = $$(".rs-page,.rc2-page,[data-a4]", root);
+        const pages = $$(".rs-page,.rc-page,[data-a4]", root);
         if (!pages.length) return 0;
         const spill = el => {      // text wider than its table cell / the page
             if (el.scrollWidth > el.clientWidth + 1) return true;
@@ -777,7 +780,7 @@
         const size = (el, k) => { el.style.width = A4W / k + "mm"; };
         const fits = (el, k) => { size(el, k); return el.offsetHeight <= A4H * MM / k && (k <= 1 || !spill(el)); };
         const scales = pages.map(el => {
-            const sheet = el.classList.contains("rs-page"), card = el.classList.contains("rc2-page");
+            const sheet = el.classList.contains("rs-page"), card = el.classList.contains("rc-page");
             el.classList.add("a4-fit"); el.style.zoom = "1"; el.style.height = "auto";
             if (sheet) {
                 const rows = $$("tbody tr", el), t = $("table", el);
@@ -2209,18 +2212,16 @@
         const pos = {}; scored.forEach((x, i) => { pos[x.reg] = i && Math.abs(scored[i - 1].pct - x.pct) < 1e-9 ? pos[scored[i - 1].reg] : i + 1; });
         return { cards, pos, count: scored.length };
     }
-    const CARD_CSS = "<style>.rc2-page{box-sizing:border-box;padding:8mm;background:#fff;color:#1a1a1a;font-family:Arial,sans-serif;max-width:210mm;margin:0 auto}.rc2{box-sizing:border-box;display:flex;flex-direction:column;min-height:277mm;border:2px solid var(--c);outline:1px solid var(--c);outline-offset:-6px;padding:11mm 10mm}.rc2 .rs-top{display:flex;align-items:center;gap:16px;border-bottom:3px solid var(--c);padding-bottom:12px}.rc2 .rs-top img{width:88px;height:88px;object-fit:contain}.rc2 .rs-name{flex:1;text-align:left}.rc2 .rs-name p{margin:4px 0 0;font-size:11.5px;color:#555}.doc .rc2 h1{margin:0;font-size:23px;color:var(--c);text-transform:uppercase}.rc2 h2{margin:8px 0 0;font:italic 700 17px Georgia,serif}.rc2-info{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;margin:16px 0}.rc2-info div{display:flex;gap:10px;border-bottom:1px solid #bbb;padding:8px 2px;font-size:13px}.rc2-info span{width:105px;flex:none;color:#555}.doc .rc2 table{width:100%;border-collapse:collapse;font-size:13.5px}.doc .rc2 th,.doc .rc2 td{border:1px solid #666;padding:8px 10px;text-align:center}.doc .rc2 td:first-child,.doc .rc2 th:first-child{text-align:left}.doc .rc2 th,.doc .rc2 tfoot td{background:var(--c);color:#fff;border-color:var(--c);font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rc2-sum{display:flex;border:1.5px solid var(--c);margin-top:16px}.rc2-sum div{flex:1;text-align:center;padding:10px 4px}.rc2-sum div+div{border-left:1px solid var(--c)}.rc2-sum span{display:block;font-size:11px;color:#555;margin-bottom:3px}.rc2-sum b{font-size:19px;color:var(--c)}.rc2-rem{margin-top:16px;font-size:13px;border-bottom:1px solid #bbb;padding-bottom:8px}.rc2-sig{display:flex;justify-content:space-between;margin-top:auto;padding-top:48px;font-size:12px;font-weight:700}.rc2-sig span{border-top:1px solid #111;padding-top:5px;width:28%;text-align:center}</style>";
+    /* five card designs (Blue curve ... Violet edge): the .t1-.t5 rules in DOC_CSS; fitA4 stretches them to a full page */
     function cardHtml(s, d, pos, count, term) {
-        const color = ["#17477e", "#14213d", "#6d1830", "#0b5e59", "#4b3f91"][(+db.prefs.tpl || 1) - 1] || "#17477e";
-        const i = info(s.cls), logo = school.logo || school.logoUrl || "", zoom = Math.min(1, 16 / Math.max(1, d.subs.length));
-        const item = (k, v) => "<div><span>" + k + "</span><b>" + esc(v) + "</b></div>";
-        const sum = (k, v) => "<div><span>" + k + "</span><b>" + v + "</b></div>";
-        const rows = d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : esc(x.g)) + "</td><td>" + (x.pass ? T("Pass") : T("Fail")) + "</td></tr>").join("");
-        return CARD_CSS + '<div class="rc2-page pg-break" style="--c:' + color + ";zoom:" + zoom + '"><div class="rc2"><div class="rs-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : "") + '<div class="rs-name"><h1>' + esc(school.name || school.schoolName || "") + "</h1>" + (LIVE.contact ? "<p>" + esc(LIVE.contact) + "</p>" : "") + "<h2>Result Card " + esc(term) + " " + esc(d.year) + "</h2></div></div>" +
-            '<div class="rc2-info">' + item("Student Name", s.name) + item("Father Name", s.father) + item("Class", examCls(term, s.cls) || clsLabel(s.cls, s.section)) + item("Roll No", s.roll) + item("Reg No", s.reg) + item("Attendance Days", i.days) + item("Class Teacher", examCls(term, s.cls) ? "" : i.teacher || (LIVE.teachers || {})[s.cls] || "") + item("Issue Date", fmt(iso(new Date()))) + "</div>" +
-            "<table><thead><tr><th>Subject</th><th>Total Marks</th><th>Obtained</th><th>%</th><th>Grade</th><th>Result</th></tr></thead><tbody>" + rows + "</tbody><tfoot><tr><td>Total</td><td>" + r1(d.out) + "</td><td>" + r1(d.got) + "</td><td>" + d.pct.toFixed(1) + "</td><td>" + esc(d.g.grade) + "</td><td>" + (d.failed ? T("Fail") : T("Pass")) + "</td></tr></tfoot></table>" +
-            '<div class="rc2-sum">' + sum("Obtained Marks", r1(d.got) + " / " + r1(d.out)) + sum("Percentage", d.pct.toFixed(1) + "%") + sum("Grade", esc(d.g.grade)) + sum("Result", d.failed ? T("FAIL") : T("PASS")) + "</div>" +
-            '<div class="rc2-rem">Remarks: <b>' + esc(d.g.remark) + '</b></div><div class="rc2-sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div></div>';
+        const cell = (k, v) => "<div><small>" + k + "</small><b>" + v + "</b></div>";
+        return '<div class="rc-page pg-break"><div class="doc-rc ' + tplC() + '">' + docHead("Result Card · " + esc(T(term)) + " " + esc(d.year)) +
+            '<div class="st">' + cell("Student", esc(s.name)) + cell("Father", esc(s.father || "—")) + cell("Class", esc(examCls(term, s.cls) || clsLabel(s.cls, s.section))) + cell("Roll No", esc(s.roll || "—")) + cell("Reg No", esc(s.reg)) + cell("Position", pos ? pos + " of " + count : "—") + "</div>" +
+            '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th></tr></thead><tbody>' +
+            (d.subs.length ? d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + '</td><td class="' + (x.pass ? "ok" : "no") + '">' + (x.abs ? "—" : esc(x.g) + (x.pass ? "" : " (" + T("Fail") + ")")) + "</td></tr>").join("")
+                : '<tr><td colspan="5">' + T("No published papers for this term") + "</td></tr>") +
+            '</tbody></table><div class="rs">' + cell("Total marks", r1(d.got) + " / " + r1(d.out)) + cell("Percentage", d.pct.toFixed(1) + "%") + cell("Grade", esc(d.g.grade)) +
+            '<div class="' + (d.failed ? "no" : "ok") + '"><small>Result</small><b>' + (d.failed ? T("FAIL") : T("PASS")) + '</b></div></div><div class="rm">Remarks: <b>' + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div><i class="dx d1"></i><i class="dx d2"></i><i class="dx d3"></i></div></div>';
     }
 
     /* ───────── one subject paper, whole class ───────── */
