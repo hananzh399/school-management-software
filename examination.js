@@ -741,93 +741,13 @@
 .doc .t5 .doc-head{justify-content:flex-start;text-align:left}
 .doc .t5 .sub{margin-left:0;border-radius:6px}
 .doc .t5 .st>div{border-left:0;border-radius:12px}
-
-.a4-fit{box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;max-width:none!important;margin:0!important}
-.a4-fit>*{flex-shrink:0}
-.doc.a4-fit{padding:11mm}
-.doc.a4-fit tbody td{padding-top:4px;padding-bottom:4px}
-.doc.a4-fit .wm{top:36%}
-.doc.a4-fit table.dsa td.d{white-space:nowrap;font-size:.92em}
-.doc .rs-page.a4-few td.l{white-space:normal;line-height:1.2;padding:0 6px}
-.doc .rs-page.a4-few td.l span{font-size:1em!important}
-.rc-page.a4-fit{padding:7mm}
-.rc-page.a4-fit>.doc-rc{flex:1 0 auto;display:flex;flex-direction:column;width:100%;max-width:none;margin:0}
-.rc-page.a4-fit .sig{margin-top:auto;padding-top:46px}
-.rc-page.a4-fit .wm{top:36%}
-.doc.a4-fit>.tpl{flex:1 0 auto;display:flex;flex-direction:column}
-.a4-fit .a4-sig{margin-top:auto!important;padding-top:46px}
 `;
     (function injectDocCss() { const st = document.createElement("style"); st.id = "ex-doc-css"; st.textContent = DOC_CSS; document.head.appendChild(st); })();
-
-    /* ───────── full-page A4 fit ─────────
-       Runs just before printing. Every result sheet / report card page, and every document marked data-a4
-       (marks sheet, date sheets, analysis), is enlarged or reduced until it fits one A4 page; the space still
-       free is then shared out between the table rows, so a short list covers the sheet too.
-       Question papers are not marked: their pictures / shapes are placed by hand on a fixed width.
-       Sizes are measured BEFORE zoom is applied, because browsers report sizes inside zoom differently.
-       Returns 0 when a long data-a4 document needs several pages (it then prints with normal margins);
-       flat = use one common scale and no zoom (for the picture maker), and return that scale. */
-    const A4W = 210, A4H = 296, MM = 96 / 25.4;      // 296: 1 mm spare so rounding never adds a blank page
-    const sheetRowCap = el => el.classList.contains("rc-page") ? 16 : 45;      // tallest row, in mm
-    function fitA4(root, flat) {
-        const pages = $$(".rs-page,.rc-page,[data-a4]", root);
-        if (!pages.length) return 0;
-        const spill = el => {      // text wider than its table cell / the page
-            if (el.scrollWidth > el.clientWidth + 1) return true;
-            const rg = el.ownerDocument.createRange();
-            return $$("th,td", el).some(c => { if (!c.firstChild) return false; rg.selectNodeContents(c); return rg.getBoundingClientRect().width > c.clientWidth - 2; });
-        };
-        const size = (el, k) => { el.style.width = A4W / k + "mm"; };
-        const fits = (el, k) => { size(el, k); return el.offsetHeight <= A4H * MM / k && (k <= 1 || !spill(el)); };
-        const scales = pages.map(el => {
-            const sheet = el.classList.contains("rs-page"), card = el.classList.contains("rc-page");
-            el.classList.add("a4-fit"); el.style.zoom = "1"; el.style.height = "auto";
-            if (sheet) {
-                const rows = $$("tbody tr", el), t = $("table", el);
-                if (t) t.style.fontSize = "12px";
-                el.classList.toggle("a4-few", rows.length <= 15);      // room for two-line names, so they need not be shrunk
-                rows.forEach(r => { r.style.height = (rows.length > 45 ? 16 : 20) + "px"; });
-            }
-            let lo = sheet || card ? .3 : .65, hi = sheet ? 1.6 : 1.25;
-            if (!fits(el, lo)) return sheet || card ? lo : 0;
-            for (let i = 0; i < 8; i++) { const mid = (lo + hi) / 2; if (fits(el, mid)) lo = mid; else hi = mid; }
-            return lo;
-        });
-        const common = Math.min.apply(null, scales);
-        if (!common) {
-            pages.forEach(el => { el.classList.remove("a4-fit"); el.style.zoom = el.style.height = el.style.width = ""; });
-            return 0;
-        }
-        pages.forEach((el, i) => {
-            const k = flat ? common : scales[i], H = A4H * MM / k, rows = $$("tbody tr", el);
-            size(el, k);
-            const t = el.classList.contains("rs-page") && $("table", el);
-            if (t) for (let f = 18; f >= 12; f--) {      // few students = tall rows: use the biggest text that fits them
-                t.style.fontSize = f + "px";
-                if (f === 12 || (H - el.offsetHeight > rows.length * f && !spill(el))) break;
-            }
-            const free = H - el.offsetHeight;
-            if (rows.length && free > 0) {
-                // raise the short rows first, so all rows end up the same height
-                const cap = sheetRowCap(el) * MM / k, h = rows.map(r => r.getBoundingClientRect().height), used = h.reduce((a, b) => a + b, 0);
-                const sum = x => h.reduce((a, v) => a + Math.max(v, x), 0);
-                let lo = 0, hi = cap;
-                for (let n = 0; n < 24; n++) { const mid = (lo + hi) / 2; if (sum(mid) <= used + free) lo = mid; else hi = mid; }
-                const set = x => rows.forEach((r, n) => { r.style.height = Math.max(h[n], x) + "px"; });
-                set(lo);
-                const over = el.offsetHeight - H;
-                if (over > 0) set(lo - over / rows.length - .5);
-            }
-            el.style.height = H + "px";
-            if (!flat) el.style.zoom = k;
-        });
-        return flat ? common : 1;
-    }
 
     function printDoc(title, bodyHtml, fileBase, o) {   // fileBase / o are only used when the picture is shared instead
         if (inApp()) {   // the Android app's WebView has no print dialog: hand over the picture (print it from the share sheet / gallery)
             toast(T("Printing is not available inside the app — sharing it as a picture instead."));
-            return shareDoc(title, bodyHtml, fileBase || title, Object.assign({}, o, { a4: true }));
+            return shareDoc(title, bodyHtml, fileBase || title, o);
         }
         if (mobileWeb()) return printInPage(title, bodyHtml);
         $$("iframe.ex-print-frame").forEach(f => f.remove());
@@ -841,7 +761,6 @@
         let fired = false;
         const go = () => {
             if (fired) return; fired = true;
-            if (fitA4(d.body)) d.head.insertAdjacentHTML("beforeend", "<style>@page{size:A4 portrait;margin:0}</style>");
             try { f.contentWindow.focus(); f.contentWindow.print(); }
             catch (e) { toast(T("Printing is blocked by the browser."), 1); }
             setTimeout(() => f.remove(), 60000);
@@ -857,7 +776,7 @@
         $$("#ex-print-host").forEach(x => x.remove());
         if (!$("#ex-print-css")) {
             const st = document.createElement("style"); st.id = "ex-print-css";
-            st.textContent = "@media screen{#ex-print-host{position:fixed;left:-10000px;top:0;width:210mm;color:#111;direction:ltr;text-align:left}}@media print{@page{size:A4;margin:13mm}html,body{background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important;display:block!important;padding:0!important;margin:0!important}body.ex-printing>*:not(#ex-print-host){display:none!important}#ex-print-host{display:block!important;color:#111;background:#fff}#ex-print-host,#ex-print-host *{visibility:visible!important}}";
+            st.textContent = "@media screen{#ex-print-host{display:none!important}}@media print{@page{size:A4;margin:13mm}html,body{background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important;display:block!important;padding:0!important;margin:0!important}body.ex-printing>*:not(#ex-print-host){display:none!important}#ex-print-host{display:block!important;color:#111;background:#fff}#ex-print-host,#ex-print-host *{visibility:visible!important}}";
             document.head.appendChild(st);
         }
         const host = document.createElement("div"); host.id = "ex-print-host"; host.innerHTML = bodyHtml;
@@ -865,9 +784,7 @@
         const was = document.title; document.title = title;
         const done = () => { window.removeEventListener("afterprint", done); document.body.classList.remove("ex-printing"); document.title = was; host.remove(); };
         window.addEventListener("afterprint", done);
-        waitImgs(host).then(() => setTimeout(() => {
-            if (fitA4(host)) host.insertAdjacentHTML("beforeend", "<style>@page{size:A4 portrait;margin:0}</style>");
-            try { window.print(); } catch (e) { toast(T("Printing is blocked by the browser."), 1); done(); } }, 120));
+        waitImgs(host).then(() => setTimeout(() => { try { window.print(); } catch (e) { toast(T("Printing is blocked by the browser."), 1); done(); } }, 120));
     }
     const docHead = (sub, plain) => (plain ? "" : '<div class="wm">' + (school.logo ? '<img src="' + esc(school.logo) + '" alt="">' : "") + '<b>' + esc(school.name || "School") + '</b></div>') + '<div class="doc-head">' + (school.logo ? '<img src="' + esc(school.logo) + '" alt="">' : "") + "<div><h1>" + esc(school.name || "School") + "</h1></div></div>" + (sub ? '<div class="sub">' + sub + "</div>" : "");
 
@@ -909,8 +826,6 @@
         try {
             const h2c = await loadH2C();
             await waitImgs(host);
-            const k = o.a4 ? fitA4(host, true) : 0;      // printing from the app: the picture is a full A4 page too
-            if (k) { host.style.width = 210 / k + "mm"; host.style.padding = "0"; }
             const h = Math.max(1, host.offsetHeight), scale = Math.max(.6, Math.min(2, 30000 / h, 12000000 / (h * host.offsetWidth)));
             const canvas = await h2c(host, { scale, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: Math.max(document.documentElement.clientWidth, host.offsetWidth + 40) });
             const blob = await new Promise(r => { try { canvas.toBlob(r, "image/png"); } catch (e) { r(null); } });
@@ -1809,10 +1724,10 @@
     }
     function printSheet(ro, share) {
         const p = RS.paper;
-        (share ? shareDoc : printDoc)("Marks — " + p.title, '<div class="doc" data-a4><div class="' + tplC() + '">' + docHead(esc(p.subj) + " — Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
+        (share ? shareDoc : printDoc)("Marks — " + p.title, '<div class="doc"><div class="' + tplC() + '">' + docHead(esc(p.subj) + " — Marks Sheet — " + esc(p.term)) + '<div class="meta"><span>Subject: ' + esc(p.subj) + "</span><span>Class: " + esc(clsLabel(p.cls, p.section)) + "</span><span>Max Marks: " + SSX.esc(RS.total) + "</span><span>Date: " + fmt(p.date) + "</span></div>" +
             '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + '</th><th>' + T("Student") + '</th><th>' + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th></tr></thead><tbody>' +
             ro.map((s, i) => { const m = RS.marks[s.reg], c = calc(m); return '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(s.roll || "") + "</td><td>" + esc(s.name) + "</td><td>" + esc(s.father) + '</td><td class="c">' + (m == null || m === "" ? "" : esc(isAbs(m) ? T("Abs") : m)) + '</td><td class="c">' + SSX.esc(c.pct) + '</td><td class="c">' + SSX.esc(c.grade) + "</td></tr>"; }).join("") +
-            '</tbody></table><div class="a4-sig" style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div></div>', "marks-" + p.subj + "-" + clsLabel(p.cls, p.section));
+            '</tbody></table><div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div></div>', "marks-" + p.subj + "-" + clsLabel(p.cls, p.section));
     }
 
     /* ============================================================
@@ -1937,9 +1852,9 @@
     /* ── one saved sheet: Edit · Copy · Share · Print ── */
     function dsDoc(s) {
         const rooms = s.rows.some(r => r.room);
-        return '<div class="doc" data-a4>' + docHead(T("Date Sheet") + " — " + esc(T(s.term))) + '<h2 class="cls">' + esc(s.cls) + '</h2><table><thead><tr><th class="c">#</th><th>Date</th><th>Day</th><th>Subject</th><th>Time</th>' + (rooms ? "<th>Room</th>" : "") + '</tr></thead><tbody>' +
+        return '<div class="doc">' + docHead(T("Date Sheet") + " — " + esc(T(s.term))) + '<h2 class="cls">' + esc(s.cls) + '</h2><table><thead><tr><th class="c">#</th><th>Date</th><th>Day</th><th>Subject</th><th>Time</th>' + (rooms ? "<th>Room</th>" : "") + '</tr></thead><tbody>' +
             s.rows.map((d, i) => '<tr><td class="c">' + (i + 1) + '</td><td>' + fmt(d.date) + '</td><td>' + dow(d.date) + '</td><td>' + esc(d.subject) + '</td><td>' + t12(d.start) + ' – ' + t12(d.end) + '</td>' + (rooms ? '<td>' + esc(d.room || "") + '</td>' : "") + '</tr>').join("") +
-            '</tbody></table><div class="a4-sig" style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>';
+            '</tbody></table><div style="display:flex;justify-content:flex-end;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:150px;text-align:center">Principal</span></div></div>';
     }
     function dsView() {
         const s = dsFind(DS.cls, DS.term);
@@ -2127,7 +2042,7 @@
             '<table class="dsa' + (names.length > 10 ? " sm" : "") + '"><colgroup><col style="width:10%"><col style="width:11%">' + names.map(() => '<col style="width:' + cw + '%">').join("") + "</colgroup><thead><tr><th>DATE</th><th>DAY</th>" + names.map(n => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" +
             rows.map(r => '<tr><td class="d">' + dm(r.date) + '</td><td class="d">' + dow(r.date) + "</td>" + names.map(n => "<td>" + (r.v[n] ? esc(r.v[n]) : "----") + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
     }
-    const dsaDoc = term => '<div class="doc" data-a4>' + dsaInner(term) + "</div>";
+    const dsaDoc = term => '<div class="doc">' + dsaInner(term) + "</div>";
     function dsAllView() {
         const term = DS.term, rows = dsaRows(term);
         if (!rows.length) { DS = { mode: "list" }; return dsList(); }
@@ -2212,16 +2127,18 @@
         const pos = {}; scored.forEach((x, i) => { pos[x.reg] = i && Math.abs(scored[i - 1].pct - x.pct) < 1e-9 ? pos[scored[i - 1].reg] : i + 1; });
         return { cards, pos, count: scored.length };
     }
-    /* five card designs (Blue curve ... Violet edge): the .t1-.t5 rules in DOC_CSS; fitA4 stretches them to a full page */
+    const CARD_CSS = "<style>.rc2-page{box-sizing:border-box;padding:8mm;background:#fff;color:#1a1a1a;font-family:Arial,sans-serif;max-width:210mm;margin:0 auto}.rc2{box-sizing:border-box;display:flex;flex-direction:column;min-height:277mm;border:2px solid var(--c);outline:1px solid var(--c);outline-offset:-6px;padding:11mm 10mm}.rc2 .rs-top{display:flex;align-items:center;gap:16px;border-bottom:3px solid var(--c);padding-bottom:12px}.rc2 .rs-top img{width:88px;height:88px;object-fit:contain}.rc2 .rs-name{flex:1;text-align:left}.rc2 .rs-name p{margin:4px 0 0;font-size:11.5px;color:#555}.doc .rc2 h1{margin:0;font-size:23px;color:var(--c);text-transform:uppercase}.rc2 h2{margin:8px 0 0;font:italic 700 17px Georgia,serif}.rc2-info{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;margin:16px 0}.rc2-info div{display:flex;gap:10px;border-bottom:1px solid #bbb;padding:8px 2px;font-size:13px}.rc2-info span{width:105px;flex:none;color:#555}.doc .rc2 table{width:100%;border-collapse:collapse;font-size:13.5px}.doc .rc2 th,.doc .rc2 td{border:1px solid #666;padding:8px 10px;text-align:center}.doc .rc2 td:first-child,.doc .rc2 th:first-child{text-align:left}.doc .rc2 th,.doc .rc2 tfoot td{background:var(--c);color:#fff;border-color:var(--c);font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rc2-sum{display:flex;border:1.5px solid var(--c);margin-top:16px}.rc2-sum div{flex:1;text-align:center;padding:10px 4px}.rc2-sum div+div{border-left:1px solid var(--c)}.rc2-sum span{display:block;font-size:11px;color:#555;margin-bottom:3px}.rc2-sum b{font-size:19px;color:var(--c)}.rc2-rem{margin-top:16px;font-size:13px;border-bottom:1px solid #bbb;padding-bottom:8px}.rc2-sig{display:flex;justify-content:space-between;margin-top:auto;padding-top:48px;font-size:12px;font-weight:700}.rc2-sig span{border-top:1px solid #111;padding-top:5px;width:28%;text-align:center}</style>";
     function cardHtml(s, d, pos, count, term) {
-        const cell = (k, v) => "<div><small>" + k + "</small><b>" + v + "</b></div>";
-        return '<div class="rc-page pg-break"><div class="doc-rc ' + tplC() + '">' + docHead("Result Card · " + esc(T(term)) + " " + esc(d.year)) +
-            '<div class="st">' + cell("Student", esc(s.name)) + cell("Father", esc(s.father || "—")) + cell("Class", esc(examCls(term, s.cls) || clsLabel(s.cls, s.section))) + cell("Roll No", esc(s.roll || "—")) + cell("Reg No", esc(s.reg)) + cell("Position", pos ? pos + " of " + count : "—") + "</div>" +
-            '<table><thead><tr><th>Subject</th><th>Total</th><th>Obtained</th><th>%</th><th>Grade</th></tr></thead><tbody>' +
-            (d.subs.length ? d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + '</td><td class="' + (x.pass ? "ok" : "no") + '">' + (x.abs ? "—" : esc(x.g) + (x.pass ? "" : " (" + T("Fail") + ")")) + "</td></tr>").join("")
-                : '<tr><td colspan="5">' + T("No published papers for this term") + "</td></tr>") +
-            '</tbody></table><div class="rs">' + cell("Total marks", r1(d.got) + " / " + r1(d.out)) + cell("Percentage", d.pct.toFixed(1) + "%") + cell("Grade", esc(d.g.grade)) +
-            '<div class="' + (d.failed ? "no" : "ok") + '"><small>Result</small><b>' + (d.failed ? T("FAIL") : T("PASS")) + '</b></div></div><div class="rm">Remarks: <b>' + esc(d.g.remark) + '</b></div><div class="sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div><i class="dx d1"></i><i class="dx d2"></i><i class="dx d3"></i></div></div>';
+        const color = ["#17477e", "#14213d", "#6d1830", "#0b5e59", "#4b3f91"][(+db.prefs.tpl || 1) - 1] || "#17477e";
+        const i = info(s.cls), logo = school.logo || school.logoUrl || "", zoom = Math.min(1, 16 / Math.max(1, d.subs.length));
+        const item = (k, v) => "<div><span>" + k + "</span><b>" + esc(v) + "</b></div>";
+        const sum = (k, v) => "<div><span>" + k + "</span><b>" + v + "</b></div>";
+        const rows = d.subs.map(x => "<tr><td>" + esc(x.s) + "</td><td>" + SSX.esc(x.total) + "</td><td>" + (x.abs ? T("Abs") : SSX.esc(x.m)) + "</td><td>" + (x.abs ? "—" : x.pct.toFixed(1)) + "</td><td>" + (x.abs ? "—" : esc(x.g)) + "</td><td>" + (x.pass ? T("Pass") : T("Fail")) + "</td></tr>").join("");
+        return CARD_CSS + '<div class="rc2-page pg-break" style="--c:' + color + ";zoom:" + zoom + '"><div class="rc2"><div class="rs-top">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : "") + '<div class="rs-name"><h1>' + esc(school.name || school.schoolName || "") + "</h1>" + (LIVE.contact ? "<p>" + esc(LIVE.contact) + "</p>" : "") + "<h2>Result Card " + esc(term) + " " + esc(d.year) + "</h2></div></div>" +
+            '<div class="rc2-info">' + item("Student Name", s.name) + item("Father Name", s.father) + item("Class", examCls(term, s.cls) || clsLabel(s.cls, s.section)) + item("Roll No", s.roll) + item("Reg No", s.reg) + item("Attendance Days", i.days) + item("Class Teacher", examCls(term, s.cls) ? "" : i.teacher || (LIVE.teachers || {})[s.cls] || "") + item("Issue Date", fmt(iso(new Date()))) + "</div>" +
+            "<table><thead><tr><th>Subject</th><th>Total Marks</th><th>Obtained</th><th>%</th><th>Grade</th><th>Result</th></tr></thead><tbody>" + rows + "</tbody><tfoot><tr><td>Total</td><td>" + r1(d.out) + "</td><td>" + r1(d.got) + "</td><td>" + d.pct.toFixed(1) + "</td><td>" + esc(d.g.grade) + "</td><td>" + (d.failed ? T("Fail") : T("Pass")) + "</td></tr></tfoot></table>" +
+            '<div class="rc2-sum">' + sum("Obtained Marks", r1(d.got) + " / " + r1(d.out)) + sum("Percentage", d.pct.toFixed(1) + "%") + sum("Grade", esc(d.g.grade)) + sum("Result", d.failed ? T("FAIL") : T("PASS")) + "</div>" +
+            '<div class="rc2-rem">Remarks: <b>' + esc(d.g.remark) + '</b></div><div class="rc2-sig"><span>Class Teacher</span><span>Parent</span><span>Principal</span></div></div></div>';
     }
 
     /* ───────── one subject paper, whole class ───────── */
@@ -2646,7 +2563,7 @@
                 '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-trophy"></i> Top Performers</h3><div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + list.slice(0, 5).map((o, i) => "<tr><td><b>" + (i + 1) + "</b></td><td>" + esc(o.name) + "</td><td style='text-align:right'><span class='ex-chip ok'>" + o.pct.toFixed(1) + "%</span></td></tr>").join("") + "</tbody></table></div></div>" +
                 '<div class="ex-panel"><h3><i class="fas fa-triangle-exclamation"></i> Needs Attention</h3>' + (needs.length ? '<div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + needs.map(o => "<tr><td>" + esc(o.name) + "</td><td class='muted'>" + esc(o.fails.join(", ")) + "</td><td style='text-align:right'><span class='ex-chip bad'>" + o.fails.length + " failed</span></td></tr>").join("") + "</tbody></table></div>" : empty("circle-check", "No failures", "Every student cleared the pass mark.")) + "</div></div>");
         bindPrefs(ROOT(), vAnalysis); bindReload();
-        const anDoc = () => '<div class="doc" data-a4>' + docHead("Result Analysis — " + esc(T(db.prefs.term))) +
+        const anDoc = () => '<div class="doc">' + docHead("Result Analysis — " + esc(T(db.prefs.term))) +
             '<div class="meta"><span>' + T("Class") + ": " + esc(db.prefs.cls) + "</span><span>" + T("Subjects Uploaded") + ": " + per.length + "</span><span>" + T("Students Marked") + ": " + list.length + "</span><span>" + T("Class Average") + ": " + overall.toFixed(1) + "%</span></div>" +
             '<h2 class="cls">Subject Averages</h2><table><thead><tr><th>' + T("Subject") + '</th><th class="c">' + T("Average") + '</th><th class="c">Pass rate</th></tr></thead><tbody>' + per.map(p => "<tr><td>" + esc(p.s) + '</td><td class="c">' + p.avg.toFixed(1) + '%</td><td class="c">' + p.pass + "%</td></tr>").join("") + "</tbody></table>" +
             '<h2 class="cls">Grade Distribution</h2><table><thead><tr>' + Object.keys(dist).map(g => '<th class="c">' + esc(g) + "</th>").join("") + "</tr></thead><tbody><tr>" + Object.keys(dist).map(g => '<td class="c">' + dist[g] + "</td>").join("") + "</tr></tbody></table>" +
