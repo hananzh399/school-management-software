@@ -688,6 +688,7 @@
 .doc .a4{display:flex;flex-direction:column;min-height:265mm;box-sizing:border-box}
 .doc .a4 .sig{margin-top:auto;padding-top:46px}
 .doc .tpl.mks td{padding:1px 8px}
+.doc.anl td{height:var(--row)}
 .doc .t1:before{width:190px;height:190px;border-radius:50%;left:-120px;top:-110px;background:#fff;border:26px solid #1b75bc}
 .doc .t1:after{left:0;right:0;bottom:0;height:8px;background:#17477e}
 .doc .t2{--c:#14213d}
@@ -2164,13 +2165,16 @@
     function subjectDoc(papers) {
         return '<div class="doc">' + papers.map(p => {
             const d = subjectRows(p), st = d.stats;
-            return '<div class="pg-break ' + tplC() + '">' + docHead(esc(p.title)) +
+            // fill the A4 page: taller rows for small classes, then blank ruled rows
+            const rowH = Math.min(10, Math.max(5.5, 150 / Math.max(1, d.rows.length)));
+            const blanks = ('<tr style="height:' + rowH + 'mm">' + "<td></td>".repeat(9) + "</tr>").repeat(Math.max(0, Math.floor(150 / rowH + 1e-6) - d.rows.length));
+            return '<div class="pg-break a4 mks ' + tplC() + '">' + docHead(esc(p.title)) +
                 '<div class="meta"><span>' + T("Exam") + ": " + esc(T(p.term)) + "</span><span>" + T("Class") + ": " + esc(clsLabel(p.cls, p.section)) + "</span><span>" + T("Subject") + ": " + esc(p.subj) + "</span><span>" + T("Max Marks").replace(/\s*[:：]\s*$/, "") + ": " + SSX.esc(d.total) + "</span><span>" + T("Date") + ": " + fmt(p.date) + "</span></div>" +
                 '<table style="margin-top:12px"><thead><tr><th class="c">#</th><th>' + T("Roll No") + "</th><th>" + T("Student") + "</th><th>" + T("Father / Guardian") + '</th><th class="c">' + T("Marks") + '</th><th class="c">%</th><th class="c">' + T("Grade") + '</th><th class="c">' + T("Result") + '</th><th class="c">' + T("Position") + "</th></tr></thead><tbody>" +
-                d.rows.map((x, i) => '<tr><td class="c">' + (i + 1) + "</td><td>" + esc(x.s.roll || "") + "</td><td>" + esc(x.s.name) + "</td><td>" + esc(x.s.father || "") + '</td><td class="c">' + (x.state === "none" ? "" : markCell(x)) + '</td><td class="c">' + (x.state === "ok" ? x.pct.toFixed(1) : "") + '</td><td class="c">' + (x.state === "ok" ? esc(x.g) : "") + '</td><td class="c">' + (x.state === "ok" ? (x.pass ? T("Pass") : T("Fail")) : x.state === "abs" ? T("Absent") : "") + '</td><td class="c">' + (x.pos || "") + "</td></tr>").join("") +
+                d.rows.map((x, i) => '<tr style="height:' + rowH + 'mm"><td class="c">' + (i + 1) + "</td><td>" + esc(x.s.roll || "") + "</td><td>" + esc(x.s.name) + "</td><td>" + esc(x.s.father || "") + '</td><td class="c">' + (x.state === "none" ? "" : markCell(x)) + '</td><td class="c">' + (x.state === "ok" ? x.pct.toFixed(1) : "") + '</td><td class="c">' + (x.state === "ok" ? esc(x.g) : "") + '</td><td class="c">' + (x.state === "ok" ? (x.pass ? T("Pass") : T("Fail")) : x.state === "abs" ? T("Absent") : "") + '</td><td class="c">' + (x.pos || "") + "</td></tr>").join("") + blanks +
                 "</tbody></table>" +
                 '<p style="margin:10px 0 0;font-size:12.5px;font-weight:700">' + T("Entered") + ": " + st.entered + " / " + st.of + " · " + T("Average") + ": " + (st.avg == null ? "—" : st.avg.toFixed(1)) + " · " + T("Highest") + ": " + (st.hi == null ? "—" : st.hi) + " · Pass rate: " + (st.pass == null ? "—" : st.pass + "%") + "</p>" +
-                '<div style="display:flex;justify-content:space-between;margin-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>';
+                '<div style="display:flex;justify-content:space-between;margin-top:auto;padding-top:46px;font-weight:700;font-size:12.5px"><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Subject Teacher</span><span style="border-top:1px solid #111;padding-top:3px;min-width:140px;text-align:center">Principal</span></div></div>';
         }).join("") + "</div>";
     }
 
@@ -2290,7 +2294,8 @@
                 '<div class="ex-two"><div class="ex-panel"><h3><i class="fas fa-trophy"></i> Top Performers</h3><div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + list.slice(0, 5).map((o, i) => "<tr><td><b>" + (i + 1) + "</b></td><td>" + esc(o.name) + "</td><td style='text-align:right'><span class='ex-chip ok'>" + o.pct.toFixed(1) + "%</span></td></tr>").join("") + "</tbody></table></div></div>" +
                 '<div class="ex-panel"><h3><i class="fas fa-triangle-exclamation"></i> Needs Attention</h3>' + (needs.length ? '<div class="ex-tablewrap"><table class="ex-table" style="min-width:0"><tbody>' + needs.map(o => "<tr><td>" + esc(o.name) + "</td><td class='muted'>" + esc(o.fails.join(", ")) + "</td><td style='text-align:right'><span class='ex-chip bad'>" + o.fails.length + " failed</span></td></tr>").join("") + "</tbody></table></div>" : empty("circle-check", "No failures", "Every student cleared the pass mark.")) + "</div></div>");
         bindPrefs(ROOT(), vAnalysis); bindReload();
-        const anDoc = () => '<div class="doc">' + docHead("Result Analysis — " + esc(T(db.prefs.term))) +
+        const rowH = Math.min(11, Math.max(6.5, 170 / Math.max(1, per.length + Math.min(10, list.length) + needs.length + 1)));
+        const anDoc = () => '<div class="doc anl" style="--row:' + rowH + 'mm;font-size:15px">' + docHead("Result Analysis — " + esc(T(db.prefs.term))) +
             '<div class="meta"><span>' + T("Class") + ": " + esc(db.prefs.cls) + "</span><span>" + T("Subjects Uploaded") + ": " + per.length + "</span><span>" + T("Students Marked") + ": " + list.length + "</span><span>" + T("Class Average") + ": " + overall.toFixed(1) + "%</span></div>" +
             '<h2 class="cls">Subject Averages</h2><table><thead><tr><th>' + T("Subject") + '</th><th class="c">' + T("Average") + '</th><th class="c">Pass rate</th></tr></thead><tbody>' + per.map(p => "<tr><td>" + esc(p.s) + '</td><td class="c">' + p.avg.toFixed(1) + '%</td><td class="c">' + p.pass + "%</td></tr>").join("") + "</tbody></table>" +
             '<h2 class="cls">Grade Distribution</h2><table><thead><tr>' + Object.keys(dist).map(g => '<th class="c">' + esc(g) + "</th>").join("") + "</tr></thead><tbody><tr>" + Object.keys(dist).map(g => '<td class="c">' + dist[g] + "</td>").join("") + "</tr></tbody></table>" +
