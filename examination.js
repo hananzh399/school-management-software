@@ -689,7 +689,6 @@
 .doc .a4 .sig{margin-top:auto;padding-top:46px}
 .doc .tpl.mks td{padding:1px 8px}
 .doc.anl td{height:var(--row)}
-.doc .t1:before{width:190px;height:190px;border-radius:50%;left:-120px;top:-110px;background:#fff;border:26px solid #1b75bc}
 .doc .t1:after{left:0;right:0;bottom:0;height:8px;background:#17477e}
 .doc .t2{--c:#14213d}
 .doc .t2:before{width:70px;height:340px;left:-52px;bottom:-60px;border-radius:50%;background:#14213d;border-right:14px solid #7ab530}
@@ -750,7 +749,7 @@
        SHARE AS PICTURE — the same A4 document, drawn to a PNG and handed to the share sheet
        (Android app: native share / WhatsApp, phones: Web Share, desktop: download). See share-image.js.
        ============================================================ */
-    const TPL = ["Blue curve", "Green wave", "Classic border", "Teal ribbon", "Violet edge"];
+    const TPL = ["Blue line", "Green wave", "Classic border", "Teal ribbon", "Violet edge"];
     const tplC = () => "tpl t" + (+db.prefs.tpl || 1);
     const tplSel = () => '<select id="rc-tpl" class="ex-tpl" aria-label="Template">' + TPL.map((n, i) => '<option value="' + (i + 1) + '"' + ((+db.prefs.tpl || 1) === i + 1 ? " selected" : "") + ">" + n + "</option>").join("") + "</select>";
     const bindTpl = () => { const t = $("#rc-tpl"); if (t) t.addEventListener("change", () => { db.prefs.tpl = t.value; save(); vCards(); }); };
